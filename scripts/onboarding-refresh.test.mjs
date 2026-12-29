@@ -35,7 +35,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -66,7 +66,7 @@ function onboard(dir, harnessDir, answers, extraArgs = []) {
   return { status: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }
 
-const ALL = { components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, mapSkills: [] };
+const ALL = { components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] };
 
 // ---- AC1. --refresh reconciles a drifted adapter (the update path) ----
 // The exact failure measured on this machine: an installed discipline adapter
@@ -200,6 +200,111 @@ const ALL = { components: { floor: true, hooks: true, overlays: false, evidenceG
   check('AC5b skills land in ~/.dsh/skills (the dir dsh reads)',
     existsSync(join(dshSkills, 'receipts', 'SKILL.md')), dshSkills);
   rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- AC6. pi keeps exactly ONE consuming owner (canonical-overlay) ----
+// pi autoloads BOTH ~/.pi/agent/extensions and <project>/.pi/extensions. Two
+// copies of the approval-consuming hooks fire on the same event: the first
+// consumes the one-shot approval, the second denies it (doctor canonical-overlay
+// warning, measured 2026-12-22 after a refresh copied both). When a user-wide
+// install exists, refresh must maintain ONLY the user-wide copy; project-local
+// is the fallback when no user-wide dir exists.
+{
+  const dir = mkdtempSync(join(tmpdir(), 'tna-refresh-pi-userwide-'));
+  const fakeHome = join(dir, 'home');
+  const homeExt = join(fakeHome, '.pi', 'agent', 'extensions');
+  mkdirSync(homeExt, { recursive: true });
+  writeFileSync(join(homeExt, 'tna-veto.ts'), '// STALE USER-WIDE VETO\n');
+  writeFileSync(join(homeExt, 'tna-discipline.ts'), '// STALE USER-WIDE DISCIPLINE\n');
+  const r = onboard(dir, '.pi', ALL, ['--refresh', '--adopt-legacy-adapters']);
+  const vetoCanon = readFileSync(join(ROOT, 'veto-hooks', 'pi', 'tna-veto.ts'));
+  const discCanon = readFileSync(join(ROOT, 'veto-hooks', 'pi', 'tna-discipline.ts'));
+  check('AC6a --refresh exits 0 with a user-wide pi install', r.status === 0, r.out.slice(-400));
+  check('AC6b the user-wide copies are refreshed to the shipped bytes',
+    readFileSync(join(homeExt, 'tna-veto.ts')).equals(vetoCanon) &&
+    readFileSync(join(homeExt, 'tna-discipline.ts')).equals(discCanon), r.out.slice(-400));
+  const projExt = join(dir, '.pi', 'extensions');
+  check('AC6c no project-local .pi/extensions copy is created alongside it (one consuming owner)',
+    !existsSync(join(projExt, 'tna-veto.ts')) && !existsSync(join(projExt, 'tna-discipline.ts')),
+    `project dir exists=${existsSync(projExt)}`);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- AC7. Unregistered byte-identical skill copy heals its ownership record ----
+// P1-1 project-local skill payload (2026-12-22): pre-ownership copies were
+// skipped as "unregistered" forever even when their bytes equal the shipped
+// copy — a refresh could never manage them. Canonical bytes cannot be a user
+// edit, so refresh re-registers the record without rewriting; a modified copy
+// still stays untouched.
+{
+  const dir = mkdtempSync(join(tmpdir(), 'tna-refresh-skill-heal-'));
+  const projSkill = join(dir, '.agents', 'skills', 'receipts');
+  mkdirSync(projSkill, { recursive: true });
+  cpSync(join(ROOT, 'skills', 'discipline', 'receipts'), projSkill, { recursive: true });
+  const r = onboard(dir, '.pi', ALL, ['--refresh']);
+  check('AC7a refresh exits 0', r.status === 0, r.out.slice(-400));
+  check('AC7b a byte-identical unregistered skill copy is re-registered',
+    /re-registered[^\n]*receipts/i.test(r.out), r.out.slice(-900));
+  const registryPath = join(dir, 'home', '.tna', 'ownership.json');
+  let registered = false;
+  try {
+    const reg = JSON.parse(readFileSync(registryPath, 'utf8'));
+    registered = Object.keys(reg.resources || {}).some((k) => /\.agents\/skills\/receipts$/.test(k));
+  } catch { /* reported */ }
+  check('AC7c the ownership registry records the project-local skill dir', registered, registryPath);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- AC8. Legacy global OpenCode plugin is migrated when project-local owns ----
+// P1-1 OpenCode global plugin (2026-12-22): older installs copied the veto
+// plugin into ~/.config/opencode/plugins; opencode loads both user and project
+// dirs, so after the project-local canonical copy exists the global one is a
+// second approval-consuming registration. Refresh moves the installer-shaped
+// global copy into a sibling backup dir (never deletes).
+{
+  const dir = mkdtempSync(join(tmpdir(), 'tna-refresh-oc-global-'));
+  const home = join(dir, 'home');
+  const globalPlugins = join(home, '.config', 'opencode', 'plugins');
+  mkdirSync(join(globalPlugins, 'tna-gate'), { recursive: true });
+  writeFileSync(join(globalPlugins, 'tna-gate', 'index.js'), '// trust-no-agent legacy global tna-gate plugin copy\n');
+  writeFileSync(join(globalPlugins, 'tna-gate.js'), '// trust-no-agent tna-gate shim\n');
+  const r = onboard(dir, '.opencode', ALL, ['--refresh']);
+  const backupDirs = existsSync(join(home, '.config', 'opencode'))
+    ? readdirSync(join(home, '.config', 'opencode')).filter((n) => n.startsWith('plugins-tna-backup-'))
+    : [];
+  check('AC8a refresh moves the legacy global opencode plugin into a backup dir',
+    r.status === 0 && !existsSync(join(globalPlugins, 'tna-gate')) && backupDirs.length === 1 &&
+    existsSync(join(home, '.config', 'opencode', backupDirs[0], 'tna-gate', 'index.js')),
+    `backups=${JSON.stringify(backupDirs)} out=${r.out.slice(-500)}`);
+  check('AC8b the project-local canonical plugin is installed', existsSync(join(dir, '.opencode', 'plugins', 'tna-gate', 'index.js')));
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- AC9. Stale Claude/Devin plugin cache versions are pruned ----
+// P1-1 Claude marketplace/cache + Devin plugins_cache (2026-12-22): both CLIs
+// keep every version dir they ever installed. Prune removes superseded
+// trust-no-agent cache dirs: Claude keeps whatever installed_plugins.json
+// references; Devin keeps the newest semver dir.
+{
+  const { pruneStalePluginCaches } = await import('./onboarding.mjs');
+  const home = mkdtempSync(join(tmpdir(), 'tna-prune-home-'));
+  const cBase = join(home, '.claude', 'plugins');
+  const active = join(cBase, 'cache', 'trust-no-agent-local', 'trust-no-agent', '1.2.0');
+  const stale = join(cBase, 'cache', 'trust-no-agent-local', 'trust-no-agent', '1.1.5');
+  mkdirSync(active, { recursive: true });
+  mkdirSync(stale, { recursive: true });
+  writeFileSync(join(cBase, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'trust-no-agent@trust-no-agent-local': [{ scope: 'user', installPath: active, version: '1.2.0' }] } }));
+  const dBase = join(home, '.local', 'share', 'devin', 'cli', 'plugins_cache', 'cache', 'github.com_nadiwerk_trust-no-agent_plugin-x');
+  const dOld = join(dBase, 'aaa');
+  const dNew = join(dBase, 'bbb');
+  for (const [dir, version] of [[dOld, '1.1.5'], [dNew, '1.2.0']]) {
+    mkdirSync(join(dir, 'copilot'), { recursive: true });
+    writeFileSync(join(dir, 'copilot', 'plugin.json'), JSON.stringify({ name: 'trust-no-agent', version }));
+  }
+  pruneStalePluginCaches({ home });
+  check('AC9a Claude stale cache version removed, active kept', !existsSync(stale) && existsSync(active));
+  check('AC9b Devin stale plugins_cache version removed, newest kept', !existsSync(dOld) && existsSync(dNew));
+  rmSync(home, { recursive: true, force: true });
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);

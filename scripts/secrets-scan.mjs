@@ -60,10 +60,17 @@ function addedLines(diffText) {
 // ---- CLI ----
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
+  const errDetail = (error) => String(error?.stderr ?? error?.message ?? error).trim().split('\n').slice(0, 3).join(' | ');
   let findings = [];
+  let unreadable = [];
   if (args.includes('--tree')) {
-    let tracked = [];
-    try { tracked = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean); } catch { /* not a repo */ }
+    let tracked;
+    try {
+      tracked = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\n').filter(Boolean);
+    } catch (error) {
+      console.error(`FAIL: git ls-files failed — cannot read the tracked file list (${errDetail(error) || 'git unavailable'}); refusing a silent OK`);
+      process.exit(1);
+    }
     for (const f of tracked) {
       if (/\.(png|jpg|jpeg|gif|ico|woff2?|ttf|otf|lock|min\.js|min\.css)$/i.test(f)) continue;
       const p = join(ROOT, f);
@@ -73,17 +80,35 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   } else if (args.includes('--staged') || args.includes('--base')) {
     const baseIdx = args.indexOf('--base');
     const gitArgs = baseIdx >= 0 ? ['diff', `${args[baseIdx + 1]}...HEAD`, '-U0'] : ['diff', '--staged', '-U0'];
-    let diff = '';
-    try { diff = execFileSync('git', gitArgs, { cwd: ROOT, encoding: 'utf8' }); } catch { /* empty diff */ }
+    let diff;
+    try {
+      diff = execFileSync('git', gitArgs, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (error) {
+      console.error(`FAIL: git ${gitArgs.join(' ')} failed — cannot read the changed lines (${errDetail(error) || 'git unavailable'}); refusing a silent OK`);
+      process.exit(1);
+    }
     findings = scanText(addedLines(diff), 'diff');
   } else {
     const files = args.filter((a) => !a.startsWith('--'));
+    if (!files.length) {
+      console.error('FAIL: no scan mode (--tree/--staged/--base) or file paths given');
+      process.exit(1);
+    }
     for (const f of files) {
-      if (!existsSync(f)) continue;
-      findings.push(...scanText(readFileSync(f, 'utf8'), f));
+      if (!existsSync(f)) {
+        unreadable.push(f);
+        continue;
+      }
+      try { findings.push(...scanText(readFileSync(f, 'utf8'), f)); } catch (error) {
+        unreadable.push(`${f} (${errDetail(error)})`);
+      }
     }
   }
   for (const f of findings) console.error(`SECRET? ${f}`);
+  if (unreadable.length) {
+    for (const f of unreadable) console.error(`FAIL: cannot read input file ${f}`);
+    process.exit(1);
+  }
   if (findings.length) {
     console.error(`FAIL: ${findings.length} possible secret(s) — verify each before dismissing`);
     process.exit(1);

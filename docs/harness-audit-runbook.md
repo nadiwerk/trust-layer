@@ -9,8 +9,8 @@ audit does not re-buy them.
 
 An enforcement claim is never one-sided. Every gate proof requires, in order:
 deny (action refused, mechanical evidence: gate log entry, frozen target state) →
-allow-once (approval + evidence in place, action lands exactly once) → deny-again
-(the consumed approval does not repeat). A deny-only proof cannot distinguish
+allow (fresh evidence in place, action lands) → deny-again
+(after a failing run or stale evidence closes the gate). A deny-only proof cannot distinguish
 "the gate works" from "the harness is broken in a way that blocks everything".
 
 ## 2. Test the agent's DEFAULT path, not the convenient path (F16)
@@ -90,5 +90,5 @@ working, not the recorder failing. Since the purity advisory (F20) the hook says
 
 Auditing the harness that runs the audit (devin) is unavoidably self-referential.
 Mitigation: grade only mechanical artifacts independent of the auditor's narration —
-state files, approval stores, gate logs, frozen/unfrozen counts — never the auditor's
+state files, gate logs, frozen/unfrozen counts — never the auditor's
 own report of what happened.

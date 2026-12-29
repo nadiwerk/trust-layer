@@ -37,11 +37,11 @@ const CI_FILE = join(ROOT, '.github', 'workflows', 'ci.yml');
 for (const k of Object.keys(process.env)) if (/^GIT_/.test(k)) delete process.env[k];
 
 /**
- * Extract {name, run} steps from the `validate:` job of a ci.yml text.
- * YAML-lite parsing — the steps block is line-oriented; `uses:` steps and
+ * Extract {name, run} steps from the `validate:` job or its `validate-shard-2`
+ * sibling in a ci.yml text. YAML-lite parsing — `uses:` steps and
  * other jobs are skipped by indentation + section tracking.
  */
-export function parseSteps(ciText, job = 'validate') {
+export function parseSteps(ciText, job = 'validate,validate-shard-2') {
   const lines = String(ciText).split('\n');
   const steps = [];
   let inJob = false;
@@ -49,7 +49,7 @@ export function parseSteps(ciText, job = 'validate') {
   for (const line of lines) {
     // Job boundary: "  <name>:" at two-space indent under jobs:
     const jobMatch = /^  ([\w-]+):\s*$/.exec(line);
-    if (jobMatch) { inJob = jobMatch[1] === job; continue; }
+    if (jobMatch) { inJob = job.split(',').includes(jobMatch[1]); continue; }
     if (!inJob) continue;
     const nameMatch = /^\s+- name:\s*(.+?)\s*$/.exec(line);
     if (nameMatch) { pendingName = nameMatch[1]; continue; }
@@ -113,7 +113,7 @@ function acquireCiLock() {
       if (error?.code !== 'EEXIST') throw error;
       let owner = '';
       try { owner = readFileSync(path, 'utf8'); } catch { continue; }
-      const pid = Number(owner.split(/\s+/)[0]);
+      const pid = Number(owner.split('\n')[0].trim());
       let alive = false;
       try { if (pid > 0) { process.kill(pid, 0); alive = true; } } catch (e) { alive = e?.code === 'EPERM'; }
       if (!alive) { try { unlinkSync(path); } catch {} continue; }
@@ -125,7 +125,7 @@ function acquireCiLock() {
 function releaseCiLock(path) {
   if (!path) return;
   try {
-    const owner = readFileSync(path, 'utf8').split(/\\s+/)[0];
+    const owner = readFileSync(path, 'utf8').split('\n')[0].trim();
     if (Number(owner) === process.pid) unlinkSync(path);
   } catch {}
 }

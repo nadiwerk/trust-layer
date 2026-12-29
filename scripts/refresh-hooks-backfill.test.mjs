@@ -130,13 +130,20 @@ function readStamp(dir) {
 }
 
 // ---- H4: non-executable hooks → absent with the precise reason ----
+// The executable bit does not exist on Windows (access X_OK is not the POSIX
+// gate there), so the scenario is a POSIX contract; skip the assertion there.
 {
-  const { dir, home } = fixture('tna-t04-h4-', { hooksShape: 'nonexec' });
-  const r = runRefresh(dir, home);
-  const stamp = readStamp(dir);
-  check('H4a state is absent', stamp.did?.repositoryHooks?.state === 'absent', stamp.did?.repositoryHooks?.state);
-  check('H4b the reason names the executable bit', /not executable/.test(stamp.did?.repositoryHooks?.reason ?? ''), stamp.did?.repositoryHooks?.reason);
-  rmSync(dir, { recursive: true, force: true });
+  if (process.platform === 'win32') {
+    check('H4a skipped on win32 (no POSIX executable bit)', true);
+    check('H4b skipped on win32 (no POSIX executable bit)', true);
+  } else {
+    const { dir, home } = fixture('tna-t04-h4-', { hooksShape: 'nonexec' });
+    const r = runRefresh(dir, home);
+    const stamp = readStamp(dir);
+    check('H4a state is absent', stamp.did?.repositoryHooks?.state === 'absent', stamp.did?.repositoryHooks?.state);
+    check('H4b the reason names the executable bit', /not executable/.test(stamp.did?.repositoryHooks?.reason ?? ''), stamp.did?.repositoryHooks?.reason);
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 // ---- H5: hooks declined → declined ----

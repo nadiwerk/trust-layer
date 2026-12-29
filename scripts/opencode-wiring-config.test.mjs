@@ -3,7 +3,7 @@
  * OpenCode config shapes, global ownership, and documentation boundary.
  * Run: node scripts/opencode-wiring-config.test.mjs
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { baseFixture, runOnboarding, withHome } from './test-fixtures/readiness.mjs';
@@ -197,7 +197,12 @@ function explicitCopyFixture(prefix, configName, configText) {
 }
 
 
-// ---- OW19. Setup never adds project auto-discovery on top of foreign global auto-discovery ----
+// ---- OW19. Setup migrates an installer-shaped global auto-discovery copy ----
+// P1-1 (2026-12-22): OpenCode loads BOTH user and project dirs, so a legacy
+// global copy left beside the project-local canonical copy is a second
+// approval-consuming registration. Setup moves the installer-shaped global
+// copy into a sibling plugins-tna-backup-<date> dir (never deletes) and then
+// installs the canonical project-local plugin.
 {
   const fx = baseFixture('tna-ow-global-auto-setup-', (dir) => {
     writeFileSync(join(dir, 'opencode.json'), '{}\n');
@@ -207,10 +212,16 @@ function explicitCopyFixture(prefix, configName, configText) {
   cpSync(join(ROOT, '.opencode', 'plugins', 'tna-gate'), globalPlugin, { recursive: true });
   const install = runOnboarding(fx);
   const out = `${install.stdout ?? ''}${install.stderr ?? ''}`;
-  check('OW19 setup skips project copy for global auto-discovery and names the real reason',
-    install.status === 0 && !existsSync(join(fx.dir, '.opencode', 'plugins', 'tna-gate', 'index.js'))
-      && /global auto-discovery|non-canonical foreign/i.test(out) && !/unparseable plugin config/i.test(out),
-    `status=${install.status} out=${out.slice(-1000)}`);
+  const backups = existsSync(join(fx.home, '.opencode'))
+    ? readdirSync(join(fx.home, '.opencode')).filter((n) => n.startsWith('plugins-tna-backup-'))
+    : [];
+  check('OW19 setup moves the installer-shaped global auto-discovery copy to backup, then installs the project copy',
+    install.status === 0 && backups.length === 1
+      && !existsSync(join(fx.home, '.opencode', 'plugins', 'tna-gate', 'index.js'))
+      && existsSync(join(fx.home, '.opencode', backups[0], 'tna-gate', 'index.js'))
+      && existsSync(join(fx.dir, '.opencode', 'plugins', 'tna-gate', 'index.js'))
+      && /moved .*plugins-tna-backup-/i.test(out),
+    `status=${install.status} backups=${JSON.stringify(backups)} out=${out.slice(-1000)}`);
   rmSync(fx.dir, { recursive: true, force: true });
 }
 

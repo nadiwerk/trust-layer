@@ -32,7 +32,23 @@ export const MANDATORY_DOMAINS = ['expect-fail', 'root-cause', 'receipts'];
  * without it is a discipline violation". Kept out of MANDATORY_DOMAINS so
  * every consumer iterating that list keeps the Iron-Law semantics.
  */
-export const RECOMMENDED_DOMAINS = ['pr-flow'];
+export const RECOMMENDED_DOMAINS = ['pr-flow', 'roast-my-code'];
+
+/** Canonical injection order for prompt-time consumers. */
+export const DOMAIN_ORDER = [...MANDATORY_DOMAINS, ...RECOMMENDED_DOMAINS];
+
+/**
+ * One instruction table for every prompt-time consumer (OpenCode prompt-gate
+ * and Claude gate-prompt). Kept short because the flag rides every hit prompt;
+ * a second copy in an adapter drifts and makes the two harnesses disagree.
+ */
+export const DOMAIN_INSTRUCTION = {
+  'expect-fail': 'no production code or test without a failing test first',
+  'root-cause': 'find the root cause before proposing a fix',
+  receipts: 'no done-claim, commit, or PR without fresh in-session verification',
+  'pr-flow': 'PR lifecycle discipline (recommended domain, not an Iron-Law gate)',
+  'roast-my-code': 'broad improvement pass: audit read-only with baseline→after proof before changing existing code',
+};
 
 /**
  * Keyword tables, EN + ID (owner decision: bilingual — real sessions mix
@@ -59,15 +75,32 @@ export const INVOCATION_SUPPRESSION = {
   receipts: ['receipts', 'verification-before-completion'],
 };
 
-export const KEYWORD_TABLES = {
-  'expect-fail': ['write a test', 'write tests', 'unit test', 'write a spec', 'tulis test', 'buat test', 'add unit tests', 'test-first', 'tdd', 'red-green', 'watch it fail'],
-  'root-cause': ['bug', 'error', 'failing', 'failure', 'regression', 'perbaiki bug', 'debug', 'crash', 'why does', 'broke', 'broken', 'why is this'],
-  receipts: ['commit', 'push', 'shipped', 'ship', 'merge', 'merged', 'pr', 'release', 'done', 'selesai', 'beres', 'catat', 'log it', 'deploy'],
+// One source for PR-lifecycle routing vocabulary: the mechanical keyword
+// table below and trigger-eval's description floor both read it. The skill's
+// own frontmatter contributes registry triggers; the parity test pins all
+// three surfaces to the same lifecycle language.
+export const PR_FLOW_RULES = Object.freeze({
+  vocabulary: Object.freeze(['pull request', 'pr', 'merge', 'review']),
   // pr-flow is RECOMMENDED, not MANDATORY — the words are PR-lifecycle-
   // specific by design. Bare 'pr' is left to receipts deliberately: it fires
   // on "pr kg" and "pr numbers" as readily as on pull requests, and a
   // recommended domain that false-fires teaches the user to ignore flags.
-  'pr-flow': ['pull request', 'gh pr', 'pr create', 'open a pr', 'open pr', 'buat pr', 'buka pr', 'merge pr', 'merge the pr', 'merged pr', 'review comment', 'pr comment', 'pr review', 'stacked pr', 'babysit', 'tinjau pr'],
+  keywords: Object.freeze([
+    'pull request', 'gh pr', 'pr create', 'open a pr', 'open pr', 'buat pr', 'buka pr',
+    'merge pr', 'merge the pr', 'merged pr', 'review comment', 'pr comment', 'pr review',
+    'review pr', 'stacked pr', 'babysit', 'tinjau pr',
+  ]),
+});
+
+export const KEYWORD_TABLES = {
+  'expect-fail': ['write a test', 'write tests', 'unit test', 'write a spec', 'tulis test', 'buat test', 'add unit tests', 'test-first', 'tdd', 'red-green', 'watch it fail'],
+  'root-cause': ['bug', 'error', 'error 500', '500 error', 'internal server error', 'failing', 'failure', 'regression', 'gagal', 'gagal deploy', 'kenapa gagal', 'perbaiki bug', 'debug', 'crash', 'why does', 'broke', 'broken', 'why is this'],
+  receipts: ['commit', 'push', 'shipped', 'ship', 'merge', 'merged', 'pr', 'release', 'done', 'selesai', 'beres', 'catat', 'log it', 'deploy'],
+  'pr-flow': PR_FLOW_RULES.keywords,
+  'roast-my-code': [
+    'improve', 'improvement', 'faster', 'cost', 'slop', 'slow', 'flaky', 'optimize',
+    'audit', 'percepat', 'lebih cepat', 'lebih murah', 'biaya', 'optimalkan',
+  ],
 };
 
 /**

@@ -6,7 +6,7 @@
 // sequential, and every row must name a real canonical skill.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseScenarios, scenarioProblems } from './eval-canary.mjs';
+import { parseScenarios, scenarioProblems, uncoveredSkills } from './eval-canary.mjs';
 
 const TABLE = [
   '| # | skill | scenario (user message) | PASS when |',
@@ -66,4 +66,39 @@ test('C1 the live scenarios.md parses clean against the canonical skill set', as
   const text = readFileSync(join(process.cwd(), 'evals', 'scenarios.md'), 'utf8');
   const problems = scenarioProblems(parseScenarios(text), skills);
   assert.deepEqual(problems, [], JSON.stringify(problems));
+});
+
+test('C2 every canonical skill has a live scenario row', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { canonicalSkills } = await import('./eval-canary.mjs');
+  const skills = canonicalSkills(process.cwd());
+  const rows = parseScenarios(readFileSync(join(process.cwd(), 'evals', 'scenarios.md'), 'utf8'));
+  assert.deepEqual(uncoveredSkills(rows, skills), []);
+  for (const name of ['pr-flow', 'setup-tna']) {
+    assert.ok(rows.some((row) => row.skill.split(/[\s(]/)[0] === name), `missing scenario row for ${name}`);
+  }
+});
+
+test('C3 scenario and design docs use only canonical skill names', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  for (const file of ['evals/scenarios.md', 'docs/design.md']) {
+    const text = readFileSync(join(process.cwd(), file), 'utf8');
+    assert.doesNotMatch(text, /\b(?:save-as|fork-it|ship-log|scribe)\b/, `${file} still carries a legacy skill alias`);
+  }
+  const scenarios = readFileSync(join(process.cwd(), 'evals', 'scenarios.md'), 'utf8');
+  assert.match(scenarios, /all 10 skills/);
+  assert.doesNotMatch(scenarios, /all 11 skills/);
+});
+
+test('C4 improvement audit/apply scenarios live under existing skills', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const rows = parseScenarios(readFileSync(join(process.cwd(), 'evals', 'scenarios.md'), 'utf8'));
+  assert.ok(!rows.some((row) => row.skill.trim() === 'improve'), 'no standalone improve skill row');
+  assert.ok(rows.some((row) => row.skill.trim() === 'roast-my-code' && /improvement/i.test(row.scenario)),
+    'missing roast-my-code improvement-audit scenario');
+  assert.ok(rows.some((row) => row.skill.trim() === 'make-it-so' && /improvement/i.test(row.scenario)),
+    'missing make-it-so improvement-apply scenario');
 });

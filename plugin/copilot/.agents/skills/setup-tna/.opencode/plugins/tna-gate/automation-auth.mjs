@@ -22,7 +22,7 @@
  * and irreversibles with no verb mapping (rm -rf) are never in scope. The
  * evidence requirements for COMMITS (fresh test pass + valid receipt) are a
  * separate honesty layer this module never touches — automation covers the
- * sign-off dimension of irreversibles, never the truth dimension.
+ * authorization dimension of irreversibles, never the truth dimension.
  *
  * Pure seam: no writes, env/root/now injectable. Zero dependencies beyond
  * automation-lint.

@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { bindingFields } from './evidence-binding.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PLUGIN = join(ROOT, 'plugin');
@@ -53,7 +54,7 @@ try {
   mkdirSync(join(fixture, '.trust'));
   writeFileSync(join(fixture, '.trust', 'progress.txt'), 'existing history\n');
   writeFileSync(join(fixture, '.trust', 'tna-gate-state.json'), JSON.stringify({
-    testPassFresh: true, command: 'node check.test.mjs', updatedAt: new Date().toISOString(),
+    testPassFresh: true, command: 'node check.test.mjs', ...bindingFields(fixture), updatedAt: new Date().toISOString(),
   }));
   for (const name of ['hooks.json', 'codex.hooks.json']) {
     const config = JSON.parse(readFileSync(join(PLUGIN, 'hooks', name), 'utf8'));

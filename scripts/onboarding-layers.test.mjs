@@ -27,30 +27,12 @@
  * Zero dependencies. Run: node scripts/onboarding-layers.test.mjs
  */
 import { spawnSync } from 'node:child_process';
-import { prepareApproval, recordApproval } from './action-approval.mjs';
 import { gitSpawn } from './test-fixtures/hermetic-git.mjs';
 import { moduleClosureNames } from './payload-closure.mjs';
 import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-
-/**
- * Ticket 03: an allow-arm commit proof needs a real repository and a valid
- * one-shot sign-off — evidence alone no longer opens (the intentional
- * breaking change announced in spec §7).
- */
-function seedCommitApproval(dir, command) {
-  for (const args of [['init', '-q'], ['config', 'user.email', 't@t'], ['config', 'user.name', 't']]) {
-    gitSpawn(args, { cwd: dir });
-  }
-  writeFileSync(join(dir, 'seed.txt'), 'seed\n');
-  gitSpawn(['add', 'seed.txt'], { cwd: dir });
-  gitSpawn(['commit', '-q', '-m', 'seed'], { cwd: dir });
-  const prep = prepareApproval({ hit: 'git commit', command, target: dir });
-  if (prep.ok) recordApproval(prep.fingerprint, { root: dir });
-}
-
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
@@ -78,7 +60,7 @@ function onboard(dir, harnessDir, answers) {
   return { status: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }
 
-const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, mapSkills: [] };
+const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] };
 
 // ---- AC1. pi: every adapter the harness needs ----
 // pi has no plugin installer for local hooks, so the extension dir is the whole
@@ -226,7 +208,6 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     hook_event_name: 'PostToolUse', tool_name: 'exec', tool_input: { command: 'npm test' },
     tool_response: { exitCode: 0, output: '3 passed' }, cwd: dir,
   });
-  seedCommitApproval(dir, 'git commit -m x');
   const allow = hookRun('gate-hook', {
     hook_event_name: 'PreToolUse', tool_name: 'exec', tool_input: { command: 'git commit -m x' }, cwd: dir,
   });
@@ -259,6 +240,22 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
       missing.length === 0, `referenced but missing: ${missing.join(', ')}`);
   }
 
+  // output-trim mandatory layer: config entry, runtime closure, live target.
+  {
+    const allCmds = Object.values(cfg?.hooks ?? {}).flatMap((groups) => groups.flatMap((g) => (g?.hooks ?? []).map((h) => String(h?.command ?? ''))));
+    check('AC6p devin config wires the output-trim PreToolUse target',
+      /devin[\\/]hook\.mjs" output-trim/.test(evCmds('PreToolUse')), evCmds('PreToolUse'));
+    check('AC6q output-trim runtime and core ship under ~/.tna',
+      existsSync(join(tna, 'plugin', 'scripts', 'output-trim.mjs')) &&
+        existsSync(join(tna, 'plugin', 'scripts', 'output-trim-core.mjs')));
+    const trim = hookRun('output-trim', {
+      hook_event_name: 'PreToolUse', tool_name: 'exec', tool_input: { command: 'node emit.mjs' }, cwd: dir,
+    });
+    check('AC6r installed devin output-trim target emits updatedInput',
+      /"updatedInput"/.test(trim.stdout ?? '') && /--wrap/.test(trim.stdout ?? ''),
+      `status=${trim.status} out=${(trim.stdout ?? '').slice(0, 200)} err=${(trim.stderr ?? '').slice(0, 160)}`);
+  }
+
   // Drift visibility: the doctor reads this table for the AD check.
   process.env.USERPROFILE = home; process.env.HOME = home; process.env.APPDATA = home;
   try {
@@ -267,7 +264,20 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     check('AC6n doctor sees the devin adapter as installed+current',
       Boolean(devinGroup) && devinGroup.adapters.some((a) => /devin[\\/]hook\.mjs$/.test(a.path) && a.state === 'current'),
       JSON.stringify(devinGroup ?? null).slice(0, 200));
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } finally { /* dir removed after undo check below */ }
+  {
+    const undo = spawnSync(process.execPath, [ONB, '--undo'], {
+      cwd: dir, input: '', encoding: 'utf8', timeout: 120000,
+      env: { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home, CLAUDE_PLUGIN_ROOT: '' },
+    });
+    let cfgUndo = {};
+    try { cfgUndo = JSON.parse(readFileSync(cfgPath, 'utf8')); } catch { /* reported */ }
+    const undoCmds = Object.values(cfgUndo?.hooks ?? {}).flatMap((groups) => groups.flatMap((g) => (g?.hooks ?? []).map((h) => String(h?.command ?? ''))));
+    check('AC6s undo removes the TNA-owned output-trim wiring',
+      undo.status === 0 && !undoCmds.some((c) => /devin[\\/]hook\.mjs" output-trim/.test(c)),
+      `status=${undo.status} cmds=${undoCmds.join(' | ').slice(0, 200)}`);
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 // ---- AC6x. TKT-195: nested payload copies must resolve shipped sources (dev layout) ----
@@ -345,7 +355,6 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     hookEventName: 'PostToolUse', toolCall: { name: 'run_command', args: { CommandLine: 'npm test' } },
     tool_response: { exitCode: 0 }, cwd: dir,
   });
-  seedCommitApproval(dir, 'git commit -m x');
   const allow = hookRun({
     hookEventName: 'PreToolUse', toolCall: { name: 'run_command', args: { CommandLine: 'git commit -m x' } }, cwd: dir,
   });
@@ -356,14 +365,17 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     && cfg['tna-veto'].PreInvocation.some((e) => typeof e?.command === 'string'
       && /veto-hooks[\/]antigravity[\/]hook\.mjs/.test(e.command) && !Array.isArray(e?.hooks)),
     JSON.stringify(cfg['tna-veto'] ?? null).slice(0, 400));
+  writeFileSync(join(dir, 'AGENTS.md'), readFileSync(join(ROOT, 'AGENTS.md'), 'utf8'));
+  writeFileSync(join(dir, 'WORKFLOW.md'), readFileSync(join(ROOT, 'WORKFLOW.md'), 'utf8'));
   const rec = hookRun({
     hookEventName: 'PreInvocation', invocationNum: 0,
     lastUserInput: 'buat branch dan worktree untuk fitur ini', cwd: dir,
   });
   const recOut = JSON.parse(rec.stdout ?? '{}');
   const injected = recOut?.injectSteps?.[0]?.systemMessage?.systemMessage ?? '';
-  check('AC7i the installed agy prompt wiring surfaces a registry recommendation',
-    /slice-it/.test(injected) && !/SKILL\.md|\.agents[\/]skills/.test(injected),
+  check('AC7i the installed agy prompt wiring surfaces a registry recommendation and the floor',
+    /slice-it/.test(injected) && /No acting until the user confirms shared understanding/.test(injected)
+      && !/SKILL\.md|\.agents[\/]skills/.test(injected),
     `status=${rec.status} out=${(rec.stdout ?? '').slice(0, 250)}`);
   const midTurn = hookRun({
     hookEventName: 'PreInvocation', invocationNum: 3,
@@ -375,8 +387,10 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     hookEventName: 'PreInvocation', invocationNum: 0,
     lastUserInput: 'what is the weather like today', cwd: dir,
   });
-  check('AC7k a neutral prompt stays silent on the installed wiring',
-    !(neutralAgy.stdout ?? '').includes('slice-it'), (neutralAgy.stdout ?? '').slice(0, 150));
+  const neutralAgyInjected = JSON.parse(neutralAgy.stdout ?? '{}')?.injectSteps?.[0]?.systemMessage?.systemMessage ?? '';
+  check('AC7k a neutral prompt gets the floor without a registry recommendation on the installed wiring',
+    /No acting until the user confirms shared understanding/.test(neutralAgyInjected)
+      && !/slice-it/.test(neutralAgyInjected), (neutralAgy.stdout ?? '').slice(0, 200));
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -416,7 +430,6 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     hook_event_name: 'AfterTool', tool_name: 'run_shell_command', tool_input: { command: 'npm test' },
     tool_response: { exitCode: 0 }, cwd: dir,
   });
-  seedCommitApproval(dir, 'git commit -m x');
   const allow = hookRun({
     hook_event_name: 'BeforeTool', tool_name: 'run_shell_command', tool_input: { command: 'git commit -m x' }, cwd: dir,
   });
@@ -488,7 +501,7 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
   // hooks adapters — consenting it alone arms nothing, and the install must
   // say so instead of stamping a gate that cannot fire.
   const dir = mkdtempSync(join(tmpdir(), 'tna-layers-eg-'));
-  const r = onboard(dir, '.pi', { components: { floor: false, hooks: false, overlays: false, evidenceGate: true }, mapSkills: [] });
+  const r = onboard(dir, '.pi', { components: { floor: false, hooks: false, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] });
   check('AC10c evidenceGate without hooks warns that nothing enforces it',
     /evidence.?gate/i.test(r.out) && /no engine|without.*hooks|nothing enforces|mechanically off/i.test(r.out),
     r.out.slice(-400));
@@ -513,7 +526,7 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     const runtime = scan.groups.find((g) => g.harness === 'tna-runtime');
     const missingGateHook = join(home, '.tna', 'plugin', 'scripts', 'gate-hook.mjs');
     const missingReinject = join(home, '.tna', 'scripts', 'reinject.mjs');
-    // 60 = one row per GATE_RUNTIME module (59) + the scripts/reinject row.
+    // 71 = one row per GATE_RUNTIME module (70) + the scripts/reinject row.
     // The count is the hand-written install contract — growing GATE_RUNTIME
     // without updating it fails here, deliberately (2026-12-12: +7 for the
     // denial-text closure — would-deny, doctor and its transitive deps;
@@ -547,13 +560,38 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     // -runtime-checks/-readiness — the byte-identical doctor entrypoint
     // imports these lanes by sibling name, so a runtime missing one crashes
     // the install inspector exactly when its report matters.
+    // 2026-12-22 (P0-4): +1 for resume-brief — a runtime module carried stale;
+    // tna-ci stays out: it is not in the skill payload (N10 preflight).
+    // 2026-12-22 (T6 R1-R4): +5 for the settlement/release closure —
+    // done-gate (gate-veto + settlement import it), action-gate-indirect
+    // (action-gate-match import), release-surface (gate-veto import), and
+    // settlement + settlement-cli (the one completion verdict every adapter
+    // reaches). A runtime missing any of them crashes gate-hook at module load
+    // and fails open silently.
+    // 2026-12-23 (T7 R7/R9): +2 for work-board (resume-brief import) and
+    // ledger-append (the named recovery door for a rejected append).
+    // T8 R13: +1 for denial-template (settlement and gate-veto import it).
+    // T12 (2026-12-24): +1 for done-gate-antigravity — the agy Stop adapter
+    // spawns it by path, so the runtime group must carry it too.
+    // 2026-12-27 (audit-gabungan items 5/9): +2 for evidence-binding and
+    // receipt-contract — the single evidence/receipt contract the gate, done
+    // gate and adapters now import.
+    // 2026-12-28 (approval removal): -3 for action-approval, would-deny,
+    // release-surface — the approval surface is gone.
+    // 2026-12-28 (output-trim mandatory layer): +2 for output-trim and
+    // output-trim-core — the devin adapter's output-trim target resolves both
+    // from the installed runtime, and output-trim imports its core by name.
     check('T02a runtime evidence makes every required missing runtime file visible',
-      Boolean(runtime) && runtime.adapters.filter((a) => a.state === 'missing').length === 60,
+      Boolean(runtime) && runtime.adapters.filter((a) => a.state === 'missing').length === 74,
       `count=${runtime?.adapters?.filter((a) => a.state === 'missing').length} ` + JSON.stringify(runtime ?? null).slice(0, 300));
     check('T02b missing runtime rows carry their exact destination paths',
       Boolean(runtime) && runtime.adapters.some((a) => a.state === 'missing' && a.path === missingGateHook)
       && runtime.adapters.some((a) => a.state === 'missing' && a.path === missingReinject),
       JSON.stringify(runtime?.adapters?.filter((a) => a.state === 'missing') ?? null).slice(0, 500));
+    const missingAgyDoneGate = join(home, '.tna', 'plugin', 'scripts', 'done-gate-antigravity.mjs');
+    check('T02c the agy Stop done-gate is part of the installed runtime set',
+      Boolean(runtime) && runtime.adapters.some((a) => a.state === 'missing' && a.path === missingAgyDoneGate),
+      JSON.stringify(runtime?.adapters?.map((a) => a.path) ?? null).slice(0, 500));
   } finally {
     if (oldEnv.HOME === undefined) delete process.env.HOME; else process.env.HOME = oldEnv.HOME;
     if (oldEnv.USERPROFILE === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = oldEnv.USERPROFILE;
@@ -609,6 +647,36 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     if (oldEnv.APPDATA === undefined) delete process.env.APPDATA; else process.env.APPDATA = oldEnv.APPDATA;
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// ---- ST. Surface modularity after consolidation (audit-gabungan item 19) ----
+// The onboarding front door had grown into a 3.6k-line monolith mixing harness
+// detection/config wiring, skills/adapters, plugin installers and the CLI.
+// The harness-detection/config concern lives in its own module; onboarding.mjs
+// re-exports the same functions so every consumer keeps its contract.
+{
+  const harnessMod = await import('./onboarding-harness.mjs').catch(() => null);
+  check('ST1 harness detection and config wiring live in onboarding-harness.mjs',
+    Boolean(harnessMod)
+    && ['detectHarness', 'detectHarnessFamilies', 'planDevinConfig', 'planAgyConfig', 'planGeminiConfig', 'unwireConfig', 'unwireConfigEntries']
+      .every((name) => typeof harnessMod[name] === 'function'),
+    harnessMod ? Object.keys(harnessMod).sort().join(',') : 'module missing');
+  if (harnessMod) {
+    const onb = await import('./onboarding.mjs');
+    check('ST2 onboarding.mjs re-exports the harness module functions (facade contract preserved)',
+      ['detectHarness', 'detectHarnessFamilies', 'planDevinConfig', 'planAgyConfig', 'planGeminiConfig', 'unwireConfig', 'unwireConfigEntries']
+        .every((name) => onb[name] === harnessMod[name]),
+      'mismatch in re-export identity');
+  }
+  const doctorSrc = readFileSync(join(dirname(new URL(import.meta.url).pathname), 'doctor.mjs'), 'utf8');
+  check('ST3 doctor.mjs stays a thin orchestrator over its lane modules',
+    /from '\.\/doctor-structure-checks\.mjs'/.test(doctorSrc)
+    && /from '\.\/doctor-ledger-checks\.mjs'/.test(doctorSrc)
+    && /from '\.\/doctor-runtime-checks\.mjs'/.test(doctorSrc),
+    'doctor lanes missing');
+  const evalSrc = readFileSync(join(dirname(new URL(import.meta.url).pathname), 'eval.mjs'), 'utf8');
+  check('ST4 eval.mjs keeps the extracted compat-check lane',
+    /from '\.\/eval-compat-checks\.mjs'/.test(evalSrc), 'eval compat lane missing');
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);

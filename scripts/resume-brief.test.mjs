@@ -121,6 +121,14 @@ test('D3 ledger path resolves to root progress.txt when .trust/ is absent', () =
 // — adopters where the brief is the ONLY floor path keep full coverage.
 const ROUTER = '## Iron Laws\n\nLAW ONE.\n\n## MANDATORY discipline skills\n\nexpect-fail, root-cause, receipts\n';
 
+test('B7 the open work board rides the brief and shrinks when a ticket closes', () => {
+  const open = buildResumeBrief({ ledgerText: LEDGER, goalsText: '', routerText: ROUTER, floor: 'never', workBoard: [{ id: 'T7', title: 'evidence', status: 'open' }, { id: 'T8', title: 'parity', status: 'open' }] });
+  const closed = buildResumeBrief({ ledgerText: LEDGER, goalsText: '', routerText: ROUTER, floor: 'never', workBoard: [{ id: 'T7', title: 'evidence', status: 'done' }, { id: 'T8', title: 'parity', status: 'open' }] });
+  assert.match(open, /OPEN WORK: T7 evidence · T8 parity/);
+  assert.match(closed, /OPEN WORK: T8 parity/);
+  assert.doesNotMatch(closed, /T7 evidence/);
+});
+
 test('E1 floor:"never" omits the reinject block and names the omission', () => {
   const out = buildResumeBrief({ ledgerText: LEDGER, goalsText: '', routerText: ROUTER, floor: 'never' });
   assert.doesNotMatch(out, /Iron Laws/);

@@ -99,6 +99,38 @@ const run = (payload, { cwd }) => spawnSync(process.execPath, [ADAPTER], {
   check('PostToolUse empty error -> exitCode 0', ok.tool_response && ok.tool_response.exitCode === 0);
   const bad = transformPayload({ hookEventName: 'PostToolUse', toolCall: { name: 'run_command', args: { CommandLine: 'false' } }, error: 'exit 1', cwd: '/p' }).payload;
   check('PostToolUse error -> exitCode 1 + error kept', bad.tool_response.exitCode === 1 && bad.tool_response.error === 'exit 1');
+
+  // Live-captured on agy 1.6.4 (2026-12-28 via BYOK): a NONZERO
+  // run_command reports error:""; the exit code lives only in result's
+  // leading envelope. Reading empty error as success records a red test run
+  // as green evidence.
+  const liveGreen = transformPayload({
+    hookEventName: 'PostToolUse',
+    toolCall: { name: 'run_command', args: { CommandLine: 'node -e "console.log(1)"' } },
+    error: '',
+    result: 'Command exited with code 0.\n\nCommand output:\n1\r\n',
+    cwd: '/p',
+  }).payload;
+  check('A0 live green result envelope -> exitCode 0',
+    liveGreen.tool_response && liveGreen.tool_response.exitCode === 0, JSON.stringify(liveGreen.tool_response));
+  const liveRed = transformPayload({
+    hookEventName: 'PostToolUse',
+    toolCall: { name: 'run_command', args: { CommandLine: 'node -e "process.exit(3)"' } },
+    error: '',
+    result: 'Command exited with code 3.\n\nNo output from the command.',
+    cwd: '/p',
+  }).payload;
+  check('A1 live red result envelope with empty error -> exitCode 3 (never green)',
+    liveRed.tool_response && liveRed.tool_response.exitCode === 3, JSON.stringify(liveRed.tool_response));
+  const spoof = transformPayload({
+    hookEventName: 'PostToolUse',
+    toolCall: { name: 'run_command', args: { CommandLine: 'node -e "console.log(...)"' } },
+    error: '',
+    result: 'Command exited with code 3.\n\nCommand output:\nCommand exited with code 0.\n',
+    cwd: '/p',
+  }).payload;
+  check('A2 a spoofed green marker inside command output loses to the leading red envelope',
+    spoof.tool_response && spoof.tool_response.exitCode === 3, JSON.stringify(spoof.tool_response));
 }
 
 // --- translateChildOutput: gate deny -> agy decision -------------------------
@@ -217,6 +249,10 @@ try {
   check('G8f e2e: turn-start prompt surfaces slice-it through the agy adapter',
     turn.status === 0 && /slice-it/.test(injected) && !/fixture body never injected/.test(injected),
     `status=${turn.status} out=${(turn.stdout || '').slice(0, 260)}`);
+  check('G9a e2e: turn-start injection also carries the canonical discipline floor',
+    /No acting until the user confirms shared understanding/.test(injected)
+      && Array.isArray(turnOut.injectSteps) && turnOut.injectSteps.length === 1,
+    `status=${turn.status} out=${(turn.stdout || '').slice(0, 300)}`);
 
   const mid = run({
     hookEventName: 'PreInvocation', invocationNum: 2,
@@ -234,6 +270,21 @@ try {
   }, { cwd: projectG8 });
   check('G8h e2e: a neutral prompt stays silent', neutral.status === 0 && !(neutral.stdout || '').includes('slice-it'),
     `out=${(neutral.stdout || '').slice(0, 150)}`);
+  const neutralInjected = JSON.parse(neutral.stdout || '{}')?.injectSteps?.[0]?.systemMessage?.systemMessage ?? '';
+  check('G9b e2e: a neutral turn-start still receives the canonical floor',
+    neutral.status === 0 && /No acting until the user confirms shared understanding/.test(neutralInjected),
+    `status=${neutral.status} out=${(neutral.stdout || '').slice(0, 300)}`);
+
+  const noNum = run({
+    hookEventName: 'PreInvocation',
+    lastUserInput: 'buat branch dan worktree untuk fitur ini',
+    cwd: projectG8, conversationId: 'c1',
+  }, { cwd: projectG8 });
+  const noNumInjected = JSON.parse(noNum.stdout || '{}')?.injectSteps?.[0]?.systemMessage?.systemMessage ?? '';
+  check('G9c e2e: PreInvocation without invocationNum fails safe to turn-start injection',
+    noNum.status === 0 && /slice-it/.test(noNumInjected)
+      && /No acting until the user confirms shared understanding/.test(noNumInjected),
+    `status=${noNum.status} out=${(noNum.stdout || '').slice(0, 300)}`);
 } finally {
   rmSync(projectG8, { recursive: true, force: true });
 }

@@ -35,8 +35,8 @@ combining the two PreToolUse commands. No model or network is involved.
 | Combined | 2 | 210 | 153 | 191 | 210 |
 
 This measures serial command time, not host scheduling or interaction latency.
-The pre-tool entry checks churn before spending approval; a review denial
-requires a retry that still faces the normal evidence and approval gates.
+The pre-tool entry checks churn before spending evidence; a review denial
+requires a retry that still faces the normal evidence gate.
 Post-tool recording is unchanged. Other harnesses keep their own dispatch.
 
 Historical arm artifacts measured the earlier skill text. Do not attribute

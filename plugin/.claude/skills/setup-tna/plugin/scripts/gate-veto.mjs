@@ -3,14 +3,124 @@
  * Keep heavy imports here, behind gate-hook's dynamic import failure boundary.
  */
 import { existsSync, readFileSync, writeSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
 import { decideBefore } from './tna-gate.mjs';
-import { matchesAnyCommand, gitTargetDir } from './action-gate.mjs';
-import { approvalOffer, hashCommand, readApprovals, recordApproval } from './action-approval.mjs';
-import { vetoVerdict } from './receipt-enforcement.mjs';
+import { matchesAnyCommand, matchesCommitCommand, gitTargetDir } from './action-gate.mjs';
+import { splitWords } from './action-gate-shell.mjs';
+import { vetoVerdict, validateReceipt } from './receipt-enforcement.mjs';
+import { isRepairEntry } from './receipt-contract.mjs';
+import { findClaim } from './done-gate.mjs';
 import { parseStamp } from './onboarding-stamp.mjs';
-import { cwdFor } from './gate-fastpath.mjs';
+import { withEscape } from './denial-template.mjs';
+
+/** The body of the first heredoc in a shell command, or null. */
+function heredocBody(command) {
+  let terminator = null;
+  const body = [];
+  for (const line of String(command).split(/\r?\n/)) {
+    if (terminator !== null) {
+      if (line.trim() === terminator) break;
+      body.push(line);
+      continue;
+    }
+    const m = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/.exec(line);
+    if (m) terminator = m[2];
+  }
+  return terminator === null ? null : body.join('\n');
+}
+
+/** The text a shell command appends to the private ledger, or null when the form is not recognized. */
+function ledgerAppendPayload(command) {
+  const target = /(?:>>|\btee\s+-a\b)[\s\S]*?\.trust[\\/]progress\.txt/i.exec(command);
+  if (!target) return null;
+  const heredoc = heredocBody(command);
+  if (heredoc !== null) return heredoc;
+  const before = command.slice(0, target.index);
+  if (/\becho\b/.test(before)) {
+    const words = splitWords(before);
+    const at = words.lastIndexOf('echo');
+    return words.slice(at + 1).filter((w) => !w.startsWith('-')).join(' ');
+  }
+  if (/\bprintf\b/.test(before)) {
+    const words = splitWords(before);
+    const at = words.lastIndexOf('printf');
+    const rest = words.slice(at + 1).filter((w) => !w.startsWith('-'));
+    return rest[0] && /%[sd]/.test(rest[0]) ? (rest[1] ?? '') : rest.join(' ');
+  }
+  if (/\btee\b/.test(before)) {
+    const words = splitWords(before);
+    const at = words.lastIndexOf('tee');
+    return words.slice(at + 1).filter((w) => w !== '-a').join(' ');
+  }
+  return null;
+}
+
+/**
+ * R2: the ledger is append-only, so a malformed partition is permanent. Gate
+ * the append itself: a completion claim or receipt block must carry a valid
+ * receipt, an allowlisted-gate verification, `- Loaded:` and `- Next:` before
+ * it can enter the record. A plain observation (no claim, no receipt) is
+ * allowed — the ledger also holds notes that are not completions.
+ */
+export function validateLedgerAppend(rawText, { cwd = process.cwd() } = {}) {
+  const text = String(rawText ?? '').trim();
+  if (!text) return { ok: true, reason: 'empty append is a no-op' };
+  const hasReceipt = /####\s+Receipt/.test(text);
+  // A verdict line reads as a claim even when it uses none of the claim
+  // vocabulary ("PASS", "landed", "no FAIL"), so it must not pass as a note.
+  const hasVerdictLine = /\*\*Verdict\*\*\s*[—:-]/.test(text);
+  if (!hasReceipt && !hasVerdictLine && !findClaim(text)) return { ok: true, reason: 'plain observation — no claim or receipt to validate' };
+  const errors = [];
+  if (hasReceipt) {
+    const receipt = validateReceipt(text, { root: cwd });
+    errors.push(...receipt.errors);
+  } else {
+    errors.push('a claim needs a "#### Receipt" block');
+  }
+  if (!/^\s*-\s+Loaded:/m.test(text)) errors.push('missing "- Loaded: <skill>" for a MANDATORY-domain entry');
+  if (!/^\s*-\s+Next:/m.test(text)) errors.push('missing "- Next: <next step>"');
+  if (isRepairEntry(text)) {
+    if (!/^\s*-\s+Lesson:\s*\S/m.test(text)) {
+      errors.push('missing inline "- Lesson: <root_cause = … | correction = …>" for a repair/root-cause entry');
+    } else {
+      const entryDate = /^##\s+(\d{4}-\d{2}-\d{2})/m.exec(text)?.[1];
+      if (!entryDate) {
+        errors.push('a repair entry needs a "## YYYY-MM-DD" date header so its Lesson can match .trust/lessons.md');
+      } else {
+        const lessonsPath = join(cwd, '.trust', 'lessons.md');
+        const lessonsText = existsSync(lessonsPath) ? readFileSync(lessonsPath, 'utf8') : '';
+        const datedLesson = lessonsText.split('\n').some((line) => /^Lesson:/.test(line) && line.includes(`[${entryDate}]`));
+        if (!datedLesson) errors.push(`.trust/lessons.md carries no Lesson dated [${entryDate}] for this repair — record the lesson before closing`);
+      }
+    }
+  }
+  if (!errors.length) return { ok: true, reason: 'receipt append is valid' };
+  return {
+    ok: false,
+    reason: withEscape(
+      `ledger append rejected — ${errors.join('; ')}. Write the entry with node scripts/ledger-append.mjs (it validates before the append); the ledger is append-only, a bad partition is permanent.`,
+    ),
+  };
+}
+
+export function ledgerAppendVerdict(payload) {
+  const command = typeof payload?.tool_input?.command === 'string' ? payload.tool_input.command
+    : typeof payload?.args?.command === 'string' ? payload.args.command : '';
+  const cwd = typeof payload?.cwd === 'string' && payload.cwd ? payload.cwd : '';
+  if (!command || !cwd) return null;
+  if (!/\.trust[\\/]progress\.txt/i.test(command)) return null;
+  if (!/(?:>>|\btee\s+-a\b)/i.test(command)) return null;
+  const payloadText = ledgerAppendPayload(command);
+  if (payloadText === null) {
+    return {
+      allow: false,
+      reason: 'ledger append rejected — unrecognized append form; use node scripts/ledger-append.mjs (stdin), which validates before writing.',
+    };
+  }
+  const check = validateLedgerAppend(payloadText, { cwd });
+  if (check.ok) return null;
+  return { allow: false, reason: check.reason };
+}
 
 export function buildPreToolVerdict(payload) {
   const toolName =
@@ -27,6 +137,8 @@ export function buildPreToolVerdict(payload) {
         : null;
   const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : '';
   if (!toolName || !input || !cwd) return null;
+  const ledger = ledgerAppendVerdict(payload);
+  if (ledger) return ledger;
   // Evidence belongs to the repo the action targets (2026-11-01, same class as
   // receiptVerdict below): a cwd holding a green state file cannot lend it to a
   // commit in a different repo. A target that does not exist is not evidence
@@ -40,104 +152,6 @@ export function targetDirFor(input, cwd) {
   const command = typeof input?.command === 'string' ? input.command : '';
   const target = command && matchesAnyCommand(command) ? gitTargetDir(command, cwd) : null;
   return target && existsSync(target) ? target : cwd;
-}
-
-// PreToolUse requires exit 0 and hookSpecificOutput on both hosts.
-// Codex 0.159.2 can fail open on exit 2; Claude deprecated top-level block.
-// Use synchronous stdout to flush before exit on Windows.
-// Never search backwards for a matching offer across another turn.
-function lastOffer(path, reply) {
-  if (typeof path !== 'string') return null;
-  try {
-    const lines = readFileSync(path, 'utf8').trimEnd().split('\n');
-    const pop = () => {
-      const row = JSON.parse(lines.pop());
-      if (row.type === 'agent_turn_outcome') return { outcome: row };
-      const message = row.message ?? row;
-      const blocks = message.content;
-      const text = typeof blocks === 'string' ? blocks :
-        Array.isArray(blocks) ? blocks.filter(b => b.type === 'text').map(b => b.text).join('\n') : '';
-      return { id: row.id, role: message.role, text: text.trim(), empty: message.role === 'user' && Array.isArray(blocks) && !blocks.length };
-    };
-    // Live Droid interleaves chrome and acknowledgements between the offer and
-    // the reply; only a genuine user message is a turn boundary.
-    const chrome = /^(<system-reminder>|trust-no-agent |While you were away,|\w* hook error)/;
-    const verbs = ['commit', 'push', 'merge', 'publish', 'lanjutkan'];
-    let last = pop();
-    if (last.role === 'user' && last.text === reply) last = pop();
-    let bound = null;
-    for (;;) {
-      // user machinery carries no text (tool_result blocks, empty rows); chrome
-      // rows are harness injections; a bare verb is a repeated approval reply.
-      if (last.role === 'user' && (chrome.test(last.text) || !last.text || verbs.includes(last.text.toLowerCase()))) { last = pop(); continue; }
-      if (last.outcome) {
-        const { reason, resultKind, answerMessageId } = last.outcome;
-        if (reason !== 'completed' || resultKind !== 'text') return null;
-        // Live Droid omits answerMessageId; bind to the nearest assistant text.
-        bound = typeof answerMessageId === 'string' && answerMessageId ? answerMessageId : null;
-        last = pop();
-        continue;
-      }
-      if (last.role !== 'assistant') return null;
-      if (bound !== null) {
-        if (last.id !== bound) return null;
-        bound = null;
-        if (/^Menunggu(?: balasan)?\.$/.test(last.text)) { last = pop(); continue; }
-      } else if (!last.text) { last = pop(); continue; } // thinking/tool_use machinery
-      if (last.text.startsWith('Setujui ')) return last.text;
-      if (last.text.split('TNA-NEXT').length !== 2) return null;
-      return last.text.split('\n').at(-1);
-    }
-  } catch { return null; }
-}
-
-function proposalRoot(cwd, proposal) {
-  const match = /^Setujui "(?:[^"\\]|\\.)*" di ("(?:[^"\\]|\\.)*") sebelum \S+\?$/.exec(proposal);
-  if (!match) return null;
-  let target;
-  try { target = JSON.parse(match[1]); } catch { return null; }
-  if (!target || target.includes('\0') || resolve(target) !== target) return null;
-  if (target === resolve(cwd)) return target;
-  // A transcript is not authority to open an arbitrary approval store.
-  // Ask the session repository first, then reject stale/replaced worktrees.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
-  const git = (dir, ...args) => {
-    const r = spawnSync('git', args, { cwd: dir, env, encoding: 'utf8', timeout: 3000 });
-    return r.status === 0 ? r.stdout : null;
-  };
-  const list = git(cwd, 'worktree', 'list', '--porcelain', '-z');
-  if (!list?.split('\0\0').some(row => row.startsWith('worktree ' + target + '\0') && !row.includes('\0bare\0'))) return null;
-  const common = dir => git(dir, 'rev-parse', '--path-format=absolute', '--git-common-dir');
-  const origin = common(cwd);
-  return origin && origin === common(target) && git(target, 'rev-parse', '--show-toplevel')?.trimEnd() === target ? target : null;
-}
-
-export function capturePromptApproval(prompt, cwd, transcriptPath) {
-  const text = String(prompt ?? '').trim();
-  let fingerprint = /^TNA-APPROVE ([0-9a-f]{24})$/.exec(text)?.[1];
-  let offer, proposal;
-  if (!fingerprint) {
-    const reply = text.toLowerCase().replace(/^(?:(?:ya|oke|ok),? )?(?:lanjutkan |please )?(commit|push|merge|publish)$/, '$1');
-    const generic = ['approve', 'oke lakukan', 'lanjutkan', 'setuju', 'go ahead'].includes(reply);
-    if (!generic && !['commit', 'push', 'merge', 'publish'].includes(reply)) return null;
-    offer = lastOffer(transcriptPath, text);
-    if (offer?.startsWith('Setujui ')) {
-      proposal = offer;
-      cwd = proposalRoot(cwd, proposal);
-      if (!cwd) return '[trust-no-agent] approval NOT recorded: check the proposed worktree';
-      const digest = hashCommand(proposal);
-      const entry = Object.values(readApprovals(cwd).requests).find(e => e.proposalHash === digest);
-      if (!entry) return '[trust-no-agent] approval NOT recorded: request a fresh proposal';
-      offer = approvalOffer(entry.hit, entry.fingerprint, entry.expiresAt);
-    }
-    const match = /^TNA-NEXT (commit|push|merge|publish) ([0-9a-f]{24}) \S+$/.exec(offer);
-    if (!match || (!generic && reply !== match[1])) return null;
-    fingerprint = match[2];
-  }
-  const r = recordApproval(fingerprint, { root: cwd, via: 'prompt', offer, proposal });
-  return r.ok
-    ? '[trust-no-agent] approval recorded: the next matching action may run once; fresh test evidence is still required.'
-    : `[trust-no-agent] approval NOT recorded: ${r.reason}`;
 }
 
 export function denyPreTool(reason) {
@@ -164,7 +178,9 @@ export function receiptVerdict(payload) {
   // ledger append whose heredoc body quoted "git commit" in its receipt text
   // (veto log 2026-10-22T01:21:48Z). Same matcher the irreversible patterns
   // use: heredoc bodies are data, segments split at separators, quotes held.
-  if (!matchesAnyCommand(cmd)) return null;
+  // The receipt layer binds commits only (receipt-enforcement spec §4); a
+  // chain is inspected for any executed commit, not only its first hit.
+  if (!matchesCommitCommand(cmd)) return null;
   const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd();
   // The ledger and the allowlist belong to the repo the COMMIT targets, not to
   // wherever the shell stood (2026-11-01, measured live on this framework's own

@@ -13,31 +13,14 @@
  */
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync, readdirSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname, basename } from 'node:path';
+import { join, dirname, basename, delimiter } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { prepareApproval, recordApproval } from './action-approval.mjs';
 import { gitSpawn } from './test-fixtures/hermetic-git.mjs';
+import { makeGitRepo } from './test-fixtures/repo-fixture.mjs';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { scanSkillDirs, suggestTriggers, planOnboarding, serializeStamp, parseStamp, readRouterVersion, registrationStatus, planDevinConfig } from './onboarding.mjs';
 import { parseOverlayFrontmatter } from './overlay-registry.mjs';
-
-/**
- * Ticket 03: an allow-arm commit proof needs a real repository and a valid
- * one-shot sign-off — evidence alone no longer opens (the intentional
- * breaking change). Both are seeded into the project dir the hook grades.
- */
-function seedCommitApproval(dir, command) {
-  for (const args of [['init', '-q'], ['config', 'user.email', 't@t'], ['config', 'user.name', 't']]) {
-    gitSpawn(args, { cwd: dir });
-  }
-  writeFileSync(join(dir, 'seed.txt'), 'seed\n');
-  gitSpawn(['add', 'seed.txt'], { cwd: dir });
-  gitSpawn(['commit', '-q', '-m', 'seed'], { cwd: dir });
-  const prep = prepareApproval({ hit: 'git commit', command, target: dir });
-  if (prep.ok) recordApproval(prep.fingerprint, { root: dir });
-}
-
 
 // Hermetic git config: harnesses can inject core.hooksPath (and friends)
 // through GIT_CONFIG_COUNT/KEY/VALUE env vars — measured live 2026-12-06 with
@@ -59,7 +42,21 @@ process.env.HOME = TEST_HOME;
 process.env.USERPROFILE = TEST_HOME;
 process.env.APPDATA = TEST_HOME;
 delete process.env.CLAUDE_PLUGIN_ROOT;
-process.on('exit', () => { try { rmSync(TEST_HOME, { recursive: true, force: true }); } catch { /* best effort */ } });
+// Harness CLIs are real installers: a fixture carrying `.claude/skills` makes
+// onboarding drive the operator's `claude plugin` CLI, adding ~2s per install
+// and depending on whichever harness binaries the host has. Shadow them with
+// failing stubs — harness detection still reads the fixture, while plugin CLI
+// installation short-circuits to "binary unavailable".
+const SHIM_BIN = mkdtempSync(join(tmpdir(), 'tna-onboarding-bin-'));
+for (const cli of ['claude', 'codex', 'droid', 'opencode', 'omp', 'pi', 'dsh', 'agy', 'antigravity', 'gemini']) {
+  writeFileSync(join(SHIM_BIN, cli), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  if (process.platform === 'win32') writeFileSync(join(SHIM_BIN, `${cli}.cmd`), '@exit /b 1\r\n');
+}
+process.env.PATH = `${SHIM_BIN}${delimiter}${process.env.PATH ?? ''}`;
+process.on('exit', () => {
+  try { rmSync(TEST_HOME, { recursive: true, force: true }); } catch { /* best effort */ }
+  try { rmSync(SHIM_BIN, { recursive: true, force: true }); } catch { /* best effort */ }
+});
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const isolatedEnv = (home) => ({ ...process.env, HOME: home, USERPROFILE: home, APPDATA: home, CLAUDE_PLUGIN_ROOT: '' });
@@ -680,6 +677,7 @@ const put = (root, name, text) => {
   };
   const answers = JSON.stringify({
     components: { floor: true, hooks: true, overlays: true, evidenceGate: false },
+    workflowChoice: 'tna-chain',
     mapSkills: ['team-playbook'],
   });
   const runChat = (dir, answersJson) => {
@@ -723,11 +721,11 @@ const put = (root, name, text) => {
     fixtureSkill(dir);
     // Stamp first (all consent), then --from-chat on the stamped tree:
     // mapping-only — the new skill lands, consent is not re-asked.
-    const first = runChat(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, mapSkills: [] }));
+    const first = runChat(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] }));
     const d2 = join(dir, '.claude', 'skills', 'new-skill');
     mkdirSync(d2, { recursive: true });
     writeFileSync(join(d2, 'SKILL.md'), '# Skill: new-skill\nfreshly installed');
-    const r = runChat(dir, JSON.stringify({ components: { floor: false, hooks: false, overlays: true, evidenceGate: false }, mapSkills: ['new-skill'] }));
+    const r = runChat(dir, JSON.stringify({ components: { floor: false, hooks: false, overlays: true, evidenceGate: false }, workflowChoice: 'tna-chain', mapSkills: ['new-skill'] }));
     check('G4 --from-chat on a stamped tree routes to mapping-only (new skill lands, no re-consent)',
       first.code === 0 && r.code === 0 && r.overlays.join(',') === 'new-skill' && !/Enable /.test(r.out),
       `code=${r.code} overlays=${r.overlays.join(',')}`);
@@ -738,7 +736,7 @@ const put = (root, name, text) => {
     fixtureSkill(dir);
     // Overlays declined even though mapping answers still name a skill: the
     // declined component ignores its section's answers.
-    const r = runChat(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, mapSkills: ['team-playbook'] }));
+    const r = runChat(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: ['team-playbook'] }));
     check('G5 a declined overlays component ignores its section answers (nothing written)',
       r.code === 0 && r.overlays.length === 0, `code=${r.code} overlays=${JSON.stringify(r.overlays)}`);
     rmSync(dir, { recursive: true, force: true });
@@ -746,7 +744,7 @@ const put = (root, name, text) => {
   {
     const dir = tmp('from-chat-consistent-');
     fixtureSkill(dir);
-    const allYes = JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, mapSkills: [] });
+    const allYes = JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] });
     const viaChat = runChat(dir, allYes);
     const dir2 = tmp('from-chat-consistent2-');
     fixtureSkill(dir2);
@@ -781,7 +779,7 @@ const put = (root, name, text) => {
   const ONBOARD2 = join(HERE, 'onboarding.mjs');
   const DOCTOR = join(HERE, 'doctor.mjs');
   const r = spawnSync(process.execPath, [ONBOARD2, '--from-chat',
-    JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, mapSkills: ['team-playbook'] })], {
+    JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: ['team-playbook'] })], {
     cwd: dir, input: '', encoding: 'utf8', timeout: 60000,
     env: { ...process.env, USERPROFILE: dir, HOME: dir },
   });
@@ -828,9 +826,11 @@ const put = (root, name, text) => {
     mkdirSync(join(dir, 'scripts', 'hooks'), { recursive: true });
     writeFileSync(join(dir, 'scripts', 'hooks', 'pre-commit'), '#!/usr/bin/env bash\n');
     writeFileSync(join(dir, 'scripts', 'hooks', 'commit-msg'), '#!/usr/bin/env bash\n');
-    chmodSync(join(dir, 'scripts', 'hooks', 'pre-commit'), 0o755);
-    chmodSync(join(dir, 'scripts', 'hooks', 'commit-msg'), 0o755);
-    const r = runIn(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, mapSkills: [] }));
+    if (process.platform !== 'win32') {
+      chmodSync(join(dir, 'scripts', 'hooks', 'pre-commit'), 0o755);
+      chmodSync(join(dir, 'scripts', 'hooks', 'commit-msg'), 0o755);
+    }
+    const r = runIn(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] }));
     check('I1 hooks consent=true wires core.hooksPath (the component turns ON mechanically)',
       r.status === 0 && hooksPathOf(dir) === 'scripts/hooks', `status=${r.status} hooksPath=${hooksPathOf(dir)}`);
     const stamp = parseStamp(readFileSync(join(dir, '.trust', 'onboarding.json'), 'utf8'));
@@ -858,7 +858,7 @@ const put = (root, name, text) => {
     const srcPlugin = join(HERE, '..', '.opencode', 'plugins', 'tna-gate');
     const hadSrc = existsSync(srcPlugin);
     if (!hadSrc) { mkdirSync(srcPlugin, { recursive: true }); writeFileSync(join(srcPlugin, 'index.js'), '// fixture plugin'); }
-    const r = runIn(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, mapSkills: [] }));
+    const r = runIn(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] }));
     const dest = join(dir, '.opencode', 'plugins', 'tna-gate');
     check('J1 hooks consent on an OpenCode tree copies the veto plugin into the project',
       r.status === 0 && existsSync(join(dest, 'index.js')), `status=${r.status} destExists=${existsSync(dest)}`);
@@ -877,7 +877,7 @@ const put = (root, name, text) => {
     writeFileSync(join(dir2, '.gitignore'), '.trust/\n');
     mkdirSync(join(dir2, '.opencode', 'plugins', 'tna-gate'), { recursive: true });
     writeFileSync(join(dir2, '.opencode', 'plugins', 'tna-gate', 'index.js'), '// USER CUSTOMIZATION - must survive');
-    const r2 = runIn(dir2, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, mapSkills: [] }));
+    const r2 = runIn(dir2, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] }));
     const stamp2 = parseStamp(readFileSync(join(dir2, '.trust', 'onboarding.json'), 'utf8'));
     check('J4 a pre-existing veto plugin directory is left untouched (no clobber, not recorded as copied)',
       r2.status === 0
@@ -934,7 +934,7 @@ const put = (root, name, text) => {
     const dirOmp = mkRepo('onboard-veto-omp-');
     writeFileSync(join(dirOmp, '.gitignore'), '.trust/\n');
     mkdirSync(join(dirOmp, '.omp'), { recursive: true });
-    const runOmp = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, mapSkills: [] })], {
+    const runOmp = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] })], {
       cwd: dirOmp, input: '', encoding: 'utf8', timeout: 60000,
       env: { ...process.env, USERPROFILE: dirOmp, HOME: dirOmp },
     });
@@ -971,7 +971,7 @@ const put = (root, name, text) => {
     const dirPi = mkRepo('onboard-veto-pi-');
     writeFileSync(join(dirPi, '.gitignore'), '.trust/\n');
     mkdirSync(join(dirPi, '.pi'), { recursive: true });
-    const runPi = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, mapSkills: [] })], {
+    const runPi = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] })], {
       cwd: dirPi, input: '', encoding: 'utf8', timeout: 60000,
       env: { ...process.env, USERPROFILE: dirPi, HOME: dirPi },
     });
@@ -995,7 +995,7 @@ const put = (root, name, text) => {
     writeFileSync(join(dirPi2, '.gitignore'), '.trust/\n');
     mkdirSync(join(dirPi2, '.pi', 'extensions'), { recursive: true });
     writeFileSync(join(dirPi2, '.pi', 'extensions', 'tna-veto.ts'), '// USER VERSION');
-    const runPi2 = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, mapSkills: [] })], {
+    const runPi2 = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] })], {
       cwd: dirPi2, input: '', encoding: 'utf8', timeout: 60000,
       env: { ...process.env, USERPROFILE: dirPi2, HOME: dirPi2 },
     });
@@ -1023,9 +1023,22 @@ const put = (root, name, text) => {
       cwd: dirM2, input: '', encoding: 'utf8', timeout: 60000,
       env: { ...process.env, USERPROFILE: dirM2, HOME: dirM2 },
     });
-    const stampM2 = parseStamp(readFileSync(join(dirM2, '.trust', 'onboarding.json'), 'utf8'));
-    check('M2 missing workflowChoice -> stamp omits it (fail-closed)',
-      runM2.status === 0 && stampM2 && stampM2.workflowChoice === undefined, 'wf=' + JSON.stringify(stampM2 && stampM2.workflowChoice));
+    check('M2 missing workflowChoice is an error shape, never silently dropped',
+      runM2.status !== 0 && /workflowChoice/.test(`${runM2.stdout ?? ''}${runM2.stderr ?? ''}`)
+      && !existsSync(join(dirM2, '.trust', 'onboarding.json')),
+      `status=${runM2.status} err=${String(runM2.stderr ?? '').slice(0, 200)} stamp=${existsSync(join(dirM2, '.trust', 'onboarding.json'))}`);
+    const dirM2b = mkRepo('onboard-wf-bad-');
+    writeFileSync(join(dirM2b, '.gitignore'), '.trust/\n');
+    mkdirSync(join(dirM2b, '.opencode'), { recursive: true });
+    const runM2b = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'freestyle', mapSkills: [] })], {
+      cwd: dirM2b, input: '', encoding: 'utf8', timeout: 60000,
+      env: { ...process.env, USERPROFILE: dirM2b, HOME: dirM2b },
+    });
+    check('M2b invalid workflowChoice is rejected with the allowed vocabulary',
+      runM2b.status !== 0 && /workflowChoice/.test(`${runM2b.stdout ?? ''}${runM2b.stderr ?? ''}`)
+      && !existsSync(join(dirM2b, '.trust', 'onboarding.json')),
+      `status=${runM2b.status} err=${String(runM2b.stderr ?? '').slice(0, 200)}`);
+    rmSync(dirM2b, { recursive: true, force: true });
     // M3/M4: the other two vocabulary values — the contract promises three
     // (tna-chain / bring-your-own / both); only prove-all-three makes the
     // promise a fact rather than a hope (a validation bug rejecting "both"
@@ -1060,6 +1073,43 @@ const put = (root, name, text) => {
     const stampM4 = parseStamp(readFileSync(join(dirM4, '.trust', 'onboarding.json'), 'utf8'));
     check('M4 the stamp records workflowChoice=both when consented',
       runM4.status === 0 && stampM4 && stampM4.workflowChoice === 'both', 'status=' + runM4.status + ' wf=' + (stampM4 && stampM4.workflowChoice));
+
+    // M5 (item 13; H3): the skill JSON contract is executable — the exact
+    // example a model forwards must install the same workflowChoice the skill
+    // told the human it recorded. Docs carry the required field too.
+    const ROOT = join(HERE, '..');
+    const skillText = readFileSync(join(ROOT, '.agents', 'skills', 'setup-tna', 'SKILL.md'), 'utf8');
+    const skillBlock = /```json\s*([\s\S]*?)```/.exec(skillText);
+    let skillAnswers = null;
+    try { skillAnswers = JSON.parse(skillBlock?.[1] ?? ''); } catch { skillAnswers = null; }
+    check('M5a setup-tna SKILL.md carries a parseable answers JSON example',
+      Boolean(skillAnswers) && typeof skillAnswers === 'object', String(skillBlock?.[1] ?? '').slice(0, 120));
+    check('M5b the skill JSON names the workflowChoice field',
+      Boolean(skillAnswers) && ['tna-chain', 'bring-your-own', 'both'].includes(skillAnswers.workflowChoice),
+      JSON.stringify(skillAnswers));
+    const docText = readFileSync(join(ROOT, 'docs', 'installation.md'), 'utf8');
+    const docJson = /--from-chat '([^']+)'/.exec(docText);
+    let docAnswers = null;
+    try { docAnswers = JSON.parse(docJson?.[1] ?? ''); } catch { docAnswers = null; }
+    check('M5c docs/installation.md --from-chat example carries the required workflowChoice and matches the skill',
+      Boolean(docAnswers) && docAnswers.workflowChoice === skillAnswers?.workflowChoice
+      && Array.isArray(docAnswers.mapSkills) && docAnswers.components && typeof docAnswers.components === 'object',
+      JSON.stringify(docAnswers));
+    if (skillAnswers) {
+      const dirSkill = mkRepo('onboard-wf-skilljson-');
+      writeFileSync(join(dirSkill, '.gitignore'), '.trust/\n');
+      mkdirSync(join(dirSkill, '.opencode'), { recursive: true });
+      const runSkill = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify(skillAnswers)], {
+        cwd: dirSkill, input: '', encoding: 'utf8', timeout: 60000,
+        env: { ...process.env, USERPROFILE: dirSkill, HOME: dirSkill },
+      });
+      const stampSkill = existsSync(join(dirSkill, '.trust', 'onboarding.json'))
+        ? parseStamp(readFileSync(join(dirSkill, '.trust', 'onboarding.json'), 'utf8')) : null;
+      check('M5d the skill JSON installs the same workflowChoice it advertises',
+        runSkill.status === 0 && stampSkill?.workflowChoice === skillAnswers.workflowChoice,
+        `status=${runSkill.status} wf=${stampSkill?.workflowChoice} expected=${skillAnswers.workflowChoice} err=${String(runSkill.stderr ?? '').slice(0, 160)}`);
+      rmSync(dirSkill, { recursive: true, force: true });
+    }
     rmSync(dirM, { recursive: true, force: true });
     rmSync(dirM2, { recursive: true, force: true });
     rmSync(dirM3, { recursive: true, force: true });
@@ -1088,7 +1138,7 @@ const put = (root, name, text) => {
     // K3: mapSkills non-array aborts before any write
     const dir3 = mkRepo('onboard-consent-ms-');
     writeFileSync(join(dir3, '.gitignore'), '.trust/\n');
-    const r3 = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, mapSkills: 'not-an-array' })], {
+    const r3 = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: 'not-an-array' })], {
       cwd: dir3, input: '', encoding: 'utf8', timeout: 60000,
       env: { ...process.env, USERPROFILE: dir3, HOME: dir3 },
     });
@@ -1101,7 +1151,7 @@ const put = (root, name, text) => {
     const dir4 = mkRepo('onboard-consent-ms2-');
     writeFileSync(join(dir4, '.gitignore'), '.trust/\n');
     fixtureSkill(dir4);
-    const r4 = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, mapSkills: [42, 'team-playbook'] })], {
+    const r4 = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [42, 'team-playbook'] })], {
       cwd: dir4, input: '', encoding: 'utf8', timeout: 60000,
       env: { ...process.env, USERPROFILE: dir4, HOME: dir4 },
     });
@@ -1121,7 +1171,7 @@ const put = (root, name, text) => {
     mkdirSync(join(dir, 'scripts', 'hooks'), { recursive: true });
     writeFileSync(join(dir, 'scripts', 'hooks', 'pre-commit'), '#!/usr/bin/env bash\n');
     writeFileSync(join(dir, 'scripts', 'hooks', 'commit-msg'), '#!/usr/bin/env bash\n');
-    runIn(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, mapSkills: [] }));
+    runIn(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] }));
     const gi = readFileSync(join(dir, '.gitignore'), 'utf8');
     check('I5 onboarding appends .trust/ to an existing .gitignore without clobbering it',
       /node_modules\//.test(gi) && /\.trust\/?/.test(gi), JSON.stringify(gi));
@@ -1132,14 +1182,14 @@ const put = (root, name, text) => {
   }
   {
     const dir = mkRepo('onboard-nowire-');
-    const r = runIn(dir, JSON.stringify({ components: { floor: true, hooks: false, overlays: true, evidenceGate: true }, mapSkills: [] }));
+    const r = runIn(dir, JSON.stringify({ components: { floor: true, hooks: false, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] }));
     check('I3 hooks consent=false does NOT wire hooksPath (declined is off, not broken)',
       r.status === 0 && hooksPathOf(dir) === '', `status=${r.status} hooksPath=${hooksPathOf(dir)}`);
     rmSync(dir, { recursive: true, force: true });
   }
   {
     const dir = mkRepo('onboard-undo-wire-');
-    runIn(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, mapSkills: [] }));
+    runIn(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] }));
     spawnSync(process.execPath, [ONBOARD2, '--undo'], {
       cwd: dir, input: '', encoding: 'utf8', timeout: 60000, env: isolatedEnv(dir),
     });
@@ -1190,7 +1240,7 @@ const put = (root, name, text) => {
     const env = { ...process.env, USERPROFILE: dir, HOME: dir, APPDATA: appData };
     return { dir, appData, env };
   };
-  const allConsent = JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, mapSkills: [] });
+  const allConsent = JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] });
   const runOnboard = (script, dir, args, env, input = '') => spawnSync(process.execPath, [script, ...args], {
     cwd: dir, input, encoding: 'utf8', timeout: 60000, env,
   });
@@ -1275,7 +1325,7 @@ const put = (root, name, text) => {
     mkdirSync(join(fx.dir, '.tna', 'plugin'), { recursive: true });
     const blocker = join(fx.dir, '.tna', 'plugin', 'scripts');
     writeFileSync(blocker, 'I am a file where a directory must be created\n');
-    const answers = JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, mapSkills: ['team-playbook'] });
+    const answers = JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: ['team-playbook'] });
     const first = runOnboard(ONB, fx.dir, ['--from-chat', answers], fx.env);
     check('N6 a mid-install write failure exits nonzero and names rollback',
       first.status !== 0 && /rollback|rolled back/i.test(String(first.stdout ?? '') + String(first.stderr ?? '')),
@@ -1339,11 +1389,11 @@ const put = (root, name, text) => {
       hook_event_name: 'PostToolUse', tool_name: 'exec', tool_input: { command: 'npm test' },
       tool_response: { exitCode: 0, output: '3 passed' }, cwd: fx.dir,
     });
-    seedCommitApproval(fx.dir, 'git commit -m x');
+    makeGitRepo(fx.dir);
     const allow = hookRun('gate-hook', {
       hook_event_name: 'PreToolUse', tool_name: 'exec', tool_input: { command: 'git commit -m x' }, cwd: fx.dir,
     });
-    check('N16 the same commit is allowed after recorded evidence and sign-off (two-sided payload proof)',
+    check('N16 the same commit is allowed after recorded evidence (two-sided payload proof)',
       allow.status === 0
       && !/"decision":"block"/.test(allow.stdout ?? '')
       && /evaluated:\s*allow/.test(String(allow.stderr ?? '')),
@@ -1396,17 +1446,22 @@ const put = (root, name, text) => {
     const env = { ...process.env, USERPROFILE: fx, HOME: fx };
     const r = runOnboard(join(payload, 'scripts', 'onboarding.mjs'), fx, ['--from-chat', allConsent], env);
     const pluginDir = join(fx, '.opencode', 'plugins', 'tna-gate');
-    const compressPath = join(pluginDir, 'output-trim', 'output-trim-compress.js');
-    const probe = existsSync(compressPath)
-      ? spawnSync(process.execPath, ['-e', `const x=require(${JSON.stringify(compressPath)});process.stdout.write(typeof x.compressForOpencode)`], { encoding: 'utf8', timeout: 30000 })
-      : { status: -1, stdout: '', stderr: 'compressor missing' };
-    check('N23 the distributed payload installs a self-contained opencode veto plugin',
+    const hookPath = join(pluginDir, 'output-trim-hook.mjs');
+    const runtimePath = join(pluginDir, 'output-trim-runtime.mjs');
+    const corePath = join(pluginDir, 'output-trim-core.mjs');
+    const probe = existsSync(hookPath) && existsSync(runtimePath) && existsSync(corePath)
+      ? spawnSync(process.execPath, ['--input-type=module', '-e', `const m = await import(${JSON.stringify(hookPath)});process.stdout.write(typeof m.trimTextForOpencode)`], { encoding: 'utf8', timeout: 30000 })
+      : { status: -1, stdout: '', stderr: 'shared engine missing' };
+    check('N23 the distributed payload installs a self-contained opencode veto plugin on the shared engine',
       r.status === 0
       && existsSync(join(pluginDir, 'index.js'))
-      && existsSync(compressPath)
+      && existsSync(hookPath)
+      && existsSync(runtimePath)
+      && existsSync(corePath)
+      && !existsSync(join(pluginDir, 'output-trim'))
       && probe.status === 0
       && probe.stdout === 'function',
-      `install=${r.status} index=${existsSync(join(pluginDir, 'index.js'))} compressor=${existsSync(compressPath)} probe=${probe.status}/${String(probe.stdout ?? '')} err=${(String(r.stderr ?? '') + String(probe.stderr ?? '')).slice(0, 220)}`);
+      `install=${r.status} index=${existsSync(join(pluginDir, 'index.js'))} engine=${existsSync(hookPath)}/${existsSync(runtimePath)}/${existsSync(corePath)} vendor=${existsSync(join(pluginDir, 'output-trim'))} probe=${probe.status}/${String(probe.stdout ?? '')} err=${(String(r.stderr ?? '') + String(probe.stderr ?? '')).slice(0, 220)}`);
     check('N24 the payload opencode install never rewrites router/workflow bytes',
       readFileSync(join(fx, 'AGENTS.md'), 'utf8') === 'OWNER ROUTER — DO NOT REWRITE\n'
       && readFileSync(join(fx, 'WORKFLOW.md'), 'utf8') === 'OWNER WORKFLOW — DO NOT REWRITE\n');
@@ -1445,7 +1500,7 @@ const put = (root, name, text) => {
 {
   const { spawnSync } = await import('node:child_process');
   const ONB = join(HERE, 'onboarding.mjs');
-  const allConsent = JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, mapSkills: [] });
+  const allConsent = JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] });
   const isolatedEnv = (home) => {
     const env = { ...process.env, USERPROFILE: home, HOME: home, APPDATA: join(home, 'appdata') };
     delete env.CLAUDE_PLUGIN_ROOT;
@@ -1531,7 +1586,7 @@ const put = (root, name, text) => {
       hook_event_name: 'PostToolUse', tool_name: 'exec', tool_input: { command: 'npm test' },
       tool_response: { exitCode: 0, output: '3 passed' }, cwd: b.dir,
     });
-    seedCommitApproval(b.dir, 'git commit -m x');
+    makeGitRepo(b.dir);
     const allow = hookRun('gate-hook', {
       hook_event_name: 'PreToolUse', tool_name: 'exec', tool_input: { command: 'git commit -m x' }, cwd: b.dir,
     });
@@ -1699,11 +1754,11 @@ const put = (root, name, text) => {
     delete env.CLAUDE_PLUGIN_ROOT;
     return { dir, env };
   };
-  const runInstall = (fx, components) => spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components, mapSkills: [] })], {
+  const runInstall = (fx, components) => spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components, workflowChoice: 'tna-chain', mapSkills: [] })], {
     cwd: fx.dir, input: '', encoding: 'utf8', timeout: 60000, env: fx.env,
   });
   const outputOf = (r) => String(r.stdout ?? '') + String(r.stderr ?? '');
-  const namesEveryLayer = (text) => ['floor', 'mandatory-gate', 'veto', 'evidence-recorder', 'done-gate', 'ledger-append-only']
+  const namesEveryLayer = (text) => ['floor', 'mandatory-gate', 'veto', 'evidence-recorder', 'done-gate', 'ledger-append-only', 'output-trim']
     .every((name) => new RegExp(`${name}:`).test(text));
 
   {
@@ -1761,7 +1816,7 @@ const put = (root, name, text) => {
     delete env.CLAUDE_PLUGIN_ROOT;
     return { dir, env };
   };
-  const runInstall = (fx, components) => spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components, mapSkills: [] })], {
+  const runInstall = (fx, components) => spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components, workflowChoice: 'tna-chain', mapSkills: [] })], {
     cwd: fx.dir, input: '', encoding: 'utf8', timeout: 60000, env: fx.env,
   });
   const wired = (fx) => JSON.parse(readFileSync(join(fx.dir, 'appdata', 'devin', 'config.json'), 'utf8'));
@@ -1811,7 +1866,7 @@ const put = (root, name, text) => {
   writeFileSync(join(home, '.dsh', 'profiles', 'acp', 'cordis.patch.yml'), '# patch\n');
   const env = { ...process.env, USERPROFILE: home, HOME: home };
   delete env.CLAUDE_PLUGIN_ROOT;
-  const install = (dir) => spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, mapSkills: [] })], {
+  const install = (dir) => spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] })], {
     cwd: dir, input: '', encoding: 'utf8', timeout: 60000, env,
   });
   const undo = (dir) => spawnSync(process.execPath, [ONB, '--undo'], {
@@ -1847,7 +1902,7 @@ const put = (root, name, text) => {
     const env2 = { ...process.env, USERPROFILE: home2, HOME: home2 };
     delete env2.CLAUDE_PLUGIN_ROOT;
     const c = tmp('onboard-f2-c-');
-    const rc = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, mapSkills: [] })], {
+    const rc = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] })], {
       cwd: c, input: '', encoding: 'utf8', timeout: 60000, env: env2,
     });
     const skillsDir2 = join(home2, '.dsh', 'skills');
@@ -1929,6 +1984,7 @@ const put = (root, name, text) => {
   mkdirSync(join(dir, '.dsh'), { recursive: true });
   const r = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({
     components: { floor: true, hooks: true, overlays: true, evidenceGate: true },
+    workflowChoice: 'tna-chain',
     mapSkills: 'not-an-array',
   })], { cwd: dir, input: '', encoding: 'utf8', timeout: 60000, env });
   check('F5 aborting preflight leaves no .dsh/profiles/acp directory behind',
@@ -1957,7 +2013,7 @@ const put = (root, name, text) => {
   }, null, 2) + '\n');
   const env = { ...process.env, USERPROFILE: home, HOME: home, APPDATA: appData };
   delete env.CLAUDE_PLUGIN_ROOT;
-  const install = (dir) => spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, mapSkills: [] })], {
+  const install = (dir) => spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] })], {
     cwd: dir, input: '', encoding: 'utf8', timeout: 60000, env,
   });
   const undo = (dir) => spawnSync(process.execPath, [ONB, '--undo'], {
@@ -2032,7 +2088,8 @@ const put = (root, name, text) => {
   try {
     const r = registrationStatus('devin', home);
     check('R2d foreign hook.mjs wiring leaves every event missing in registration',
-      r.missing.length === 7, `missing=${JSON.stringify(r.missing)}`);
+      r.missing.length === 8 && r.missing.includes('PreToolUse:output-trim'),
+      `missing=${JSON.stringify(r.missing)}`);
   } finally {
     process.env.USERPROFILE = prev.USERPROFILE; process.env.HOME = prev.HOME; process.env.APPDATA = prev.APPDATA;
   }
@@ -2169,7 +2226,7 @@ const put = (root, name, text) => {
   writeCfg({
     SessionStart: [group('reinject'), group('done-gate')],
     UserPromptSubmit: [group('gate-hook')],
-    PreToolUse: [group('gate-hook')],
+    PreToolUse: [group('gate-hook'), group('output-trim')],
     PostToolUse: [group('gate-hook'), group('done-gate')],
     Stop: [group('done-gate')],
   });
@@ -2213,7 +2270,7 @@ const put = (root, name, text) => {
 
   {
     const home = tmp('onboard-r4a-home-');
-    writeAgy(home, { 'tna-veto': { PreToolUse: [tool()], PostToolUse: [tool()], PreInvocation: [flat()] } });
+    writeAgy(home, { 'tna-veto': { PreToolUse: [tool()], PostToolUse: [tool()], PreInvocation: [flat()], Stop: [flat()] } });
     const r = scanAgy(home);
     check('R4a the installer-written tna-veto group satisfies antigravity registration',
       r.missing.length === 0 && r.evidence === true,
@@ -2222,7 +2279,7 @@ const put = (root, name, text) => {
   }
   {
     const home = tmp('onboard-r4b-home-');
-    writeAgy(home, { 'custom-gate': { PreToolUse: [tool()], PostToolUse: [tool()], PreInvocation: [flat()] } });
+    writeAgy(home, { 'custom-gate': { PreToolUse: [tool()], PostToolUse: [tool()], PreInvocation: [flat()], Stop: [flat()] } });
     const r = scanAgy(home);
     check('R4b the same wiring under another named group satisfies registration',
       r.missing.length === 0 && r.evidence === true,
@@ -2252,7 +2309,8 @@ const put = (root, name, text) => {
     writeAgy(home, { 'tna-veto': { PreToolUse: [tool()] } });
     const r = scanAgy(home);
     check('R4e partial antigravity wiring is evidence but leaves the absent events missing',
-      r.missing.length === 2 && r.missing.includes('PostToolUse') && r.missing.includes('PreInvocation') && r.evidence === true,
+      r.missing.length === 3 && r.missing.includes('PostToolUse') && r.missing.includes('PreInvocation')
+      && r.missing.includes('Stop') && r.evidence === true,
       `missing=${JSON.stringify(r.missing)} evidence=${r.evidence}`);
     rmSync(home, { recursive: true, force: true });
   }

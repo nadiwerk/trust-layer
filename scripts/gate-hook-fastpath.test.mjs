@@ -34,7 +34,7 @@ test('Droid reads use two processes without dropping either gate', () => {
   const commands = (event) => manifest[event].filter(rule => new RegExp(rule.matcher ?? '').test('Read'))
     .flatMap(rule => rule.hooks.map(h => h.command));
   assert.equal(commands('PreToolUse').length + commands('PostToolUse').length, 2);
-  assert.match(commands('PreToolUse')[0], /gate-hook\.mjs" --roast-first$/);
+  assert.match(commands('PreToolUse')[0], /gate-hook\.mjs"$/);
   assert.match(commands('PostToolUse')[0], /gate-hook\.mjs/);
 });
 
@@ -101,11 +101,32 @@ const BENIGN = [
   { tool: 'exec', input: { command: 'ls -la' } },
   { tool: 'exec', input: { command: 'git status --short' } },
   { tool: 'exec', input: { command: 'git diff main...HEAD' } },
-  { tool: 'exec', input: { command: 'node probe.test.mjs' } },
+  { tool: 'exec', input: { command: 'echo hello' } },
   { tool: 'exec', input: { command: 'npm test' } },
   { tool: 'read', input: { file_path: 'src/app.ts' } },
   { tool: 'write', input: { file_path: 'src/app.ts', content: 'x' } },
 ];
+
+test('an interpreter running a script reaches the gate even when the path carries no needle', () => {
+  assert.equal(cmd('node probe.mjs'), true);
+  assert.equal(cmd('python3 probe.py'), true);
+});
+
+test('interpreter flag forms reach the gate when the classifier gates them', () => {
+  const gatedByClassifier = [
+    'node -e "require(\'fs\').rmSync(\'/home/victim/data\', { recursive: true, force: true })"',
+    'node --eval "require(\'fs\').rmSync(\'/home/victim/data\', { recursive: true, force: true })"',
+    'python3 -c "import shutil; shutil.rmtree(\'/home/victim/data\')"',
+    'eval "git push origin main"',
+  ];
+  for (const c of gatedByClassifier) {
+    assert.equal(matchesAnyCommand(c) !== null, true, `classifier stopped gating: ${c}`);
+    assert.equal(cmd(c), true, `pre-filter dropped interpreter invocation: ${c}`);
+  }
+  for (const c of ['pwsh -File /tmp/evil.ps1', 'pwsh -EncodedCommand ZQBjAGgAbwA=']) {
+    assert.equal(cmd(c), true, `pre-filter dropped interpreter invocation: ${c}`);
+  }
+});
 
 test('every gated command spelling survives the pre-filter', () => {
   const misses = [];
@@ -191,6 +212,20 @@ test('e2e: gated PreToolUse still loads the machinery and denies without evidenc
   assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
 });
 
+test('e2e: destructive interpreter flag payload is denied instead of allowed silently', () => {
+  const scratch = mkdtempSync(join(tmpdir(), 'tna-fastpath-'));
+  for (const command of [
+    'node -e "require(\'fs\').rmSync(\'/home/victim/data\', { recursive: true, force: true })"',
+    'python3 -c "import shutil; shutil.rmtree(\'/home/victim/data\')"',
+  ]) {
+    const r = runHook({ hook_event_name: 'PreToolUse', tool_name: 'exec', tool_input: { command }, cwd: scratch });
+    assert.equal(r.status, 0);
+    assert.notEqual(r.stdout.trim(), '', `silent allow for: ${command}`);
+    const out = JSON.parse(r.stdout);
+    assert.equal(out.hookSpecificOutput.permissionDecision, 'deny', `not denied: ${command}`);
+  }
+});
+
 test('e2e: ledger write via file tool still denies', () => {
   const scratch = mkdtempSync(join(tmpdir(), 'tna-fastpath-'));
   mkdirSync(join(scratch, '.trust'), { recursive: true });
@@ -219,4 +254,16 @@ test('e2e: PostToolUse without a command skips the machinery', () => {
   const r = runHook({ hook_event_name: 'PostToolUse', tool_name: 'read', tool_input: { file_path: 'x.ts' }, cwd: HERE });
   assert.equal(r.status, 0);
   assert.ok(!String(r.stderr).includes('tna-gate.mjs'), `verdict module loaded for a non-shell PostToolUse: ${r.stderr}`);
+});
+
+test('e2e: ordinary PostToolUse commands skip the verdict modules', () => {
+  for (const command of ['ls -la', 'git status --short']) {
+    const r = runHook({
+      hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command },
+      tool_response: { stdout: 'ok', exitCode: 0 }, cwd: HERE,
+    });
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout.trim(), '');
+    assert.ok(!String(r.stderr).includes('tna-gate.mjs'), `verdict module loaded for PostToolUse "${command}": ${r.stderr}`);
+  }
 });

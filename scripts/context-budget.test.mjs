@@ -95,12 +95,51 @@ try {
     `status=${update.status} ${update.stderr}`);
   const pass = spawnSync(process.execPath, [cli, '--root', dir], { encoding: 'utf8' });
   check('C2 the CLI passes on the pinned baseline', pass.status === 0, `status=${pass.status} ${pass.stdout} ${pass.stderr}`);
+  const reportPass = spawnSync(process.execPath, [cli, '--root', dir, '--report'], { encoding: 'utf8' });
+  check('C2b --report still exits 0 when the budget passes',
+    reportPass.status === 0 && /PASS: within the pinned baseline/.test(reportPass.stdout),
+    `status=${reportPass.status} ${reportPass.stdout}`);
   writeFileSync(join(dir, 'skills', 'engineering', 'beta', 'SKILL.md'),
     '---\nname: beta\ndescription: "beta description that grew past the pin"\n---\n');
   const fail = spawnSync(process.execPath, [cli, '--root', dir], { encoding: 'utf8' });
   check('C3 the CLI fails when a description grows', fail.status === 1 && /skill/i.test(fail.stdout), `status=${fail.status} ${fail.stdout}`);
+  const reportFail = spawnSync(process.execPath, [cli, '--root', dir, '--report'], { encoding: 'utf8' });
+  check('C4 --report preserves the FAIL verdict exit code on overrun',
+    reportFail.status === 1 && /FAIL:/.test(reportFail.stdout),
+    `status=${reportFail.status} ${reportFail.stdout}`);
 } finally {
   rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- R. Missing or blank router files are errors, never a vacuous small budget ----
+const cliPath = fileURLToPath(new URL('./context-budget.mjs', import.meta.url));
+const routerFixture = ({ agents, workflow, writeAgents = true, writeWorkflow = true }) => {
+  const root = mkdtempSync(join(tmpdir(), 'tna-context-router-'));
+  if (writeAgents) writeFileSync(join(root, 'AGENTS.md'), agents);
+  if (writeWorkflow) writeFileSync(join(root, 'WORKFLOW.md'), workflow);
+  return root;
+};
+const validAgents = '# Router\n\nrouter text here\n';
+const validWorkflow = '# Workflow\n\nworkflow text here\n';
+for (const [label, opts, want] of [
+  ['missing AGENTS.md', { agents: validAgents, workflow: validWorkflow, writeAgents: false }, /AGENTS\.md/],
+  ['blank AGENTS.md', { agents: '   \n\t\n', workflow: validWorkflow }, /AGENTS\.md/],
+  ['missing WORKFLOW.md', { agents: validAgents, workflow: validWorkflow, writeWorkflow: false }, /WORKFLOW\.md/],
+  ['blank WORKFLOW.md', { agents: validAgents, workflow: '\n \n' }, /WORKFLOW\.md/],
+]) {
+  const root = routerFixture(opts);
+  try {
+    let threw = null;
+    try { measureContextBudget(root); } catch (e) { threw = e; }
+    check(`R measure rejects ${label}`, threw && want.test(threw.message), threw ? threw.message : 'no error thrown');
+    const r = spawnSync(process.execPath, [cliPath, '--root', root], { encoding: 'utf8' });
+    const out = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+    check(`R CLI rejects ${label} (nonzero, no PASS)`,
+      r.status !== 0 && want.test(out) && !/PASS: within/.test(out),
+      `status=${r.status} out=${out.slice(0, 200)}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 }
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

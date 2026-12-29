@@ -93,7 +93,6 @@ for (const tree of userTrees) {
 
 // 2. vendored devin scripts
 const vendorPairs = [
-  [join(ROOT, 'scripts', 'skill-index.mjs'), join(APPDATA, 'devin', 'scripts', 'vendor', 'skill-index.mjs')],
   [join(ROOT, 'plugin', '.opencode', 'skills', 'setup-tna', '.opencode', 'plugins', 'tna-gate', 'stack-select.mjs'),
    join(APPDATA, 'devin', 'scripts', 'vendor', 'stack-select-rules.mjs')],
 ];

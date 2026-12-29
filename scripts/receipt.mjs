@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateReceipt, newestEntry } from './receipt-enforcement.mjs';
+import { renderReceipt, renderFastReceipt } from './receipt-contract.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const today = new Date().toISOString().slice(0, 10);
@@ -29,18 +30,26 @@ const FULL = `## ${today} - <unit title>
 
 Loaded: <skill(s) driving the unit>
 
-**Verdict** — <one-line summary>
-constraints satisfied — <the constraint list / acceptance criteria checked>
-evidence fresh — <literal repo-gate command + result, e.g. node scripts/eval.mjs -> OK, this turn>
-scope held — <files in / out of scope>
-subject verified — <the artifact checked, not a proxy>
-fail-first proven — <RED evidence cited, or n/a with the reason>
-**Evidence** — <the outputs cited above>
-**Open** — <what remains unproven, or "none">
-**Next** — <one concrete forward arrow>
-`;
+${renderReceipt({
+  heading: false,
+  verdict: '<one-line summary>',
+  evidence: '<the outputs cited above>',
+  open: '<what remains unproven, or "none">',
+  next: '<one concrete forward arrow>',
+  booleans: {
+    'constraints satisfied': '<the constraint list / acceptance criteria checked>',
+    'evidence fresh': '<literal repo-gate command + result, e.g. node scripts/eval.mjs -> OK, this turn>',
+    'scope held': '<files in / out of scope>',
+    'subject verified': '<the artifact checked, not a proxy>',
+    'fail-first proven': '<RED evidence cited, or n/a with the reason>',
+  },
+})}`;
 
-const FAST = `fast: <claim> — <allowlisted repo-gate command> — <result>`;
+const FAST = renderFastReceipt({
+  claim: '<claim>',
+  command: '<allowlisted repo-gate command>',
+  result: '<result>',
+});
 
 function grade(text, label) {
   const { errors, shape, commands } = validateReceipt(text, { root: ROOT });

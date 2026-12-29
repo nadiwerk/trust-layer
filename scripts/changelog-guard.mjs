@@ -38,8 +38,18 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const VERSION_HEADING = /^## \[(\d+\.\d+\.\d+)\]/;
+const VERSION_HEADING_DATED = /^## \[(\d+\.\d+\.\d+)\]\s+-\s+(\d{4}-\d{2}-\d{2})\b/;
 const UNRELEASED_HEADING = /^## \[Unreleased\]/;
 const LINK_LINE = /^\[([^\]]+)\]:\s*https?:\/\/\S+/;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_DATE_ANY = /\((20\d{2}-\d{2}-\d{2})\)/g;
+
+function validIsoDate(value) {
+  if (!ISO_DATE.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
 
 /**
  * @param {string} text CHANGELOG contents
@@ -47,6 +57,7 @@ const LINK_LINE = /^\[([^\]]+)\]:\s*https?:\/\/\S+/;
  */
 export function checkChangelog(text) {
   const errors = [];
+  const err = (message) => errors.push(message);
   const lines = text.split(/\r?\n/);
 
   // M1 — the link block is a TAIL: no heading may appear inside or after it.
@@ -63,11 +74,48 @@ export function checkChangelog(text) {
   const versionHeadingLine = (v) => versionHeadingLineIn(lines, v);
   const versions = [];
   const links = new Set();
-  for (const l of lines) {
+  let current = null;
+  const datedVersions = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
     const vh = l.match(VERSION_HEADING);
     if (vh) versions.push(vh[1]);
+    if (/^## /.test(l)) {
+      current = null;
+      if (vh) {
+        const dated = l.match(VERSION_HEADING_DATED);
+        if (!dated || !validIsoDate(dated[2])) {
+          err(`release heading ${vh[1]} (line ${i + 1}) needs a valid YYYY-MM-DD date`);
+        } else {
+          current = { version: vh[1], date: dated[2], line: i + 1 };
+          datedVersions.push(current);
+        }
+      }
+    } else if (current) {
+      const dateHits = [...l.matchAll(ISO_DATE_ANY)];
+      if (!dateHits.length && /\(20\d{2}-\d{1,2}-\d{1,2}\)/.test(l)) {
+        err(`malformed parenthesized date in line ${i + 1} — expected (YYYY-MM-DD)`);
+      }
+      for (const match of dateHits) {
+        const entryDate = match[1];
+        if (validIsoDate(entryDate) && entryDate > current.date) {
+          err(
+            `entry dated ${entryDate} is later than release heading ${current.version} dated ${current.date} (line ${i + 1} vs ${current.line}) — move it under [Unreleased] or the next release`,
+          );
+        }
+      }
+    }
     const lk = l.match(LINK_LINE);
     if (lk) links.add(lk[1]);
+  }
+  for (let i = 1; i < datedVersions.length; i++) {
+    const newer = datedVersions[i - 1];
+    const older = datedVersions[i];
+    if (older.date > newer.date) {
+      errors.push(
+        `release dates are not newest-first: ${older.version} dated ${older.date} (line ${older.line}) appears after ${newer.version} dated ${newer.date} (line ${newer.line})`,
+      );
+    }
   }
 
   // M2 — every release section has its compare link, and every link its section.

@@ -26,6 +26,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { zeroCheckError } from './vacuous-success-guard.mjs';
+import { PR_FLOW_RULES } from './mandatory-gate.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -37,10 +38,10 @@ const TRIGGERS = {
   'root-cause': ['bug', 'error', 'broken', 'fail', 'why'],
   'receipts': ['done', 'shipped', 'fixed', 'commit', 'pr', 'verification', 'log', 'ledger', 'finished', 'completed'],
   'no-thanks': ['review feedback', 'verify'],
-  'roast-my-code': ['review', 'changes', 'branch', 'pr'],
-  'pr-flow': ['pull request', 'pr', 'merge', 'review'],
+  'roast-my-code': ['review', 'changes', 'branch', 'pr', 'improvement', 'faster', 'cost', 'slop', 'audit', 'tests'],
+  'pr-flow': [...PR_FLOW_RULES.vocabulary],
   'breakpoint-variants': [],
-  'make-it-so': ['tickets', 'approved', 'build'],
+  'make-it-so': ['tickets', 'approved', 'build', 'improvement'],
   'setup-tna': ['setup', 'onboard', 'install', 'trust-no-agent'],
   'slice-it': ['split', 'ticket', 'branch', 'worktree', 'cleanup'],
 };

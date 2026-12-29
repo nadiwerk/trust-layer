@@ -58,8 +58,8 @@ function section(out, harness) {
   check('HM1g Devin layer states are exact', /floor:\s*active/.test(devin) && /done-gate:\s*active/.test(devin), devin);
   const antigravity = section(r.out, 'antigravity');
   check('HM1j antigravity readiness is reported independently', Boolean(antigravity), r.out.slice(-1000));
-  check('HM1k unsupported antigravity layers remain exact without blocking readiness',
-    /floor:\s*unsupported/.test(antigravity) && /done-gate:\s*unsupported/.test(antigravity) && /installation readiness:\s*full/.test(antigravity),
+  check('HM1k supported antigravity floor and done-gate report active without blocking readiness',
+    /floor:\s*active/.test(antigravity) && /done-gate:\s*active/.test(antigravity) && /installation readiness:\s*full/.test(antigravity),
     antigravity);
   const warnings = r.out.split('\n').filter((line) => line.startsWith('WARN'));
   check('HM1h correct fresh install carries no active-defect warning',

@@ -17,8 +17,8 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync
 import { tmpdir, homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { bindingFields } from './evidence-binding.mjs';
 import { installTrustedHome } from './test-support/trusted-home.mjs';
-import { makeGitRepo, seedApproval } from './test-fixtures/approval-fixture.mjs';
 import { probeTypeScriptSupport, exitSuiteInconclusive } from './test-fixtures/ts-capability.mjs';
 
 // Whole-suite TypeScript-adapter dependency (v1.1.3 T05): every check here
@@ -114,6 +114,10 @@ function ompMerge(original, handlerResult) {
   check('O1c a BATCH is armed too (tasks[] survives the merge)',
     Array.isArray(merged2?.input?.tasks) && merged2.input.tasks.every((t) => /delegated-execution contract/i.test(String(t.task ?? ''))),
     JSON.stringify(merged2).slice(0, 200));
+  const armText = String(merged1?.input?.task ?? '');
+  check('O1d the delegation arm names omp\'s installed skill root (~/.omp/agent/skills), not a stale .omo path',
+    /~\/\.omp\/agent\/skills\/<name>\/SKILL\.md/.test(armText) && !/~\/\.omo\//.test(armText),
+    armText.match(/MANDATORY skill files:[^\n]*/)?.[0] ?? armText.slice(0, 300));
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -197,13 +201,11 @@ function ompMerge(original, handlerResult) {
   const stale = await h.call('tool_call', { toolName: 'bash', input: { command: 'git commit -m x' } }, { cwd: dir });
   check('O6a a 2020 state does not open the gate', stale?.block === true, JSON.stringify(stale));
 
-  writeFileSync(STATE, JSON.stringify({ testPassFresh: true, updatedAt: new Date().toISOString() }));
-  // Ticket 05: sign-off AND evidence (spec §6.4) — the expiry check still
-  // grades the freshness dimension; the approval is the constant.
-  makeGitRepo(dir);
-  const o6Seed = seedApproval(dir);
+  writeFileSync(STATE, JSON.stringify({
+    testPassFresh: true, command: 'node x.test.mjs', ...bindingFields(dir), updatedAt: new Date().toISOString(),
+  }));
   const fresh = await h.call('tool_call', { toolName: 'bash', input: { command: 'git commit -m x' } }, { cwd: dir });
-  check(`O6b fresh evidence with valid sign-off opens it (seed ok=${o6Seed.ok})`, fresh === undefined, JSON.stringify(fresh));
+  check(`O6b fresh evidence opens it`, fresh === undefined, JSON.stringify(fresh));
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -245,9 +247,52 @@ function ompMerge(original, handlerResult) {
 
   check('O8a write-only + "Shipped." is BLOCKED', (await run(['write'], 'Shipped.'))?.decision === 'block');
   check('O8b read-only + "Done." is BLOCKED', (await run(['read'], 'Done.'))?.decision === 'block');
-  check('O8c grep + "Done." is accepted (it can prove something)', (await run(['grep'], 'Done.'))?.decision === undefined);
-  check('O8d bash + "Done." is accepted', (await run(['bash'], 'Done.'))?.decision === undefined);
+  check('O8c grep + "Done." is blocked — evidence is not a receipt', (await run(['grep'], 'Done.'))?.decision === 'block');
+  check('O8d bash + "Done." is blocked — evidence is not a receipt', (await run(['bash'], 'Done.'))?.decision === 'block');
   check('O8e no tools + "Done." is still blocked', (await run([], 'Done.'))?.decision === 'block');
+}
+
+// ---- O13. Settlement must never spawn the omp binary as its own interpreter ----
+{
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-receipts-gate.ts')).href);
+  const pick = mod.pickSettlementRuntime;
+  check('O13a inside omp, settlement uses node instead of process.execPath',
+    pick({ execPath: '/opt/tools/bin/omp', env: {}, hasCommand: (c) => c === 'node' }) === 'node');
+  check('O13b an explicit runtime override wins',
+    pick({ execPath: '/opt/tools/bin/omp', env: { TNA_SETTLEMENT_RUNTIME: '/usr/bin/node' }, hasCommand: () => false }) === '/usr/bin/node');
+  check('O13c a real node execPath is preserved',
+    pick({ execPath: '/usr/bin/node', env: {}, hasCommand: () => false }) === '/usr/bin/node');
+  check('O13d no node or bun fails open instead of recursing',
+    pick({ execPath: '/opt/tools/bin/omp', env: {}, hasCommand: () => false }) === null);
+}
+
+// ---- O14. session_stop settlement resolves the session cwd, not a stale process cwd ----
+{
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-receipts-gate.ts')).href);
+  const rootA = mkdtempSync(join(tmpdir(), 'tna-omp14-a-'));
+  const rootB = mkdtempSync(join(tmpdir(), 'tna-omp14-b-'));
+  const cli = (root) => join(root, '.omp', 'agent', 'skills', 'setup-tna', 'plugin', 'scripts', 'settlement-cli.mjs');
+  const script = (allow, reason) => `process.stdin.resume(); let s = ''; process.stdin.on('data', (d) => { s += d; }); process.stdin.on('end', () => process.stdout.write(JSON.stringify({ allow: ${allow}, claim: 'Done.', reason: ${JSON.stringify(reason)} })));\n`;
+  mkdirSync(join(rootA, '.omp', 'agent', 'skills', 'setup-tna', 'plugin', 'scripts'), { recursive: true });
+  mkdirSync(join(rootB, '.omp', 'agent', 'skills', 'setup-tna', 'plugin', 'scripts'), { recursive: true });
+  writeFileSync(cli(rootA), script(true, 'session cwd allowed'));
+  writeFileSync(cli(rootB), script(false, 'wrong-cwd settlement'));
+  const oldCwd = process.cwd();
+  process.chdir(rootB);
+  try {
+    const h = makeHarness();
+    mod.default(h.pi);
+    const messages = [
+      { role: 'user', content: [{ type: 'text', text: 'do the thing' }] },
+      { role: 'assistant', content: [{ type: 'text', text: 'Done.' }] },
+    ];
+    const r = await h.call('session_stop', { messages }, { cwd: rootA });
+    check('O14a session_stop settlement uses ctx.cwd instead of process.cwd()', r === undefined, JSON.stringify(r));
+  } finally {
+    process.chdir(oldCwd);
+    rmSync(rootA, { recursive: true, force: true });
+    rmSync(rootB, { recursive: true, force: true });
+  }
 }
 
 // ---- O9. The floor resolves from the SESSION cwd, never a stale fallback ----
@@ -474,6 +519,63 @@ function ompMerge(original, handlerResult) {
     multi.level === 'warn' && /\.agents/.test(multi.message) && /\.pi/.test(multi.message), multi.message);
   check('O3f the repair offer is per location, not one generic line',
     (multi.message.match(/Repair:/g) || []).length >= 2, multi.message);
+}
+
+// ---- X. Enforcement-liveness beacon at session_start (2026-12-22) ----
+// omp resolves its floor in tna-discipline (pi.on('session_start')), never via
+// gate-hook's SessionStart — same blind spot pi had. Write the F26 beacon here.
+{
+  const modX = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-discipline.ts')).href);
+  const h = makeHarness();
+  modX.default(h.pi);
+  const dir = mkdtempSync(join(tmpdir(), 'tna-omp-beacon-'));
+  await h.call('session_start', { type: 'session_start', reason: 'startup' }, { cwd: dir });
+  const beaconPath = join(dir, '.trust', 'tna-enforcement-alive.json');
+  let beacon = null;
+  try { beacon = JSON.parse(readFileSync(beaconPath, 'utf8')); } catch { /* reported */ }
+  check('X1 omp session_start writes the enforcement-liveness beacon',
+    beacon?.event === 'SessionStart' && beacon?.source === 'startup' && Math.abs(Date.now() - Date.parse(beacon?.ts ?? '')) < 60000,
+    JSON.stringify(beacon));
+  const blocked = mkdtempSync(join(tmpdir(), 'tna-omp-beacon-blocked-'));
+  writeFileSync(join(blocked, '.trust'), 'not a directory');
+  let threw = false;
+  try { await h.call('session_start', { type: 'session_start', reason: 'resume' }, { cwd: blocked }); } catch { threw = true; }
+  check('X2 an unwritable beacon path never breaks omp session_start', threw === false);
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(blocked, { recursive: true, force: true });
+}
+
+// ---- X3. Indirect execution (T03): the script is still the action ----
+{
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-veto.ts')).href);
+  const dir = mkdtempSync(join(tmpdir(), 'tna-omp-indirect-'));
+  const script = join(dir, 'destroy.mjs');
+  writeFileSync(script, "import { rmSync } from 'node:fs';\nrmSync('/home/victim/data', { recursive: true, force: true });\n");
+  const hit = mod.classifyCommand(`node ${script}`, 0, dir);
+  check('X3 omp gates a node script that deletes outside the project',
+    hit.irreversible === true && hit.pattern === 'indirect exec', JSON.stringify(hit));
+  const relative = join(dir, 'nested');
+  mkdirSync(relative, { recursive: true });
+  writeFileSync(join(dir, 'probe.mjs'), "import { rmSync } from 'node:fs';\nrmSync('/home/victim/data', { recursive: true, force: true });\n");
+  const relHit = mod.classifyCommand('node ../probe.mjs', 0, relative);
+  check('X3b omp resolves a script outside cwd and gates it', relHit.pattern === 'indirect exec', JSON.stringify(relHit));
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- X4. Raw ledger append validation (T05) ----
+{
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-veto.ts')).href);
+  const h = makeHarness();
+  mod.default(h.pi);
+  const dir = mkdtempSync(join(tmpdir(), 'tna-omp-ledger-'));
+  const call = (command) => h.call('tool_call', { toolName: 'bash', input: { command } }, { cwd: dir });
+  const variable = await call('T=.trust/progress.txt; echo "Done, all tests pass." >> "$T"');
+  check('X4 an unresolved variable-target append is blocked', variable?.block === true, JSON.stringify(variable));
+  const invalid = await call('echo "## done" >> .trust/progress.txt');
+  check('X4b a claim append missing Loaded/Next is blocked', invalid?.block === true, JSON.stringify(invalid));
+  const note = await call('echo "- plain observation" >> .trust/progress.txt');
+  check('X4c a plain observation append stays open', note === undefined, JSON.stringify(note));
+  rmSync(dir, { recursive: true, force: true });
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);

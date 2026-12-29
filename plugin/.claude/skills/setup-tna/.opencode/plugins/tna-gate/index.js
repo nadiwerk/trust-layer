@@ -30,7 +30,7 @@
  *     IS live: assistant prose is snapshotted through
  *     experimental.chat.messages.transform and evaluated at session.idle.
  *   - no /output-trim slash command (no command seam); compression itself
- *     still applies in execute.after when the vendored adapter is present.
+ *     still applies in execute.after via output-trim-hook.mjs.
  *   - the receipt gate cannot read live session messages through the plugin
  *     API; the evidence precondition below remains the owner of irreversible
  *     actions (fail-closed), exactly as on harnesses without a session API.
@@ -40,34 +40,32 @@
  * them. Fail-closed is irreversible-only; recording/observation never throw.
  */
 import { decideBeforeWith, logVeto, logVetoWith, observeAfterWith } from './tna-gate.mjs';
-import { recordApproval, readApprovals } from './action-approval.mjs';
 import { doneGateVerdict } from './done-gate.mjs';
+import { evaluateSettlement } from './settlement.mjs';
 import { stackSkillsForPrompt, mergeStackSkills } from './stack-select.mjs';
 import { buildFloorFromRouter, buildResumeBriefFromDir, resolveRouterDir } from './reinjection.mjs';
 import { delegateVerdict } from './delegation-gate.mjs';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { decoratePrompt, promptGateVerdict } from './prompt-gate.mjs';
 import { recommendSkillsForPrompt } from './skill-recommendation.mjs';
 import { matchesAnyCommand } from './action-gate.mjs';
 import { restorePlan } from './restore-guard.mjs';
+
+// The floor is recognised by its own header, never by the words "Iron Laws":
+// opencode injects the project's AGENTS.md as a system entry, and a router that
+// merely names the Iron Laws made the guard believe the floor was already there
+// (measured 2026-12-25 — the law text never reached a session). The header is
+// present even when the extractor could not find the four laws, so it is also
+// the idempotence marker that keeps a second prompt from duplicating the block.
+const FLOOR_MARKER = 'RE-INJECTED ROUTER CORE';
 import { sizeVerdict } from './agents-size.mjs';
-import { compressToolResult } from './output-trim-hook.mjs';
+import { compressToolResult, trimTextForOpencode } from './output-trim-hook.mjs';
 import { makeStore } from './tna-store.mjs';
 import { roastFirstVerdict, gitEnvWithoutHookState } from './roast-first.mjs';
-
-const require_ = createRequire(import.meta.url);
-let outputTrim = null;
-let outputTrimCfg = null;
-try {
-  outputTrim = require_('./output-trim/output-trim-compress.js'); // vendored adapter (openCode compressForOpencode)
-  outputTrimCfg = require_('./output-trim/output-trim-config.js'); // flag/mode/state-dir semantics
-} catch {
-  outputTrim = null; // compressor absent -> no compression, never break the pipeline
-}
 
 const SHELL_TOOLS = new Set(['bash', 'shell', 'exec', 'powershell']);
 const GIT_COMMIT_RE = /\bgit\s+(?:-[a-zA-Z]\S*\s+)*commit\b/;
@@ -123,27 +121,6 @@ const RESTORE_PAIRS = [
   ['codegraph-cli.md', 'docs/agents/codegraph-cli.md'],
 ];
 
-/**
- * Prompt-seam approval capture (commit-signoff ticket 04, spec §6.2): only
- * when the ENTIRE trimmed prompt is exactly `TNA-APPROVE <24 lowercase hex>`.
- * On the stable line hooks run in-process — the FS artifact write persists —
- * and the store mirror is a best-effort redundancy.
- */
-function captureApprovalFromPrompt(text, directory, store) {
-  const m = /^TNA-APPROVE ([0-9a-f]{24})$/.exec(String(text ?? '').trim());
-  if (!m) return null;
-  const r = recordApproval(m[1], { root: directory, via: 'prompt' });
-  try {
-    const data = readApprovals(directory);
-    Promise.resolve(store?.writeApprovals?.(data)).catch(() => {});
-  } catch {
-    /* the mirror is redundancy — the FS record stands on its own */
-  }
-  return r.ok
-    ? `[tna] approval recorded: ${m[1]} — one-shot; fresh test evidence is still required`
-    : `[tna] approval NOT recorded: ${r.reason}`;
-}
-
 /** The user text lives in text parts; mutate the first one, keep the rest. */
 function mutateFirstTextPart(parts, fn) {
   if (!Array.isArray(parts)) return;
@@ -182,6 +159,14 @@ export default {
     // prose per session there, and evaluate claims at session.idle against the
     // evidence the recorder wrote. Bounded: idle/delete drops the snapshot.
     const sessionMessages = new Map();
+    // F26 beacon: OpenCode has no SessionStart hook in the plugin API;
+    // session.created is the session admission point (P1-2, 2026-12-22).
+    const writeEnforcementBeacon = () => {
+      try {
+        mkdirSync(join(directory, '.trust'), { recursive: true });
+        writeFileSync(join(directory, '.trust', 'tna-enforcement-alive.json'), JSON.stringify({ ts: new Date().toISOString(), event: 'SessionStart', source: 'startup' }) + '\n');
+      } catch { /* observability never breaks the session */ }
+    };
 
     return {
       // ---- veto: the enforcement core ------------------------------------
@@ -235,25 +220,13 @@ export default {
           const tool = String(input?.tool ?? '');
           // OutputTrim parity: execute.after CAN rewrite the tool result on
           // the stable line — output.output is the mutable result text.
-          if (outputTrim?.compressForOpencode && output && typeof output.output === 'string') {
-            let mode = outputTrimCfg?.getDefaultMode?.() ?? 'on';
-            try {
-              const flagPath = process.env.OUTPUT_TRIM_FLAG_PATH ?? join(outputTrimCfg.getOpencodeDir(), '.output-trim-active');
-              const flag = outputTrimCfg?.readFlag?.(flagPath);
-              if (flag === 'on' || flag === 'off') mode = flag;
-            } catch { /* no flag file -> default mode */ }
-            const stateDir = outputTrimCfg?.getOpencodeStateDir?.() ?? undefined;
-            const outputTrimOpts = { sessionId: input?.sessionID, callId: input?.callID, mode, stateDir };
+          if (output && typeof output.output === 'string') {
             const holder = { output: output.output };
-            compressToolResult(holder, tool, (text) => {
-              try {
-                const updated = outputTrim.compressForOpencode(tool, text, outputTrimOpts);
-                if (typeof updated === 'string' && updated.length < text.length) {
-                  outputTrim.recordSavings?.(text.length - updated.length, stateDir);
-                }
-                return updated;
-              } catch { return null; }
-            });
+            compressToolResult(holder, tool, (text) => trimTextForOpencode(tool, text, {
+              cwd: directory,
+              sessionId: input?.sessionID,
+              callId: input?.callID,
+            }));
             if (typeof holder.output === 'string') output.output = holder.output;
           }
           const exit = output?.metadata?.exit ?? output?.output?.exit;
@@ -290,17 +263,12 @@ export default {
         }
       },
 
-      // ---- prompt seam: approval capture + MANDATORY routing -------------
+      // ---- prompt seam: MANDATORY routing --------------------------------
       async 'chat.message'(input, output) {
         try {
           mutateFirstTextPart(output?.parts, (originalText) => {
             let text = originalText;
-            // Approval capture runs before decoration so the token is read raw.
-            const approvalNote = captureApprovalFromPrompt(originalText, directory, store);
-            if (approvalNote && !text.includes('[tna] approval')) {
-              text = `${text}\n\n${approvalNote}`;
-            }
-            const gateDomain = promptGateVerdict(originalText).domain;
+            const gateDomains = promptGateVerdict(originalText).domains;
             const decorated = decoratePrompt(text);
             if (decorated !== text) text = decorated;
             // Four-stack mandate made operational: select the matching skill
@@ -318,7 +286,7 @@ export default {
               if (!text.includes('<tna-skill-rec>')) {
                 const rec = recommendSkillsForPrompt(originalText, {
                   projectDir: directory,
-                  exclude: [...extras, gateDomain].filter(Boolean),
+                  exclude: [...extras, ...gateDomains].filter(Boolean),
                 });
                 if (rec.text) text += `\n\n${rec.text}`;
               }
@@ -337,10 +305,13 @@ export default {
         try {
           if (!output || !Array.isArray(output.system)) return;
           const sessionID = input?.sessionID ?? '';
-          if (sessionID && sessionsFloored.has(sessionID)) return;
+          // No per-session memo here: opencode calls this transform once for its
+          // throwaway title prompt and again for the agent's own system prompt,
+          // so a flag set by the first call starves the second (measured
+          // 2026-12-25). The floor's own content is the idempotence guard.
           const floor = buildFloorFromRouter(routerDir);
           if (!floor) return;
-          if (output.system.some((entry) => typeof entry === 'string' && entry.includes('Iron Laws'))) {
+          if (output.system.some((entry) => typeof entry === 'string' && entry.includes(FLOOR_MARKER))) {
             if (sessionID) sessionsFloored.add(sessionID);
             return;
           }
@@ -365,7 +336,7 @@ export default {
           if (!output || !Array.isArray(output.context)) return;
           const floor = buildFloorFromRouter(routerDir);
           if (!floor) return;
-          if (!output.context.some((entry) => typeof entry === 'string' && entry.includes('Iron Laws'))) {
+          if (!output.context.some((entry) => typeof entry === 'string' && entry.includes(FLOOR_MARKER))) {
             output.context.push(floor);
             // Audit mirror (beta-parity): the attach is observable only inside
             // the plugin — the FS log is the externally verifiable artifact.
@@ -407,6 +378,16 @@ export default {
                 };
                 await logVetoWith(store, entry);
               }
+              // R1: the stronger settlement verdict — a claim needs the 4-block
+              // receipt and a fresh allowlisted gate, not just any tool call.
+              const settle = evaluateSettlement({ messages, cwd: directory, mode: 'warn' });
+              if (!settle.allow) {
+                await logVetoWith(store, {
+                  harness: 'opencode-settlement',
+                  tool: 'session.idle',
+                  command: `[${sessionID}] ${settle.reason}`,
+                });
+              }
             }
             if (sessionID) sessionMessages.delete(sessionID);
           }
@@ -415,6 +396,7 @@ export default {
           // parity): log-only — no auto-write from a plugin, because losing
           // WIP is irreversible and a real revert is one git away.
           if (type === 'session.created') {
+            writeEnforcementBeacon();
             try {
               const raw = readFileSync(join(directory, 'AGENTS.md'), 'utf8');
               const size = sizeVerdict(raw);

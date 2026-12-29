@@ -71,6 +71,198 @@ const PARTS = [
 export const TEST_RUN = new RegExp(PARTS.map((p) => `(?:${p})`).join('|'));
 
 /**
+ * Quote-aware shell segmentation for exit attribution (item 12; K2).
+ * Separators are remembered on the segment that follows them. A single `&`
+ * outside redirections (`2>&1`, `&>file`) marks a background command, which
+ * never attributes its exit status to the test.
+ */
+function splitAttribution(text) {
+  const parts = [];
+  let buf = '';
+  let quote = null;
+  let nextSep = '';
+  const push = () => {
+    const t = buf.trim();
+    buf = '';
+    if (t) parts.push({ sep: nextSep, text: t });
+    nextSep = '';
+  };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === '\\' && quote === '"' && i + 1 < text.length) {
+        buf += c + text[++i];
+        continue;
+      }
+      if (c === quote) quote = null;
+      buf += c;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+      buf += c;
+    } else if (c === ';') {
+      push();
+      nextSep = ';';
+    } else if (c === '&' && text[i + 1] === '&') {
+      push();
+      nextSep = '&&';
+      i++;
+    } else if (c === '|' && text[i + 1] === '|') {
+      push();
+      nextSep = '||';
+      i++;
+    } else if (c === '|') {
+      push();
+      nextSep = '|';
+    } else if (c === '&' && text[i - 1] !== '>' && text[i + 1] !== '>') {
+      push();
+      nextSep = '&';
+    } else {
+      buf += c;
+    }
+  }
+  const tail = buf.trim();
+  if (tail) parts.push({ sep: nextSep, text: tail });
+  else if (nextSep === '&') parts.push({ sep: '&', text: '' });
+  return parts;
+}
+
+const ASSIGNMENT_PREFIX = /^[A-Za-z_][A-Za-z0-9_]*=(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s]+)\s+/;
+
+/**
+ * Strip only prefixes that preserve the wrapped command's exit status and do
+ * not change what command is invoked. `command -v` is deliberately NOT
+ * stripped: it prints a path instead of running the test.
+ */
+function stripAttributionPrefix(raw) {
+  let t = String(raw ?? '').trim();
+  for (let guard = 0; guard < 16; guard++) {
+    const assign = ASSIGNMENT_PREFIX.exec(t);
+    if (assign) { t = t.slice(assign[0].length); continue; }
+    const word = /^(env|time|command|nice|nohup|timeout)\b/.exec(t)?.[1];
+    if (!word) break;
+    t = t.slice(word.length).replace(/^\s+/, '');
+    if (word === 'timeout') {
+      for (;;) {
+        if (/^--(?:preserve-status|foreground)\b\s*/.test(t)) {
+          t = t.replace(/^--(?:preserve-status|foreground)\b\s*/, '');
+          continue;
+        }
+        if (/^-[ks]\s+\S+\s*/.test(t)) {
+          t = t.replace(/^-[ks]\s+\S+\s*/, '');
+          continue;
+        }
+        if (/^--(?:signal|kill-after)=\S+\s*/.test(t)) {
+          t = t.replace(/^--(?:signal|kill-after)=\S+\s*/, '');
+          continue;
+        }
+        break;
+      }
+      const duration = /^\d+(?:\.\d+)?[smhd]?\s+/.exec(t);
+      if (duration) t = t.slice(duration[0].length);
+      continue;
+    }
+    if (word === 'env') {
+      for (;;) {
+        if (/^-u\s+\S+\s*/.test(t)) { t = t.replace(/^-u\s+\S+\s*/, ''); continue; }
+        if (/^--unset=\S+\s*/.test(t)) { t = t.replace(/^--unset=\S+\s*/, ''); continue; }
+        if (/^-[i0]+\s*/.test(t)) { t = t.replace(/^-[i0]+\s*/, ''); continue; }
+        if (/^--\s*/.test(t)) { t = t.replace(/^--\s*/, ''); continue; }
+        const am = ASSIGNMENT_PREFIX.exec(t);
+        if (am) { t = t.slice(am[0].length); continue; }
+        break;
+      }
+      continue;
+    }
+    if (word === 'nice') {
+      t = t.replace(/^(?:-n\s*-?\d+|--adjustment=-?\d+|-\d+)\s*/, '');
+      continue;
+    }
+    if (word === 'time' || word === 'command') {
+      t = t.replace(/^-p\s*/, '');
+      continue;
+    }
+    // nohup takes no options and preserves the child's exit status.
+  }
+  return t;
+}
+
+/**
+ * Exit-attribution contract (item 12; K2).
+ *
+ * Returns true only when the shell's exit status for `command` belongs to a
+ * test-runner invocation:
+ *   - the test is in the final statement (a `;`-separated earlier test is
+ *     superseded by the last statement's exit status);
+ *   - every `&&` link preserves exit attribution (exit 0 means each link
+ *     including the test succeeded);
+ *   - the test is the last pipeline segment (an earlier segment's failure is
+ *     masked by the pipeline's last command);
+ *   - `||`, background `&`, command substitution, newlines, or a skip flag
+ *     nullify attribution — return false.
+ *
+ * Light decoration that preserves status is accepted: env assignments,
+ * env/time/command/nice/nohup/timeout wrappers, redirections, and trailing
+ * `&&` commands. A trailing `;` command remains unattributable because the
+ * shell reports that command's status, not the test's.
+ */
+export function testExitAttribution(command) {
+  const text = String(command ?? '').trim();
+  if (text === '') return false;
+  if (/\$\(|`|\r|\n/.test(text)) return false;
+  const parts = splitAttribution(text);
+  if (parts.length === 0) return false;
+  if (parts.some((p) => p.sep === '&')) return false;
+
+  let statementStart = 0;
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i].sep === ';') statementStart = i;
+  }
+  const statement = parts.slice(statementStart);
+  if (statement.some((p) => p.sep === '||')) return false;
+
+  const groups = [];
+  let current = [];
+  for (const part of statement) {
+    if (part.sep === '&&' && current.length) {
+      groups.push(current);
+      current = [];
+    }
+    if (part.text) current.push(part);
+  }
+  if (current.length) groups.push(current);
+
+  let attributed = false;
+  for (const group of groups) {
+    for (let i = 0; i < group.length; i++) {
+      const normalized = stripAttributionPrefix(group[i].text);
+      const isRunner = TEST_RUN.test(normalized);
+      if (i < group.length - 1) {
+        // A runner earlier in a pipeline has its status masked by the last
+        // segment: the pipeline's exit code cannot certify the test.
+        if (isRunner) return false;
+        continue;
+      }
+      if (isRunner) {
+        if (TEST_SKIP_LAUNDER.test(normalized)) return false;
+        attributed = true;
+      }
+    }
+  }
+  return attributed;
+}
+
+/**
+ * Does the command invoke a test runner anywhere? Used only to admit a
+ * PostToolUse payload to the recorder and to decide whether the purity
+ * advisory is relevant — never as evidence by itself.
+ */
+export function commandInvokesTestRunner(command) {
+  const text = String(command ?? '').trim();
+  if (text === '') return false;
+  return splitAttribution(text).some((part) => part.text && TEST_RUN.test(stripAttributionPrefix(part.text)));
+}
+
+/**
  * Programs that may head a citable gate command — the recorder runners plus
  * the build/toolchain entry points a project gate legitimately uses (build,
  * lint, typecheck gates are citable even though they are not test evidence).

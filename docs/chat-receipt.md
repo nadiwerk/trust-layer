@@ -26,6 +26,11 @@ Indonesian body under English labels is the intended form, not a defect).
 Never append a translation in parentheses to any label (no "Bukti
 (Evidence)") — the label is the label, written exactly like this.
 
+The chat receipt is exactly these four blocks. The five boolean evidence
+lines (`constraints satisfied`, `evidence fresh`, `scope held`, `subject
+verified`, `fail-first proven`) belong only to the enforced ledger receipt
+below; never paste them into chat.
+
 ## Block rules
 
 1. **Verdict** — first line = verdict + exit code. The result is known without scrolling.
@@ -81,7 +86,7 @@ The receipt is the floor, not the ceiling — the same discipline governs the wh
 
 | Block | Source skill |
 |---|---|
-| Verdict | `receipts` — 5 booleans + exit code |
+| Verdict | `receipts` — verdict + cited gate result |
 | Evidence | `expect-fail` + `make-it-so` repair receipt |
 | Open | `receipts` gate semantics |
 | Next + archive | `receipts` ledger close (ACs quoted from the spec export) |
@@ -89,3 +94,5 @@ The receipt is the floor, not the ceiling — the same discipline governs the wh
 ## The enforced shape (validator-backed)
 
 The four blocks above are the chat shape; the ledger's receipts carry the enforced shape — the five booleans each with their own evidence line (`scripts/receipt-enforcement.mjs`, eval check 45): a blanket "all five hold" is not a verdict. The template and the rules the validator enforces (the repo-gate allowlist for cited commands, the fast one-line receipt, the 14-day staleness window with re-verification before gating, and the commit veto on a receipt-less newest entry) live in the `receipts` skill — this doc is the chat-side shape, that skill is the enforced ledger-side shape.
+
+**The receipt bridge.** `node scripts/record-receipt.mjs --claim "<what changed>" --run "<declared gate>" [--loaded "expect-fail, receipts"] [--doctor]` re-executes each declared gate itself, validates the composed receipt, and appends it to the project ledger. Omit `--loaded` when no skill applies: the entry records `- Loaded: (not recorded)` rather than claiming a skill loaded. `--doctor` runs the project doctor before the append and refuses closure on drift.

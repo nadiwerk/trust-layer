@@ -13,7 +13,6 @@
  * Exit 0 = every maintained regression and the published-payload probe pass.
  */
 import { spawnSync } from 'node:child_process';
-import { prepareApproval, recordApproval } from './action-approval.mjs';
 import { gitSpawn } from './test-fixtures/hermetic-git.mjs';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -37,19 +36,31 @@ const run = (label, script, extra = []) => {
   return r.status === 0;
 };
 
+// In CI each of these suites already runs as a standalone validate step; skip
+// the duplicate execution only when CI explicitly opts in. Default/local runs
+// stay full, and the unique sync-payload plus hook deny/allow proof below stay.
+const SKIP_INNER_SUITES = process.env.TNA_FIRST_INSTALL_SKIP_SUITES === '1';
+const runSuite = (label, script, extra = []) => {
+  if (SKIP_INNER_SUITES) {
+    console.log(`SKIP - ${label} (standalone validate step covers it in CI)`);
+    return true;
+  }
+  return run(label, script, extra);
+};
+
 // AC1-AC10 maintained behavior coverage: entry-point parity, payload install,
 // scanner/registration detection, preflight/rollback, foreign-entry lifecycle,
 // shared ownership, floor extraction, ledger routing, and preservation.
-run('AC1-AC10 onboarding CLI/payload/lifecycle regressions', 'scripts/onboarding.test.mjs');
-run('AC1-AC5 install-layer regressions', 'scripts/onboarding-layers.test.mjs');
-run('AC10 refresh/preservation regressions', 'scripts/onboarding-refresh.test.mjs');
-run('AC3-AC11 doctor/readiness regressions', 'scripts/doctor.test.mjs');
+runSuite('AC1-AC10 onboarding CLI/payload/lifecycle regressions', 'scripts/onboarding.test.mjs');
+runSuite('AC1-AC5 install-layer regressions', 'scripts/onboarding-layers.test.mjs');
+runSuite('AC10 refresh/preservation regressions', 'scripts/onboarding-refresh.test.mjs');
+runSuite('AC3-AC11 doctor/readiness regressions', 'scripts/doctor.test.mjs');
 
 // Published artifact coverage. plugin.test and payload-sync.test pin the mirror
 // contract; the self-check below executes the plugin copy rather than trusting
 // byte identity alone.
-run('published plugin mirror regressions', 'scripts/plugin.test.mjs');
-run('setup-tna payload synchronization regressions', 'scripts/payload-sync.test.mjs');
+runSuite('published plugin mirror regressions', 'scripts/plugin.test.mjs');
+runSuite('setup-tna payload synchronization regressions', 'scripts/payload-sync.test.mjs');
 run('payload zero-drift check', 'scripts/sync-payloads.mjs');
 
 {
@@ -80,16 +91,13 @@ run('payload zero-drift check', 'scripts/sync-payloads.mjs');
   const deny = runHook(commitPayload);
   const denied = /"permissionDecision"\s*:\s*"deny"/.test(String(deny.stdout ?? ''));
   runHook({ hook_event_name: 'PostToolUse', tool_name: 'bash', tool_input: { command: 'npm test' }, tool_response: { exitCode: 0, output: '3 passed' }, cwd: fixture });
-  // Ticket 03: the published payload's allow arm also needs a valid one-shot
-  // sign-off in a real repository — evidence alone no longer opens (spec §7).
+  // The published payload's allow arm reads fresh evidence from a real repo.
   for (const args of [['init', '-q'], ['config', 'user.email', 't@t'], ['config', 'user.name', 't']]) {
     gitSpawn(args, { cwd: fixture });
   }
   writeFileSync(join(fixture, 'seed.txt'), 'seed\n');
   gitSpawn(['add', 'seed.txt'], { cwd: fixture });
   gitSpawn(['commit', '-q', '-m', 'seed'], { cwd: fixture });
-  const prep = prepareApproval({ hit: 'git commit', command: 'git commit -m x', target: fixture });
-  if (prep.ok) recordApproval(prep.fingerprint, { root: fixture });
   const allow = runHook(commitPayload);
   // Positive allow evidence (roast r1 F6): silent exit-0 cannot tell an
   // evaluated allow from a crashed fail-open — the gate must say it evaluated.

@@ -406,7 +406,7 @@ and a measured discipline: the skill can lose its mandate on evidence.
 - One model and one prompt style. A cross-model claim needs its own run.
 - The detection floor is large at three trials per arm. A small effect needs
   more cases or more trials, not a louder verdict.
-- Six of the eleven cases grade end state. Five grade process through ordered
+- Seven of the twelve cases grade end state. Five grade process through ordered
   actions, but only for the write and execute forms the grader recognizes.
 - Both test-first variants separate the arms, and their two-case aggregate
   clears the floor; the hidden test-first case separates the arms live. The

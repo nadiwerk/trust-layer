@@ -251,5 +251,203 @@ const SOUND_WITH_GATES = SOUND;
   }
 }
 
+// ---- H. Real YAML parsing, target-aware M7, executed-only M8, all workflows ----
+// CI2: a malformed flow node (`contents: [read`) is invalid YAML even when no
+// `jobs:` shape is wrong — the old guard reported `valid: null, errors: []`
+// and exited 0. The parser verdict must name a real parser and fail the file.
+{
+  const broken = SOUND.replace('name: CI', 'name: CI\npermissions: contents: [read');
+  check('H0 the malformed-YAML case actually mutates the workflow', broken !== SOUND);
+  const { valid, errors, stats } = await on(broken);
+  check('H1a malformed YAML reports valid:false', valid === false, JSON.stringify({ valid, errors, stats }));
+  check(
+    'H1b malformed YAML names a real parser and reports the syntax error',
+    stats.parser !== 'no YAML parser reachable' && errors.some((e) => /yaml/i.test(e)),
+    JSON.stringify({ parser: stats.parser, errors }),
+  );
+}
+
+// H2: M7 is CI-target only. A release workflow that runs no gate suite is not
+// a CI workflow and must not inherit the CI gate list; the CI target still must.
+{
+  const stripped = SOUND.replace(/node scripts\/(?:eval\.mjs|[a-z0-9-]+\.test\.mjs)/g, 'true');
+  check('H2a the stripped workflow actually removes gate scripts', !stripped.includes('scripts/eval.mjs'));
+  const release = await checkWorkflow(stripped, { resolveScript: () => null, target: 'release' });
+  check(
+    'H2b a release-target workflow is not judged by the CI M7 list',
+    !release.errors.some((e) => /never runs/i.test(e)),
+    JSON.stringify(release.errors),
+  );
+  const ci = await checkWorkflow(stripped, { resolveScript: () => null, target: 'ci' });
+  check(
+    'H2c the same workflow with target ci still reports missing gates',
+    ci.errors.some((e) => /never runs/i.test(e) && /eval\.mjs/.test(e)),
+    JSON.stringify(ci.errors),
+  );
+}
+
+// H3: M8 counts only executed `run:` commands. A test file mentioned in a YAML
+// comment, a step name, or an echo/argument is NOT wired; only a node invocation
+// to the suite file is. Use a synthetic repo root with 40 suite files so the
+// M8 discovery threshold is met without touching the checkout.
+{
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const root = mkdtempSync(join(tmpdir(), 'ci-guard-m8-'));
+  try {
+    mkdirSync(join(root, 'scripts'), { recursive: true });
+    mkdirSync(join(root, '.github', 'workflows'), { recursive: true });
+    const names = Array.from({ length: 40 }, (_, i) => `suite-${String(i).padStart(2, '0')}.test.mjs`);
+    for (const n of names) writeFileSync(join(root, 'scripts', n), '');
+    const unwired = names[39];
+    const wired = names.slice(0, 39).map((n) => `node scripts/${n}`).join(' && ');
+    const wf = [
+      'name: CI',
+      'on:',
+      '  push:',
+      '    branches: [master]',
+      'jobs:',
+      '  validate:',
+      '    runs-on: ubuntu-latest',
+      '    steps:',
+      `      - name: node scripts/${unwired} (mention in a name, not executed)`,
+      '        run: echo scripts/' + unwired,
+      `      # node scripts/${unwired}`,
+      `      - run: ${wired}`,
+      '',
+    ].join('\n');
+    writeFileSync(join(root, '.github', 'workflows', 'ci.yml'), wf);
+    const { errors } = await checkWorkflow(wf, { root, target: 'ci', resolveScript: () => null });
+    check(
+      'H3a a suite mentioned only in comments/names/echo is reported unwired',
+      errors.some((e) => /never runs 1 suite/.test(e) && e.includes(unwired)),
+      JSON.stringify(errors),
+    );
+    check(
+      'H3b executed run steps still count as wired (no false positives)',
+      !errors.some((e) => names.slice(0, 39).some((n) => e.includes(n))),
+      JSON.stringify(errors),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+// H4: Every committed workflow file is validated, with target inferred from its
+// name: ci.yml gets M7, release.yml and deploy-pages.yml pass structurally and
+// syntactically without inheriting CI-only gate requirements.
+{
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const workflows = [
+    ['ci.yml', 'ci'],
+    ['release.yml', 'release'],
+    ['deploy-pages.yml', 'pages'],
+  ];
+  for (const [file, target] of workflows) {
+    const full = resolve(import.meta.dirname, '..', '.github', 'workflows', file);
+    const { errors, valid, stats } = await checkWorkflow(readFileSync(full, 'utf8'), { target });
+    check(
+      `H4 ${file} is valid YAML and structurally buildable (${stats.jobs} job(s), ${stats.steps.length} step(s))`,
+      errors.length === 0 && valid === true,
+      JSON.stringify({ valid, parser: stats.parser, errors }),
+    );
+  }
+}
+
+// ---- W. Windows job scope is honest and explicit (CI4) ----
+// The windows job runs a small portable subset, not the full validate job. Its
+// name, comment and CONTRIBUTING description must say "smoke" and must not
+// claim full validation (the audit and CI proof runs are Linux-only).
+{
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const ciText = readFileSync(resolve(import.meta.dirname, '..', '.github', 'workflows', 'ci.yml'), 'utf8');
+  const block = /\n  windows:\n([\s\S]*?)(?=\n  [a-z][\w-]*:\n|$)/.exec(ciText)?.[1] ?? '';
+  check('W0 the windows job block is present', block.length > 0);
+  const name = /^\s+name:\s*(.+)$/m.exec(block)?.[1]?.trim() ?? '';
+  check(
+    'W1 the windows job is named as a smoke subset, not "Validate on Windows"',
+    /windows smoke/i.test(name) && !/validate on windows/i.test(name),
+    name,
+  );
+  const runs = [...block.matchAll(/^\s+run:\s*(.+)$/gm)].map((m) => m[1].trim());
+  const expected = [
+    'node scripts/validate.mjs',
+    'node scripts/eval.mjs',
+    'node scripts/vacuous-success-guard.test.mjs',
+    'node scripts/tickets.test.mjs',
+    'node scripts/doctor.test.mjs',
+  ];
+  check(
+    'W2 the windows smoke step list matches its documented scope',
+    JSON.stringify(runs) === JSON.stringify(expected),
+    JSON.stringify(runs),
+  );
+  check(
+    'W3 the workflow comment states the Linux-only audit/full-validate boundary',
+    /Linux-only/i.test(block) && /not verified/i.test(block),
+  );
+  const contrib = readFileSync(resolve(import.meta.dirname, '..', 'CONTRIBUTING.md'), 'utf8');
+  const section = /\*\*`windows`\*\*([\s\S]*?)(?=\n\*\*|\nIf any fails)/.exec(contrib)?.[1] ?? '';
+  check(
+    'W4 CONTRIBUTING describes the Windows smoke scope honestly',
+    /Windows smoke/i.test(section) && /not the full `validate` job/i.test(section) && /Linux-only/i.test(section),
+    section.slice(0, 300),
+  );
+}
+
+// ---- J. CI hygiene and bounds (CI5) ----
+// The validate job must not repeat the same run command (file-budget.test was
+// listed twice), PR runs must cancel superseded runs, and every job carries a
+// timeout so a hung suite cannot burn the default six hours.
+{
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const { parseSteps } = await import('./tna-ci.mjs');
+  const ciText = readFileSync(resolve(import.meta.dirname, '..', '.github', 'workflows', 'ci.yml'), 'utf8');
+
+  const steps = parseSteps(ciText);
+  const seen = new Map();
+  for (const s of steps) seen.set(s.run, (seen.get(s.run) || 0) + 1);
+  const duplicates = [...seen.entries()].filter(([, n]) => n > 1);
+  check('J1 the validate job has no duplicate identical run command', duplicates.length === 0, JSON.stringify(duplicates));
+  check(
+    'J1b the file-budget self-test still runs exactly once after dedupe',
+    seen.get('node scripts/file-budget.test.mjs') === 1,
+    JSON.stringify([...seen.entries()].filter(([k]) => k.includes('file-budget'))),
+  );
+
+  const conc = /\nconcurrency:\n([\s\S]*?)(?=\n[a-z])/.exec(ciText)?.[1] ?? '';
+  check('J2 state a concurrency group', /\bconcurrency:/.test(ciText) && /^\s+group:/m.test(conc), conc);
+  check(
+    'J2b cancel-in-progress applies to pull_request runs',
+    /cancel-in-progress:\s*\$\{\{\s*github\.event_name\s*==\s*'pull_request'\s*\}\}/.test(conc),
+    conc,
+  );
+
+  const scanJobs = (text) => [...(text.split(/(?:^|\n)jobs:\n/)[1] ?? '')
+    .matchAll(/^  ([a-z][\w-]*):/gm)].map((m) => m[1]);
+  const awkwardCi = 'jobs:\n  validate:\n    name: A\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n  hidden:\n    # comment\n    timeout-minutes: 5\n    runs-on: ubuntu-latest\n';
+  check('J3a the job scan includes comment-first and non-name-first jobs',
+    scanJobs(awkwardCi).includes('hidden'), JSON.stringify(scanJobs(awkwardCi)));
+  const declaredJobs = scanJobs(ciText);
+  check('J3b the CI job set is pinned',
+    JSON.stringify(declaredJobs) === JSON.stringify(['validate', 'validate-shard-2', 'hooks', 'windows']),
+    JSON.stringify(declaredJobs));
+  for (const job of declaredJobs) {
+    const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z][\\w-]*:\\n|$)`).exec(ciText)?.[1] ?? '';
+    const timeout = /^\s+timeout-minutes:\s*([1-9]\d*)\s*$/m.exec(block)?.[1];
+    check(`J3 job ${job} has a positive timeout-minutes`, timeout != null, block.slice(0, 120));
+  }
+
+  const hooksBlock = /\n  hooks:\n([\s\S]*?)(?=\n  [a-z][\w-]*:\n|$)/.exec(ciText)?.[1] ?? '';
+  check(
+    'J4 the hooks job avoids re-running the full pre-commit suite for the rejected-message case',
+    /msg-only-hooks/.test(hooksBlock) && /commit-msg/.test(hooksBlock),
+  );
+}
+
 console.log(`\n${failures === 0 ? 'PASS' : 'FAIL'}: ${failures} failing expectation(s)`);
 process.exit(failures === 0 ? 0 : 1);

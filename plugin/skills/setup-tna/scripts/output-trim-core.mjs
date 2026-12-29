@@ -14,12 +14,12 @@ export const THRESHOLDS = { maxChars: 8000, headLines: 60, tailLines: 40 };
 // Tools whose output is safe to elide. Read/Edit/Write are absent on purpose:
 // their output feeds exact-match edits. mcp__* are read-only info tools.
 const SAFE_TOOLS = ['Bash', 'exec', 'Agent', 'WebFetch', 'WebSearch', 'Grep', 'Glob'];
-const NEVER_COMPRESS = ['read', 'edit', 'write', 'multiedit', 'notebookedit', 'notebookread', 'notebook_edit', 'apply_patch', 'patch', 'create', 'str_replace', 'insert', 'view', 'todowrite', 'todoread'];
+const NEVER_COMPRESS = ['read', 'edit', 'write', 'multiedit', 'notebookedit', 'notebookread', 'notebook_write', 'notebook_edit', 'apply_patch', 'patch', 'create', 'str_replace', 'insert', 'view', 'todowrite', 'todoread'];
 
 // Lowercase-runtime tool names (OpenCode/Devin-style harnesses): read-only
 // shell/search tools safe to elide; the read/write family is hard-blocked by
 // NEVER_COMPRESS above before any allowlist is consulted.
-const SAFE_TOOLS_LOWER = ['bash', 'shell', 'exec', 'powershell', 'grep', 'glob', 'webfetch', 'websearch', 'web_fetch', 'web_search', 'list', 'task'];
+const SAFE_TOOLS_LOWER = ['bash', 'shell', 'exec', 'execute', 'powershell', 'grep', 'glob', 'webfetch', 'websearch', 'web_fetch', 'web_search', 'list', 'task'];
 
 /**
  * Failure markers that must survive elision. Letter/digit boundaries, not
@@ -29,8 +29,8 @@ const SAFE_TOOLS_LOWER = ['bash', 'shell', 'exec', 'powershell', 'grep', 'glob',
  * were being elided from the middle of 400-line dumps, leaving a root-cause
  * session reading 400 green lines and no failure.
  */
-const SALVAGE_RE = /(?<![A-Za-z0-9])(?:err!|(?:error|fail(ed|ure|ing)?|exception|traceback|panic|fatal|denied|refused|timed?[ _-]?out|assert(ion)?|segfault|npe|undefined reference|cannot find|not found|warning|ELIFECYCLE)(?![A-Za-z0-9])|[✗✘×])/i;
-const MAX_SALVAGED = 12;
+export const SALVAGE_RE = /(?<![A-Za-z0-9])(?:err!|(?:error|fail(ed|ure|ing)?|exception|traceback|panic|fatal|denied|refused|timed?[ _-]?out|assert(ion)?|segfault|npe|undefined reference|cannot find|not found|warning|ELIFECYCLE)(?![A-Za-z0-9])|[✗✘×])/i;
+export const MAX_SALVAGED = 12;
 const MAX_SALVAGE_LINE = 300;
 
 export const SCRUB_MIN = 1024;
@@ -58,7 +58,7 @@ function safeSuffix(text, maxChars) {
   if (splitsSurrogatePair(text, start)) start += 1;
   return text.slice(start);
 }
-function safeSlice(text, start, end) {
+export function safeSlice(text, start, end) {
   let safeStart = Math.max(0, Math.min(text.length, start));
   let safeEnd = Math.max(safeStart, Math.min(text.length, end));
   if (splitsSurrogatePair(text, safeStart)) safeStart += 1;
@@ -84,24 +84,28 @@ function salvageLine(line) {
  * read/write family's output feeds later exact-match edits. OUTPUT_TRIM_TOOLS
  * overrides the ALLOWLIST only — it can never switch this off.
  */
-export function toolAllowed(name) {
+export function toolAllowed(name, overrideList, env = process.env) {
   if (!name || typeof name !== 'string') return false;
   if (NEVER_COMPRESS.includes(name.toLowerCase())) return false;
-  if (process.env.OUTPUT_TRIM_TOOLS) {
-    return process.env.OUTPUT_TRIM_TOOLS.split(',').map((s) => s.trim()).filter(Boolean).includes(name);
+  if (Array.isArray(overrideList)) return overrideList.includes(name);
+  if (env.OUTPUT_TRIM_TOOLS) {
+    return env.OUTPUT_TRIM_TOOLS.split(',').map((s) => s.trim()).filter(Boolean).includes(name);
   }
   return SAFE_TOOLS.includes(name) || SAFE_TOOLS_LOWER.includes(name.toLowerCase()) || name.startsWith('mcp__');
 }
 
-function envInt(name, fallback) {
-  const v = parseInt(process.env[name] || '', 10);
-  return Number.isFinite(v) && v > 0 ? v : fallback;
+function envInt(names, fallback, env) {
+  for (const name of names) {
+    const v = parseInt(env[name] || '', 10);
+    if (Number.isFinite(v) && v > 0) return v;
+  }
+  return fallback;
 }
-export function limitsFor() {
+export function limitsFor(env = process.env) {
   return {
-    maxChars: envInt('OUTPUT_TRIM_MAX_CHARS', THRESHOLDS.maxChars),
-    headLines: envInt('OUTPUT_TRIM_HEAD_LINES', THRESHOLDS.headLines),
-    tailLines: envInt('OUTPUT_TRIM_TAIL_LINES', THRESHOLDS.tailLines),
+    maxChars: envInt(['OUTPUT_TRIM_MAX_CHARS', 'OUTPUT_TRIM_COMPRESS_MAX_CHARS'], THRESHOLDS.maxChars, env),
+    headLines: envInt(['OUTPUT_TRIM_HEAD_LINES', 'OUTPUT_TRIM_COMPRESS_HEAD_LINES'], THRESHOLDS.headLines, env),
+    tailLines: envInt(['OUTPUT_TRIM_TAIL_LINES', 'OUTPUT_TRIM_COMPRESS_TAIL_LINES'], THRESHOLDS.tailLines, env),
   };
 }
 

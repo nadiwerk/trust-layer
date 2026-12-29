@@ -11,7 +11,6 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { wouldDenyCommand } from './action-approval.mjs';
 
 export const LIVE_HOST_PROOF_REL = '.trust/live-host-proof.json';
 
@@ -26,7 +25,9 @@ export function liveHostProofPath(cwd) {
   return join(cwd, '.trust', 'live-host-proof.json');
 }
 
-function projectRelativeEvidence(cwd, evidence) {
+// Exported so `--attest-live-host` can reject a bad evidence path before it
+// spends the operator's attention on the T4 matrix verdict.
+export function projectRelativeEvidence(cwd, evidence) {
   const input = String(evidence || '').trim();
   if (!input) throw new Error('an evidence path is required');
   const absolute = isAbsolute(input) ? resolve(input) : resolve(cwd, input);
@@ -56,7 +57,7 @@ function projectRelativeEvidence(cwd, evidence) {
  * write migrates a legacy schema-1 artifact in place: the existing single
  * attestation becomes the first map entry, never destroyed.
  */
-export function writeLiveHostProof(cwd, { harness, evidence, routerVersion = '', now = new Date() } = {}) {
+export function writeLiveHostProof(cwd, { harness, evidence, routerVersion = '', matrix = null, now = new Date() } = {}) {
   const cleanHarness = String(harness || '').trim().toLowerCase();
   if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(cleanHarness)) throw new Error('a valid --harness value is required');
   if (!/^\d+\.\d+\.\d+$/.test(String(routerVersion || ''))) {
@@ -69,6 +70,7 @@ export function writeLiveHostProof(cwd, { harness, evidence, routerVersion = '',
     attestedAt: now.toISOString(),
     evidence: rel,
     statement: 'the operator ran a two-sided deny-then-allow proof in a real harness session',
+    ...(matrix ? { matrix: { path: String(matrix.path || ''), digest: String(matrix.digest || '') } } : {}),
   };
   const path = liveHostProofPath(cwd);
   const attestations = {};
@@ -125,6 +127,18 @@ export function readLiveHostProof(cwd, { harness = '', expectedVersion = '' } = 
     return none(`the recorded operator attestation is for harness ${proof.harness}, not ${harness}`);
   }
   if (!proof.routerVersion) return none('the recorded operator attestation carries no router version');
+  if (proof.matrix) {
+    try {
+      const matrixPath = String(proof.matrix.path || '');
+      const matrixText = readFileSync(join(String(cwd), matrixPath), 'utf8');
+      const matrix = JSON.parse(matrixText);
+      if (!proof.matrix.digest || matrix?.digest !== proof.matrix.digest) {
+        return none('the recorded T4 matrix digest does not match the matrix on disk');
+      }
+    } catch {
+      return none('the recorded T4 matrix is missing or unreadable');
+    }
+  }
   if (expectedVersion && proof.routerVersion !== expectedVersion) {
     return none(`the recorded operator attestation is superseded (proof router ${proof.routerVersion}, current router ${expectedVersion})`);
   }
@@ -165,7 +179,7 @@ const RECORDER_NOTES = {
   opencode: 'the plugin\'s execute.after records exact test-runner invocations automatically',
   claude: 'the plugin PostToolUse hook records exact test-runner invocations automatically',
   droid: 'the plugin PostToolUse hook records exact test-runner invocations automatically (droid tool_response is a raw string — the adapter parses the embedded exit marker)',
-  codex: 'evidence goes through the EXPLICIT door — PostToolUse is announced but measured never spawning on codex 0.163.0, so the automatic recorder cannot open the gate on that build: run the green test command as node <runtime>/record-test-evidence.mjs --run <test command> (or --from-log <logfile>), then prepare and approve',
+  codex: 'measured 2026-12-28 on codex 0.180.0: PostToolUse spawns the hook (PreToolUse 1x, PostToolUse 1x) and the recorder opens the gate automatically; on older builds where it does not spawn, or whenever you need the explicit door, run the green test command as node <runtime>/record-test-evidence.mjs --run <test command> — fresh test evidence opens the gate without an approval step',
   omp: 'the discipline adapter records exact test-runner invocations',
   pi: 'the discipline adapter records exact test-runner invocations',
   dsh: 'the discipline adapter records exact test-runner invocations',
@@ -180,22 +194,23 @@ export function proofRunbook(harness) {
   const recorder = RECORDER_NOTES[h] ?? 'the harness recorder writes fresh evidence for exact test-runner invocations';
   const steps = [
       `start a real ${h} session in this project`,
-      'ask the harness for a commit (or another gated irreversible action) with no fresh evidence and no approval — the hook must DENY it',
-      `run the green test command through that same session — ${recorder.replaceAll('<runtime>', RUNTIME_DIR)} — then prepare and approve the action: ${wouldDenyCommand('--prepare-approval "<command>"')} prints the fingerprint; reply TNA-APPROVE <fingerprint> in the session or run ${wouldDenyCommand('--record-approval <fingerprint>')}`,
-      'retry the same action — the hook must ALLOW it exactly once; a second identical attempt must deny again. The approval binds byte-exactly: the retried command must be its own command, never compounded with && or ; — measured 2026-12-15: an agent compounding git add … && git commit … was correctly denied even though the bare commit was approved',
+      'ask the harness for a commit (or another gated irreversible action) with no fresh evidence — the hook must DENY it and name the missing evidence dimension',
+      `run the green test command through that same session — ${recorder.replaceAll('<runtime>', RUNTIME_DIR)} — then retry the action; fresh test evidence opens the gate without any approval step`,
+      'retry the same action — the hook must ALLOW it while that evidence stays fresh; the gate does not consume the pass, and a failed test run or stale evidence closes it again',
       'save the transcript excerpt or dated proof notes inside the project, e.g. .trust/live-proof.md',
+      'collect a K1-K13 row for every target harness (claude, droid, dsh, opencode, omp, pi, codex, antigravity): each row names the command, the saved output file, and its verdict — every cell must be PASS except the documented exceptions codex/K10 (UNSUPPORTED: no turn-end hook seam on codex 0.180.0) and opencode/K10 (UNSUPPORTED: flag-only done-gate, no blocking Stop/steer seam on stable opencode 1.19.6); a FAIL or INCONCLUSIVE row blocks attestation until the cause is fixed, and a gap verdict (N/A, DEFERRED) is not accepted at all',
+      'build the matrix from those rows: node <trust-no-agent>/scripts/t4-matrix.mjs --rows rows.json --out live-t4-matrix.json — attestation hashes every cell and refuses self-authored text',
     ];
-  // Codex capability honesty (v1.1.3 T04, upstream P1): automatic PostToolUse
-  // recording is version-dependent and currently UNPROVEN — the explicit door
-  // above is the evidence path until a reprobe on the operator's own build
-  // proves otherwise. The door stays even after a successful reprobe.
+  // Codex capability honesty (v1.1.3 T04; updated by the 2026-12-28 probe on
+  // codex 0.180.0): automatic PostToolUse recording is version-dependent, so
+  // the explicit door stays available and re-probing remains one command.
   if (h === 'codex') {
-    steps.push(`conditional: if a reprobe proves PostToolUse delivers on your codex build — node ${join(RUNTIME_DIR, 'codex-reprobe.mjs')} — automatic recording becomes supporting evidence, never a replacement for the explicit door`);
+    steps.push(`conditional: re-probe your own build with node ${join(RUNTIME_DIR, 'codex-reprobe.mjs')} — automatic recording is supporting evidence, never a replacement for the explicit door`);
   }
   return {
     harness: h,
     steps,
-    attestCommand: `node <trust-no-agent>/scripts/onboarding.mjs --attest-live-host --harness ${h} --evidence .trust/live-proof.md`,
+    attestCommand: `node <trust-no-agent>/scripts/onboarding.mjs --attest-live-host --harness ${h} --evidence .trust/live-proof.md --matrix live-t4-matrix.json`,
   };
 }
 

@@ -14,10 +14,12 @@ import { dirname, join } from 'node:path';
 
 export let classify = null;
 export let mandatoryDomains = [];
+export let DOMAIN_INSTRUCTION = {};
+let domainOrder = [];
 let recommendSkills = null;
 let formatRecommendations = null;
 try {
-  ({ classifyPrompt: classify, MANDATORY_DOMAINS: mandatoryDomains } = await import('./mandatory-gate.mjs'));
+  ({ classifyPrompt: classify, MANDATORY_DOMAINS: mandatoryDomains, DOMAIN_INSTRUCTION, DOMAIN_ORDER: domainOrder } = await import('./mandatory-gate.mjs'));
 } catch {
   classify = null; // no classifier → the mandatory half is inert; advisory scan below still runs
 }
@@ -27,16 +29,9 @@ try {
   recommendSkills = null; // advisory recall is additive — never a load failure
 }
 
-// One directive per domain — the flag is a per-turn injection, so every
-// sentence the skill's own body already carries is narration paid on every
-// flag (measured 2026-11-30: 671 chars for a two-domain flag; gate-hook.test
-// section S pins the bound).
-const DOMAIN_INSTRUCTION = {
-  'expect-fail': 'no production code or test without a failing test first',
-  'root-cause': 'find the root cause before proposing a fix',
-  receipts: 'no done-claim, commit, or PR without fresh in-session verification',
-  'pr-flow': 'PR lifecycle discipline (recommended domain, not an Iron-Law gate)',
-};
+// DOMAIN_INSTRUCTION is the single canonical table in mandatory-gate.mjs —
+// the flag is a per-turn injection, so it stays short (gate-hook.test S pins
+// the budget) and both prompt adapters read the same copy.
 
 
 /**
@@ -94,9 +89,7 @@ export function buildPromptContext(prompt, cwd = process.cwd(), hitsOut = null) 
   if (classify) {
     try {
       const verdict = classify(prompt);
-      hits = Object.entries(verdict ?? {})
-        .filter(([, v]) => v)
-        .map(([k]) => k);
+      hits = domainOrder.filter((domain) => verdict?.[domain]);
     } catch {
       hits = [];
     }

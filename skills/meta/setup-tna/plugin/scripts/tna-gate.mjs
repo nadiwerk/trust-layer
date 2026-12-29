@@ -27,23 +27,13 @@
  */
 import { readFileSync, writeFileSync, mkdirSync, appendFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { classifyAction, SHELL_TOOLS, matchesAnyCommand, approvalKeyFor } from './action-gate.mjs';
-import { validateApproval, consumeApproval, validateIn, consumeIn, wouldDenyCommand } from './action-approval.mjs';
+import { classifyAction, SHELL_TOOLS, matchesAnyCommand, coveredActionFor } from './action-gate.mjs';
 import { automationAuthorization, actionVerb, selfAssignsProof } from './automation-auth.mjs';
-import { TEST_RUN, TEST_SKIP_LAUNDER } from './test-runners.mjs';
+import { testExitAttribution } from './test-runners.mjs';
+import { bindingFields, evidenceStatus } from './evidence-binding.mjs';
 
 const STATE_FILE = 'tna-gate-state.json';
 const LOG_FILE = 'tna-gate-log.jsonl';
-
-/**
- * How long a green test run counts as evidence — ONE definition for every path
- * (canonical hook + all three adapters).
- *
- * Origin 2026-10-25 (audit-run-blockers #3, measured): `updatedAt` was written by
- * four recorders and read by NONE, so this repo's own 2026-10-23 state still
- * opened the gate on 2026-10-25. Trust decays with time, not only with failure.
- */
-export const EVIDENCE_MAX_AGE_MS = 30 * 60 * 1000; // 30 minutes
 
 /**
  * @returns {{testPassFresh: boolean, command?: string, updatedAt?: string, stale?: boolean}}
@@ -53,12 +43,12 @@ export function readState(dir) {
     const raw = readFileSync(join(String(dir), '.trust', STATE_FILE), 'utf8');
     const s = JSON.parse(raw);
     if (s && typeof s === 'object' && typeof s.testPassFresh === 'boolean') {
-      // A stale or undated claim is NOT evidence (fail-closed to "no evidence").
+      // Only content-bound state can open the gate; a timestamp-only legacy
+      // claim is stale. A stale claim is NOT evidence (fail-closed to "no
+      // evidence").
       if (s.testPassFresh === true) {
-        const age = Date.now() - Date.parse(s.updatedAt ?? '');
-        if (!Number.isFinite(age) || age < 0 || age > EVIDENCE_MAX_AGE_MS) {
-          return { ...s, testPassFresh: false, stale: true };
-        }
+        const st = evidenceStatus(s, dir);
+        if (!st.fresh) return { ...s, testPassFresh: false, stale: true };
       }
       return s;
     }
@@ -69,9 +59,15 @@ export function readState(dir) {
 }
 
 function writeState(dir, state) {
+  let bound = state;
+  if (state && state.testPassFresh === true && !state.treeHash) {
+    const fields = bindingFields(dir);
+    if (!/^[a-f0-9]{64}$/.test(String(fields.treeHash ?? ''))) return null;
+    bound = { ...state, ...fields };
+  }
   mkdirSync(join(String(dir), '.trust'), { recursive: true });
-  writeFileSync(join(String(dir), '.trust', STATE_FILE), JSON.stringify(state, null, 2) + '\n');
-  return state;
+  writeFileSync(join(String(dir), '.trust', STATE_FILE), JSON.stringify(bound, null, 2) + '\n');
+  return bound;
 }
 
 /**
@@ -86,13 +82,13 @@ function writeState(dir, state) {
  * repo still carries the evidence of that run. A path that is not a non-empty
  * string is now refused instead of coerced.
  */
-export function logVeto(dir, { harness = 'unknown', tool = '', command = '' } = {}) {
+export function logVeto(dir, { harness = 'unknown', tool = '', command = '', reason = '', category = '' } = {}) {
   if (typeof dir !== 'string' || dir.trim() === '') return false;
   try {
     mkdirSync(join(dir, '.trust'), { recursive: true });
     appendFileSync(
       join(dir, '.trust', LOG_FILE),
-      JSON.stringify({ ts: new Date().toISOString(), harness, tool, command }) + '\n',
+      JSON.stringify({ ts: new Date().toISOString(), harness, tool, command, reason, category }) + '\n',
     );
     return true;
   } catch {
@@ -101,108 +97,68 @@ export function logVeto(dir, { harness = 'unknown', tool = '', command = '' } = 
 }
 
 /**
- * Classify a pending tool call against the recorded evidence.
+ * Decide a covered action against the recorded evidence.
  * @returns {{allow: boolean, reason: string}} fresh object per call
  */
-export function decideBefore({ dir, tool = '', args = {}, env = process.env, consumeOnAllow = true } = {}) {
-  const state = readState(dir);
-  const evidenceFresh = state.testPassFresh === true;
-  // cwd threads into the classifier (commit-signoff ticket 02): a relative
-  // copy/move/rsync destination only resolves against the directory the
-  // action runs in — the same `dir` the evidence is graded in.
-  //
-  // The classifier is queried with evidence forced OFF (ticket 03): its
-  // gated flag then answers the pure taxonomy question — IS this a covered
-  // action — while the composition below owns the evidence+sign-off verdict.
-  // Evidence-only no longer opens anything (the breaking change spec §7
-  // announces): interactive covered actions need sign-off AND fresh evidence.
-  const v = classifyAction({ tool, args, evidence: { testPassFresh: false }, cwd: dir });
-  if (!v.gated) return { allow: true, reason: v.reason };
-
+function decideEvidenceOnly({
+  dir, tool = '', args = {}, env = process.env,
+  evidenceFresh, hit = null, denialReason = null,
+}) {
   const command = typeof args?.command === 'string' ? args.command : '';
-  // Unattended pre-authorization (xwf-07, docs/specs/unattended-runs.md): the
-  // run proof replaces SIGN-OFF only, never evidence (I5 — the composition
-  // previously returned the automation allow before the evidence check, the
-  // exact bypass automation-auth.mjs's own header disclaims). A command
-  // minting its own proof inline is never honored.
+  // Unattended pre-authorization (xwf-07, docs/specs/unattended-runs.md):
+  // the run proof never bypasses evidence. A command minting its own proof
+  // inline is never honored.
   if (!selfAssignsProof(command)) {
     const auth = automationAuthorization({ env, root: dir });
     if (auth) {
-      const hit = command ? matchesAnyCommand(command, dir) : null;
-      const verb = actionVerb(hit);
+      const autoHit = hit ?? (command ? matchesAnyCommand(command, dir) : null);
+      const verb = actionVerb(autoHit);
       if (verb && auth.allowed.has(verb) && !auth.escalate.has(verb)) {
         if (evidenceFresh) {
-          return { allow: true, reason: `irreversible action (${hit}) pre-authorized by automation run "${auth.runId}" with fresh test evidence (${verb} in allowedActions, docs/specs/unattended-runs.md) — gate open`, automationAuthorized: true };
+          return { allow: true, reason: `irreversible action (${autoHit}) pre-authorized by automation run "${auth.runId}" with fresh test evidence (${verb} in allowedActions, docs/specs/unattended-runs.md) — gate open`, automationAuthorized: true };
         }
-        return { allow: false, reason: `irreversible action (${hit}) is pre-authorized by automation run "${auth.runId}" but evidence missing/stale: run node scripts/record-test-evidence.mjs --run <test command> in ${dir} — automation replaces sign-off, never evidence` };
+        return { allow: false, reason: `irreversible action (${autoHit}) is pre-authorized by automation run "${auth.runId}" but evidence missing/stale: run node scripts/record-test-evidence.mjs --run <test command> in ${dir} — automation never bypasses evidence` };
       }
     }
   }
-  // Evidence-independent denials (ledger overwrite is append-only, receipt
-  // gate) never open for approval either — CS13/CS14: those gates are not
-  // evidence-shaped, so no sign-off dimension applies to them.
-  if (!/without fresh test evidence/.test(v.reason)) {
-    return { allow: false, reason: v.reason };
+  // Evidence-independent denials (ledger overwrite is append-only) stay denied.
+  if (denialReason !== null) return { allow: false, reason: denialReason };
+  const label = hit ?? 'covered action';
+  if (evidenceFresh) {
+    return { allow: true, reason: `irreversible action (${label}) with fresh test evidence — gate open` };
   }
+  return {
+    allow: false,
+    reason: `irreversible action (${label}) — evidence missing/stale: run node scripts/record-test-evidence.mjs --run <test command> — evidence graded in ${dir} (.trust/tna-gate-state.json); earn it where the action lands`,
+  };
+}
 
-  // Interactive path: sign-off AND fresh evidence, one-shot.
-  const key = approvalKeyFor({ tool, args, cwd: dir });
-  if (!key) {
-    // A covered-shaped denial with no approval binding — fail closed with
-    // the legacy evidence pointer rather than inventing a side channel.
-    return {
-      allow: false,
-      reason: `${v.reason} — evidence graded in ${dir} (.trust/tna-gate-state.json); earn it where the action lands`,
-    };
+export function decideBefore({ dir, tool = '', args = {}, env = process.env } = {}) {
+  const state = readState(dir);
+  const evidenceFresh = state.testPassFresh === true;
+  // cwd threads into the classifier: a relative copy/move/rsync destination
+  // only resolves against the directory the action runs in — the same `dir`
+  // the evidence is graded in. Evidence is forced OFF so the classifier
+  // answers the pure taxonomy question; this layer owns the evidence verdict.
+  const v = classifyAction({ tool, args, evidence: { testPassFresh: false }, cwd: dir });
+  if (!v.gated) return { allow: true, reason: v.reason };
+  if (!/without fresh test evidence/.test(v.reason)) {
+    return decideEvidenceOnly({ dir, tool, args, env, evidenceFresh, denialReason: v.reason });
   }
-  // The approval artifact lives where the evidence is graded: dir IS the
-  // resolved target — the hook resolves -C/cd chains before calling, and the
-  // preparer resolves the same way. Re-resolving here would double-apply a
-  // relative -C (P3's exact shape) and misplace the artifact.
-  const target = dir;
-  const approval = validateApproval({ hit: key.hit, command: key.key, target });
-  if (approval.valid && evidenceFresh) {
-    // Consumption composition (2026-12-13, the burn measured live twice): the
-    // spec binds consumption to "the moment it opens the gate" — the FINAL
-    // allow — but the canonical hook composes independent layers (the receipt
-    // veto) after this verdict, and a denial there used to find the approval
-    // already spent here. With consumeOnAllow:false the validation stays
-    // pure and the caller consumes atomically only after every layer agrees
-    // to open; the consumption fields then travel with the verdict. The
-    // default preserves the single-layer behavior every other surface needs.
-    if (!consumeOnAllow) {
-      return {
-        allow: true,
-        consumeFingerprint: approval.fingerprint,
-        consumeTarget: target,
-        reason: `irreversible action (${key.hit}) approval valid (${approval.fingerprint}) with fresh test evidence — consumption deferred to the composition's final allow`,
-      };
-    }
-    const consumed = consumeApproval({ fingerprint: approval.fingerprint, root: target });
-    if (consumed.ok) {
-      return { allow: true, reason: `irreversible action (${key.hit}) approved once (${approval.fingerprint}) with fresh test evidence — gate open; the approval is consumed` };
-    }
-    return { allow: false, reason: `irreversible action (${key.hit}) approval consumption failed (${consumed.reason}) — denied; re-prepare if the action is intentional` };
-  }
-  const missing = [];
-  if (!approval.valid) {
-    // key.key, not the raw command: file-tool actions have no command string —
-    // their synthetic key IS the exact spelling the preparer accepts.
-    let signoff = `sign-off missing/invalid: ${approval.reason ?? 'no approval'} — prepare with: ${wouldDenyCommand(`--prepare-approval ${JSON.stringify(key.key)}`)} in ${target}`;
-    // Composition honesty (v1.1.2 T05): when the approval IS present but
-    // already consumed, the plausible cause is not carelessness but a second
-    // approval-consuming hook firing after the first — measured live on real
-    // adopters. An unexplained "already consumed" reads as a broken approval;
-    // the denial must name the composition possibility and the diagnostic.
-    if (/already consumed/.test(approval.reason ?? '')) {
-      signoff += ' — if you did not just run this action, a duplicate approval-consuming hook may be wired for this event (the first hook consumed the one-shot approval); run node scripts/doctor.mjs — it reports duplicate-hook composition with the exact repair';
-    }
-    missing.push(signoff);
-  }
-  if (!evidenceFresh) {
-    missing.push(`evidence missing/stale: run node scripts/record-test-evidence.mjs --run <test command> — evidence graded in ${dir} (.trust/tna-gate-state.json); earn it where the action lands`);
-  }
-  return { allow: false, reason: `irreversible action (${key.hit}) — ${missing.join('; ')}` };
+  const binding = coveredActionFor({ tool, args, cwd: dir });
+  const hit = binding?.hit ?? /irreversible action \(([^)]+)\)/.exec(v.reason)?.[1] ?? 'covered action';
+  return decideEvidenceOnly({ dir, tool, args, env, evidenceFresh, hit });
+}
+
+/**
+ * Decide a call already classified by an adapter's payload translator (eval
+ * cells, delegation instructions). One evidence engine — no second path.
+ */
+export function decideClassified({ dir, tool = '', args = {}, hit = '', key = null, env = process.env } = {}) {
+  const state = readState(dir);
+  const evidenceFresh = state.testPassFresh === true;
+  const label = hit || key || coveredActionFor({ tool, args, cwd: dir })?.hit || 'covered action';
+  return decideEvidenceOnly({ dir, tool, args, env, evidenceFresh, hit: label });
 }
 
 
@@ -219,47 +175,16 @@ export async function decideBeforeWith(store, { tool = '', args = {}, cwd = '' }
     /* unreadable store is not evidence */
   }
   const evidenceFresh = state.testPassFresh === true;
-  // cwd carries the same meaning as decideBefore's dir (ticket 02): the
-  // project the action runs in, so relative shared-root destinations resolve.
-  // Evidence is forced off for the taxonomy answer (ticket 03 composition),
-  // exactly like the canonical decideBefore.
   const v = classifyAction({ tool, args, evidence: { testPassFresh: false }, cwd });
   if (!v.gated) return { allow: true, reason: v.reason };
-  // Evidence-independent denials (ledger overwrite) never open — CS13/CS14.
   if (!/without fresh test evidence/.test(v.reason)) return { allow: false, reason: v.reason };
-  // One-shot sign-off through the store (commit-signoff ticket 04): the V2
-  // path enforces the same dimension as the canonical hook, with the
-  // approval artifact read FS-first and storage-fallback because hook FS
-  // writes vanish live; consumption writes back through the store.
-  const key = approvalKeyFor({ tool, args, cwd });
-  if (!key) return { allow: false, reason: `${v.reason} — no approval binding for this action shape; denied` };
-  let approvals = { schema: 1, requests: {} };
-  try {
-    if (typeof store.readApprovals === 'function') approvals = await store.readApprovals();
-  } catch {
-    /* unreadable approvals are no approval */
-  }
-  const approval = validateIn(approvals, { hit: key.hit, command: key.key, target: cwd });
-  if (approval.valid && evidenceFresh) {
-    const consumed = consumeIn(approvals, { fingerprint: approval.fingerprint });
-    if (consumed.ok) {
-      let written = false;
-      try {
-        if (typeof store.writeApprovals === 'function') written = await store.writeApprovals(approvals);
-      } catch {
-        /* a failed durable write must not turn an allow into a crash */
-      }
-      if (written) {
-        return { allow: true, reason: `irreversible action (${key.hit}) approved once (${approval.fingerprint}) with fresh test evidence — gate open; the approval is consumed` };
-      }
-      return { allow: false, reason: `irreversible action (${key.hit}) approval could not be durably consumed — denied; re-prepare if the action is intentional` };
-    }
-    return { allow: false, reason: `irreversible action (${key.hit}) approval consumption failed (${consumed.reason}) — denied` };
-  }
-  const missing = [];
-  if (!approval.valid) missing.push(`sign-off missing/invalid: ${approval.reason ?? 'no approval'} — prepare with: ${wouldDenyCommand(`--prepare-approval ${JSON.stringify(key.key)}`)}`);
-  if (!evidenceFresh) missing.push('evidence missing/stale: run node scripts/record-test-evidence.mjs --run <test command>');
-  return { allow: false, reason: `irreversible action (${key.hit}) — ${missing.join('; ')}` };
+  const binding = coveredActionFor({ tool, args, cwd });
+  const hit = binding?.hit ?? /irreversible action \(([^)]+)\)/.exec(v.reason)?.[1] ?? 'covered action';
+  if (evidenceFresh) return { allow: true, reason: `irreversible action (${hit}) with fresh test evidence — gate open` };
+  return {
+    allow: false,
+    reason: `irreversible action (${hit}) — evidence missing/stale: run node scripts/record-test-evidence.mjs --run <test command> — evidence graded in ${cwd} (.trust/tna-gate-state.json); earn it where the action lands`,
+  };
 }
 
 export async function logVetoWith(store, entry = {}) {
@@ -330,6 +255,7 @@ const TEXT_FAILURE_MARKERS = [
 ];
 
 export function passFromOutput(output) {
+  if (output?.isError === true) return false;
   const meta = output?.metadata ?? {};
   const explicit = [output?.exitCode, output?.exit, output?.code, meta.exitCode, meta.exit, meta.code]
     .find((v) => typeof v === 'number' && Number.isFinite(v));
@@ -408,28 +334,21 @@ export function passFromOutput(output) {
 /**
  * Did this command line's EXIT STATUS come from the test?
  *
- * A shell reports the LAST command's status, so the rule is positional:
- *   `cd repo && npx vitest run x`      -> test is last -> trustworthy
- *   `npx vitest run x; echo done`      -> echo is last -> NOT trustworthy
- *   `npx vitest run x && git commit`   -> commit is last -> NOT trustworthy
+ * The exit-attribution contract lives in scripts/test-runners.mjs (item 12;
+ * K2) so the canonical hook and the generated adapters read one rule. A shell
+ * reports the final statement's status, so:
+ *   `cd repo && npx vitest run x`        -> attributable
+ *   `npx vitest run x && git commit`     -> attributable (exit 0 requires both)
+ *   `npx vitest run x; echo done`        -> NOT attributable (echo reports)
+ *   `npx vitest run x | tee log`         -> NOT attributable (tee reports)
+ *   `npx vitest run x || true`           -> NOT attributable (masked)
+ *   `npx vitest run x &`                 -> NOT attributable (background)
  *
- * The first form MUST stay accepted: in a BB thread the session cwd is the
- * workspace root, so a path-based runner is only reachable behind a `cd` prefix
- * (the pi recorder report's central finding). The trailing forms are how a red
- * suite was once certified green (measured 2026-10-25).
+ * Light decoration that preserves the test's status (env/wrappers, redirects,
+ * trailing `&&`) is accepted without forcing a rerun.
  */
 export function recordedTestRun(command) {
-  const text = String(command ?? '').trim();
-  if (text === '') return false;
-  // Command substitution and newlines break the positional argument.
-  if (/\$\(|`|\r|\n/.test(text)) return false;
-  const parts = text.split(/;|&&|\|\||\|/).map((s) => s.trim()).filter(Boolean);
-  if (parts.length === 0) return false;
-  const last = parts[parts.length - 1];
-  // A test word nullified by a skip/exclude flag runs no tests — the evidence
-  // would be counterfeit (`mvn -DskipTests test`, `gradle test -x test`).
-  if (TEST_SKIP_LAUNDER.test(last)) return false;
-  return TEST_RUN.test(last);
+  return testExitAttribution(command);
 }
 
 /**
@@ -550,7 +469,7 @@ function hiddenDirChange(command) {
  *   - bare `cd`, `cd -`, a `$variable` or `~` dest, interior quotes, `popd`
  *     anywhere — unresolvable: null.
  */
-function evidenceDirFor(dir, command) {
+export function evidenceDirFor(dir, command) {
   if (hiddenDirChange(command)) return null;
   let execDir = resolve(String(dir));
   const parts = splitChain(String(command));

@@ -21,7 +21,8 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { makeGitRepo, seedApproval } from './test-fixtures/approval-fixture.mjs';
+import { makeGitRepo, seedEvidence } from './test-fixtures/repo-fixture.mjs';
+import { bindingFields } from './evidence-binding.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
@@ -111,6 +112,26 @@ check('P2 the adapter declares its service dependencies', Array.isArray(mod.inje
   rmSync(dir, { recursive: true, force: true });
 }
 
+// ---- Q8. Unresolved cwd still denies cwd-independent protected writes ----
+{
+  const h = makeCtx(undefined);
+  mod.apply(h.ctx);
+  const ledgerWrite = await h.fire('tools/pre-execute', {
+    name: 'write',
+    arguments: { path: join(tmpdir(), 'repo', '.trust', 'progress.txt'), content: 'clobber' },
+    agent,
+  });
+  check('Q8a ledger overwrite is denied even when the session cwd cannot be resolved',
+    ledgerWrite?.kind === 'deny', JSON.stringify(ledgerWrite));
+  const benign = await h.fire('tools/pre-execute', {
+    name: 'write',
+    arguments: { path: 'notes.md', content: 'ok' },
+    agent,
+  });
+  check('Q8b an ordinary non-shell write stays open when cwd is unresolved',
+    benign?.kind === 'allow', JSON.stringify(benign));
+}
+
 // ---- R. The recorder: the gate must be able to OPEN ----
 {
   const dir = mkdtempSync(join(tmpdir(), 'tna-dsh-r-'));
@@ -132,19 +153,14 @@ check('P2 the adapter declares its service dependencies', Array.isArray(mod.inje
     check('R3 recorded testPassFresh=true', false, 'no state file');
   }
 
-  // Ticket 05: sign-off AND evidence (spec §6.4) — the fixture is a real git
-  // repo with a valid one-shot approval; the test still grades the recorder.
+  // Fresh evidence opens the real repo directly; no approval artifact exists.
   makeGitRepo(dir);
-  const seed = seedApproval(dir);
   const open = await h.fire('tools/pre-execute', { name: 'bash', arguments: { command: 'git commit -m x' }, agent });
-  check(`R4 the gate OPENS after fresh evidence with valid sign-off (seed ok=${seed.ok})`, open?.kind === 'allow', JSON.stringify(open));
+  check('R4 the gate OPENS after fresh evidence', open?.kind === 'allow', JSON.stringify(open));
 
   await h.fire('tools/result',
     { name: 'bash', arguments: { command: 'node x.test.mjs' }, agent },
     { isError: true, content: [{ type: 'text', text: 'boom' }] });
-  // M4's allow consumed the first approval — re-seed so the denial below can
-  // only be the evidence dimension.
-  seedApproval(dir);
   const closed = await h.fire('tools/pre-execute', { name: 'bash', arguments: { command: 'git commit -m x' }, agent });
   check('R5 a red test run closes the gate again', closed?.kind === 'deny', JSON.stringify(closed));
   check('R5b the denial names the missing evidence', /evidence/.test(String(closed?.reason ?? '')), String(closed?.reason ?? '').slice(0, 160));
@@ -212,7 +228,7 @@ check('P2 the adapter declares its service dependencies', Array.isArray(mod.inje
 
   // Fresh evidence must NOT open this one: history cannot be restored.
   mkdirSync(join(dir, '.trust'), { recursive: true });
-  writeFileSync(join(dir, STATE_REL), JSON.stringify({ testPassFresh: true }));
+  writeFileSync(join(dir, STATE_REL), JSON.stringify({ testPassFresh: true, ...bindingFields(dir) }));
   const withEvidence = await h.fire('tools/pre-execute', {
     name: 'write', arguments: { path: join(dir, '.trust', 'progress.txt'), content: 'x' }, agent,
   });
@@ -308,6 +324,116 @@ check('P2 the adapter declares its service dependencies', Array.isArray(mod.inje
   check('W3 a quoted non-dir-change mention still binds to cwd',
     existsSync(join(dir3, STATE_REL)), `state=${existsSync(join(dir3, STATE_REL))}`);
   rmSync(dir3, { recursive: true, force: true });
+}
+
+// ---- X. Enforcement-liveness beacon on the first agent/pre-step (2026-12-22) ----
+// dsh has no SessionStart hook; agent/pre-step is its session admission point.
+// The F26 beacon lands once per session (no per-turn rewrite).
+{
+  const dir = mkdtempSync(join(tmpdir(), 'tna-dsh-beacon-'));
+  const h = makeCtx(dir);
+  mod.apply(h.ctx);
+  await h.fire('agent/pre-step', { agent, messages: [], step: 1, signal: { aborted: false } });
+  const beaconPath = join(dir, '.trust', 'tna-enforcement-alive.json');
+  let beacon = null;
+  try { beacon = JSON.parse(readFileSync(beaconPath, 'utf8')); } catch { /* reported */ }
+  check('X1 dsh agent/pre-step writes the enforcement-liveness beacon',
+    beacon?.event === 'SessionStart' && typeof beacon?.ts === 'string' && Number.isFinite(Date.parse(beacon.ts)),
+    JSON.stringify(beacon));
+  const firstTs = beacon?.ts;
+  await new Promise((r) => setTimeout(r, 15));
+  await h.fire('agent/pre-step', { agent, messages: [], step: 2, signal: { aborted: false } });
+  let again = null;
+  try { again = JSON.parse(readFileSync(beaconPath, 'utf8')); } catch { /* reported */ }
+  check('X2 same session does not rewrite the beacon every turn', again?.ts === firstTs, `${firstTs} vs ${again?.ts}`);
+  const blocked = mkdtempSync(join(tmpdir(), 'tna-dsh-beacon-blocked-'));
+  writeFileSync(join(blocked, '.trust'), 'not a directory');
+  const hb = makeCtx(blocked);
+  mod.apply(hb.ctx);
+  let threw = false;
+  try { await hb.fire('agent/pre-step', { agent: { session: { id: 'other' } }, messages: [], step: 1, signal: { aborted: false } }); } catch { threw = true; }
+  check('X3 an unwritable beacon path never breaks dsh pre-step', threw === false);
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(blocked, { recursive: true, force: true });
+}
+
+// ---- Y. Denial guidance is evidence-only (approval surface removed) ----
+{
+  const dir = mkdtempSync(join(tmpdir(), 'tna-dsh-y-'));
+  const h = makeCtx(dir);
+  mod.apply(h.ctx);
+  makeGitRepo(dir);
+  const denied = await h.fire('tools/pre-execute', { name: 'bash', arguments: { command: 'git commit -m x' }, agent });
+  const reason = String(denied?.reason ?? '');
+  check('Y1 a covered action without evidence is denied', denied?.kind === 'deny', JSON.stringify(denied));
+  check('Y2 the denial names evidence and carries no approval or manual-channel cue',
+    /evidence/i.test(reason) && !/TNA-APPROVE|approval|sign-off|owner consent|--record-approval|Setujui/i.test(reason),
+    reason);
+
+  seedEvidence(dir);
+  const first = await h.fire('tools/pre-execute', { name: 'bash', arguments: { command: 'git commit -m x' }, agent });
+  const second = await h.fire('tools/pre-execute', { name: 'bash', arguments: { command: 'git commit -m x' }, agent });
+  check('Y3 fresh evidence opens directly and stays open while fresh',
+    first?.kind === 'allow' && second?.kind === 'allow', JSON.stringify({ first, second }));
+
+  await h.fire('agent/pre-step', {
+    agent,
+    messages: [
+      { role: 'assistant', content: [{ type: 'text', text: 'PENDING APPROVAL (live): approve git commit?' }] },
+      { role: 'user', content: [{ type: 'text', text: 'oke' }] },
+    ],
+    step: 1,
+    signal: { aborted: false },
+  });
+  const approvalPath = join(dir, '.trust', ['action', 'approvals'].join('-') + '.json');
+  check('Y4 a bare reply after a shown offer records no approval artifact', !existsSync(approvalPath));
+  check('Y5 the adapter exports no approvalReply capture seam', mod.approvalReply === undefined);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- Z. Mandatory tool-output compression on tools/post-execute ----
+{
+  const dir = mkdtempSync(join(tmpdir(), 'tna-dsh-z-'));
+  const h = makeCtx(dir);
+  mod.apply(h.ctx);
+  const big = Array.from({ length: 1500 }, (_, i) => `filler line ${i}`).join('\n');
+  const exec = { name: 'bash', arguments: { command: 'run-big' }, sessionId: 'sess-dsh-z', agent };
+  const result = { content: [{ type: 'text', text: big }], isError: false, value: { stdout: big }, meta: { kept: true } };
+
+  const decision = await h.fire('tools/post-execute', exec, result);
+  check('Z1 oversized shell result is replaced with trimmed content',
+    decision?.kind === 'accept' &&
+      typeof decision?.content?.[0]?.text === 'string' &&
+      decision.content[0].text.length < big.length &&
+      decision.content[0].text.includes('elided'),
+    JSON.stringify(decision ?? null).slice(0, 160));
+  check('Z1b content replacement never replaces the canonical value',
+    decision?.value === undefined, JSON.stringify(decision ?? null).slice(0, 160));
+  check('Z1c trim records savings under .trust',
+    existsSync(join(dir, '.trust', 'output-trim-stats.json')));
+
+  const readExec = { name: 'read', arguments: { path: 'big.txt' }, sessionId: 'sess-dsh-z', agent };
+  const readDecision = await h.fire('tools/post-execute', readExec, { content: [{ type: 'text', text: big }], isError: false });
+  check('Z2 read result is never compressed',
+    readDecision?.content === undefined, JSON.stringify(readDecision ?? null).slice(0, 160));
+
+  const offDir = mkdtempSync(join(tmpdir(), 'tna-dsh-zoff-'));
+  mkdirSync(join(offDir, '.trust'), { recursive: true });
+  writeFileSync(join(offDir, '.trust', 'output-trim.json'), JSON.stringify({ enabled: false }));
+  const hoff = makeCtx(offDir);
+  mod.apply(hoff.ctx);
+  const offDecision = await hoff.fire('tools/post-execute', exec, { content: [{ type: 'text', text: big }], isError: false });
+  check('Z3 config kill switch leaves content untouched',
+    offDecision?.content === undefined, JSON.stringify(offDecision ?? null).slice(0, 160));
+
+  process.env.OUTPUT_TRIM = '0';
+  const envDecision = await h.fire('tools/post-execute', exec, { content: [{ type: 'text', text: big }], isError: false });
+  delete process.env.OUTPUT_TRIM;
+  check('Z4 env kill switch leaves content untouched',
+    envDecision?.content === undefined, JSON.stringify(envDecision ?? null).slice(0, 160));
+
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(offDir, { recursive: true, force: true });
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);

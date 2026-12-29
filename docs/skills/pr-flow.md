@@ -21,6 +21,10 @@
 - **Claims gate**: merge/deploy claims close per `receipts` §Delivery claims — including the post-deploy probe for UI/public routes.
 - **Memory**: ledger entry on merge or handoff — a PR event is a unit of work.
 
+## Improvement work
+
+An improvement PR carries baseline → after evidence (allowlisted command, run count, risk, measured/inferred/guess) and links its `.trust/findings/<run-id>.md` finding; note any sensitive-area sign-off. A green suite or single run is not improvement proof.
+
 ## Not for
 
 - Code review of a diff itself — that's `roast-my-code`.

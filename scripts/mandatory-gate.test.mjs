@@ -75,6 +75,9 @@ const check = (label, cond, detail = '') => {
     'fix this bug in the reader',
     'the test is failing, why?',
     'error 500 on the audit route',
+    'Login kadang gagal 500 setelah deploy; kenapa?',
+    'aplikasi gagal deploy, kenapa ya',
+    'server error 500 setelah login',
     'perbaiki bug ini',
     'audit selalu error setelah commit',
     'this regression broke the release',
@@ -167,6 +170,12 @@ const check = (label, cond, detail = '') => {
     'fix this bug in the reader', 'the test is failing, why?',
     'error 500 on the audit route', 'perbaiki bug ini',
     'audit selalu error setelah commit', 'this regression broke the release',
+    'Login kadang gagal 500 setelah deploy; kenapa?',
+    'aplikasi gagal deploy, kenapa ya',
+    'server error 500 setelah login',
+    '500 error route',
+    'internal server error on login',
+    'kenapa gagal terus',
     'rename the variable', 'refactor test helper', 'update README',
     'ganti nama variabel', 'perbaiki ejaan di dokumen',
     'the test runner documentation', '',
@@ -201,7 +210,14 @@ const check = (label, cond, detail = '') => {
     'stacked pr chain', // pr-flow: stacked pr
     'babysit the run', // pr-flow: babysit
     'tinjau pr dulu', // pr-flow: tinjau pr
+    'review pr before merge', // pr-flow: review pr
     'tdd the parser red-green style and watch it fail', // expect-fail: tdd, red-green, watch it fail (xwf-10)
+    // coverage for improvement-audit routing (roast-my-code)
+    'improve this module', 'do a broad improvement pass', 'make this app faster',
+    'cut the cost of this query', 'remove slop from the parser',
+    'the test suite is slow and flaky', 'optimize the hot loop',
+    'audit the quality of this module', 'percepat query ini',
+    'buat lebih cepat dan lebih murah', 'kurangi biaya query', 'optimalkan kode ini',
   ].join(' ').toLowerCase();
   const untested = [];
   for (const [skill, words] of Object.entries(KEYWORD_TABLES)) {
@@ -231,6 +247,7 @@ const check = (label, cond, detail = '') => {
     ['the stacked pr base is the parent branch', true],
     ['buat pr dari branch ini', true],
     ['tinjau pr sebelum merge', true],
+    ['review PR before merge', true],
     ['the pr numbers in the report', false],
     ['ship it and commit', false],
     ['dont open a pull request yet', false],
@@ -244,6 +261,33 @@ const check = (label, cond, detail = '') => {
   check('G3 every domain has a non-empty keyword table',
     [...MANDATORY_DOMAINS, ...RECOMMENDED_DOMAINS].every(
       (s) => Array.isArray(KEYWORD_TABLES[s]) && KEYWORD_TABLES[s].length > 0));
+}
+
+// ---- I. Broad improvement audit → roast-my-code (RECOMMENDED, not Iron Law) ----
+{
+  const cases = [
+    ['Do a broad improvement pass over this code', true],
+    ['make this app faster and cheaper', true],
+    ['cut the cost of this query', true],
+    ['remove slop from the parser', true],
+    ['the test suite is slow and flaky', true],
+    ['optimize the hot loop', true],
+    ['audit the quality of this module', true],
+    ['lakukan improvement pass pada kode ini', true],
+    ['percepat query ini dan lebih murah', true],
+    ['optimalkan kode ini', true],
+    ['rename the variable', false],
+    ['update README', false],
+    ['fix this bug in the reader', false],
+    ['open a pull request for this branch', false],
+    ['dont improve performance yet', false],
+  ];
+  for (const [text, want] of cases) {
+    const v = classifyTask(text);
+    check(`I1 classify "${text}" → roast-my-code=${want}`, v['roast-my-code'] === want, JSON.stringify(v));
+  }
+  check('I2 roast-my-code is RECOMMENDED, not MANDATORY',
+    !MANDATORY_DOMAINS.includes('roast-my-code') && RECOMMENDED_DOMAINS.includes('roast-my-code'));
 }
 
 // ---- H. Cross-workflow idioms + invocation suppression (xwf-10, 2026-12-04) ----

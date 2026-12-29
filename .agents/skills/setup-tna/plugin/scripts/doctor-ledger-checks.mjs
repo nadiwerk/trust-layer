@@ -89,7 +89,7 @@ if (ledgerPath) {
   // this framework exists to prevent. Decision logic lives in ledger-audit.mjs,
   // tested by ledger-audit.test.mjs + doctor.test.mjs.
   try {
-    const { auditLedger, ledgerVerdict, formatFindingGroup, formatFindingGroupNextDay } = await import('./ledger-audit.mjs');
+    const { auditLedger, ledgerVerdict, formatFindingGroup, formatFindingGroupNextDay, formatGrandfatheredByEntry } = await import('./ledger-audit.mjs');
     const { rollupLedgerFindings, gateFindingVerdict } = await import('./doctor-checks.mjs');
     // M8 needs the corrective tier's text (the L7 seam: omitted means M8 stays
     // silent). Read next to the ledger, degrade to null when the file is absent
@@ -97,16 +97,22 @@ if (ledgerPath) {
     // the same absence into a per-entry finding (one defect, one signal).
     let lessonsText = null;
     try { lessonsText = readFileSync(lessonsPath, 'utf8'); } catch { lessonsText = null; }
-    const { findings, gaps, stats } = auditLedger({ ledgerText, today: new Date(), lessonsText, root: cwd });
+    const { findings, gaps, stats, triage } = auditLedger({ ledgerText, today: new Date(), lessonsText, root: cwd });
     const verdict = ledgerVerdict({ findings, gaps });
     if (verdict.level === 'clean') pass(`${verdict.message} — ${ledgerRel}`);
     // Findings present: the rollup line REPLACES the verdict wall (A+C, Master
     // 2026-10-14) — dev mode collapses to one badge line; adopters get the
-    // rollup + the per-kind detail under the threshold.
+    // rollup + the per-kind detail under the threshold. Triage (item 18) means
+    // `findings` here is already the actionable set; historical entries are
+    // named separately below WITH their reason, never silently dropped.
     else if (repoMode)
-      warn(`dev-mode ledger — ${rollupLedgerFindings({ findings, total: findings.length })} — detail: node scripts/ledger-audit.mjs`);
+      warn(`dev-mode ledger — ${rollupLedgerFindings({ findings, total: findings.length })} — detail: node scripts/ledger-audit.mjs --detail --no-fail`);
     else
       warn(rollupLedgerFindings({ findings, total: findings.length }) + ` — ${ledgerRel}`);
+    if (triage?.active && triage.grandfathered?.length) {
+      const perEntry = formatGrandfatheredByEntry(triage.grandfathered);
+      pass(`ledger triage: ${triage.grandfathered.length} historical finding(s) grandfathered through ${triage.grandfatherThrough} — per entry: ${perEntry.join('; ')} — detail: node scripts/ledger-audit.mjs --detail --no-fail`);
+    }
     // One line per KIND, not per finding: the first live adopter run printed 18
     // warning lines and buried the two real signals in the wall. A check that
     // fires on everything is a check nobody reads — so each kind gets a count,
@@ -156,8 +162,11 @@ if (ledgerPath) {
     try {
       const { parseVetoLog, parseTriggerTable, meterVerdict } = await import('./gate-meter.mjs');
       let vetoFires = 0;
+      let violations = {};
       try {
-        vetoFires = parseVetoLog(readFileSync(join(cwd, '.trust', 'tna-gate-log.jsonl'), 'utf8')).fires;
+        const meter = parseVetoLog(readFileSync(join(cwd, '.trust', 'tna-gate-log.jsonl'), 'utf8'));
+        vetoFires = meter.fires;
+        violations = meter.violations;
       } catch { /* no log yet = no data yet */ }
       let triggerRows = [];
       try {
@@ -165,7 +174,7 @@ if (ledgerPath) {
         if (existsSync(battery)) triggerRows = parseTriggerTable(readFileSync(battery, 'utf8'));
       } catch { /* unreadable table = no data yet */ }
       const fakeDetects = findings.filter((f) => f.kind === 'fake-compliance').length;
-      warn(meterVerdict({ vetoFires, fakeDetects, triggerRows }).message);
+      warn(meterVerdict({ vetoFires, fakeDetects, triggerRows, violations }).message);
     } catch (e) {
       warn(`gate meter could not run — ${e && e.message ? e.message : 'unknown error'}`);
     }

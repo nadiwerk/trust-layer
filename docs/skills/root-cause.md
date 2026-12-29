@@ -21,6 +21,10 @@
 - Its phase-1 output is what makes an `expect-fail` test possible: you can't write the failing expectation for a bug you don't understand.
 - Loaded by delegation via `load_skills` whenever a subagent will diagnose or fix anything.
 
+## Improvement work
+
+When a broad improvement audit surfaces a bug or a hotspot, `root-cause` still owns the mechanism before any fix: reproduce it, prove the hypothesis, then let the fix stand on baseline → after evidence (`roast-my-code` audit, `make-it-so` apply).
+
 ## Not for
 
 - Feature work — that's the `breakpoint` → `slice-it` → `make-it-so` chain.

@@ -17,7 +17,7 @@ Everything in this framework is an application of four laws. Each one exists bec
 ```
 NO ACTING until the user confirms shared understanding.        (breakpoint)
 NO PRODUCTION CODE WITHOUT A FAILING TEST FIRST.              (expect-fail)
-NO "DONE" CLAIM WITHOUT FRESH VERIFICATION EVIDENCE.        (receipts)
+NO "DONE" CLAIM WITHOUT FRESH VERIFICATION EVIDENCE; IMPROVEMENT CLAIMS NEED BASELINE → AFTER. (receipts)
 NO EXPENSIVE, IRREVERSIBLE, OR SHARED-SYSTEM ACTION WITHOUT EXPLICIT HUMAN SIGN-OFF.
 ```
 
@@ -25,7 +25,7 @@ NO EXPENSIVE, IRREVERSIBLE, OR SHARED-SYSTEM ACTION WITHOUT EXPLICIT HUMAN SIGN-
 
 **Law 2 exists because tests written after code verify what the code does, not what it should.** A test that passes immediately is not a test — it's a tautology. Failing first is what makes the green at the end mean anything. The same logic now runs upstream: a spec written without falsifiable acceptance criteria verifies what the author imagined, not what was required — so the spec export writes numbered criteria and the decomposition depth refuses to slice a spec without them. Wrong intent is the most expensive bug there is, and tests can't catch it; the gate makes it cheap to catch before the first ticket exists.
 
-**Law 3 exists because a claim is not evidence.** "Should work" is a confession. Verification run fresh, in this session, with output actually read and an exit code checked — that is evidence. Everything else is a vibe.
+**Law 3 exists because a claim is not evidence.** "Should work" is a confession. Verification run fresh, in this session, with output actually read and an exit code checked — that is evidence. Everything else is a vibe. An improvement claim also needs a measured baseline → after; a green suite proves correctness, not improvement.
 
 **Law 4 exists because some actions can't be un-done — and some that can be never should be taken alone.** An agent that can push, publish, or delete without a human in the loop is one hallucination away from a bad afternoon. Reversibility alone is not the line; cost and blast radius gate it — a push to a shared remote is trivially undone, yet still gated. Sign-off is how it's enforced.
 

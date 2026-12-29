@@ -12,17 +12,26 @@
  * pre-split action-gate.mjs.
  */
 import { IRREVERSIBLE_PATTERNS } from './action-gate-taxonomy.mjs';
+import { resolve } from 'node:path';
 import {
   EXEC_WRAPPERS, INTERPRETERS, stripHeredocBodies, splitSegments,
   stripGitGlobalOptions, splitWords,
 } from './action-gate-shell.mjs';
 import { copyMoveSharedDestAt, shellWriteTargetAt } from './action-gate-write.mjs';
+import { indirectExecAt } from './action-gate-indirect.mjs';
+
+const SUDO_VALUE_FLAGS = new Set(['-u', '-g', '-p', '-C', '-h', '-r', '-t', '-U', '-D', '--user', '--group', '--prompt', '--close-from', '--host', '--role', '--type', '--other-user', '--chdir']);
 
 function matchesAnyCommand(command, cwd = '') {
   return matchAtExecution(command, 0, cwd);
 }
 
 export { matchesAnyCommand };
+
+/** True when any executed segment is a commit (even behind a chain or shell). */
+export function matchesCommitCommand(command, cwd = '') {
+  return matchAtExecution(command, 0, cwd, (hit) => hit === 'git commit') !== null;
+}
 
 /**
  * Recursive delete, whichever spelling the shell uses.
@@ -159,8 +168,15 @@ function isReadOnlyInvocation(args, pattern) {
   return false;
 }
 
-function matchAtExecution(command, depth = 0, cwd = '') {
+function matchAtExecution(command, depth = 0, cwd = '', only = null) {
   if (depth > 3) return null;
+  const acceptable = (hit) => !only || only(hit);
+  // The directory the shell stands in WHEN a segment runs. `cd X && node y.mjs`
+  // runs y.mjs in X, so every cwd-dependent lane below must see X — not the
+  // session directory. Threading the session cwd through every segment made the
+  // indirect reader open nothing and a destructive payload went unseen
+  // (measured 2026-12-25 on dsh and on this repo's own gate).
+  let dir = String(cwd ?? '');
   for (const raw of splitSegments(stripHeredocBodies(command))) {
     const segment = raw.trim().replace(/[)`]+$/, '');
     if (!segment) continue;
@@ -178,9 +194,14 @@ function matchAtExecution(command, depth = 0, cwd = '') {
     // 2026-12-04 during xwf-07).
     while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i])) i++;
     while (i < words.length && EXEC_WRAPPERS.has(words[i].toLowerCase())) {
+      const wrapper = words[i].toLowerCase();
       i++;
       while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i])) i++;  // env assignments
-      while (i < words.length && words[i].startsWith('-')) i++;                    // wrapper flags
+      while (i < words.length && words[i].startsWith('-')) {
+        const flag = words[i];
+        i++;
+        if (wrapper === 'sudo' && SUDO_VALUE_FLAGS.has(flag)) i++;
+      }
     }
     if (i >= words.length) continue;
     // A wrapped `git` hides its subcommand behind global options (`-C .`,
@@ -193,6 +214,14 @@ function matchAtExecution(command, depth = 0, cwd = '') {
     // `"C:\…\git.exe" commit` reach the table as themselves, so both passed
     // (measured 2026-11-03 on 0.1.57: ordinary PowerShell/cmd usage).
     const prog = words[i].toLowerCase().replace(/^.*[\\/]/, '').replace(/\.exe$/, '');
+    // `cd`/`pushd` only moves the tracked directory; the rest of the chain runs
+    // there. A bare `cd`, `cd -` or a variable is not a resolvable target, so it
+    // leaves the tracked directory where it was (same rule as gitTargetDir).
+    if (prog === 'cd' || prog === 'pushd') {
+      const dest = words[i + 1];
+      if (dest && dir && !dest.startsWith('-') && !dest.startsWith('$')) dir = resolve(dir, dest);
+      continue;
+    }
     const normalized = prog === 'git'
       ? ['git', ...stripGitGlobalOptions(words.slice(i + 1))]
       : words.slice(i);
@@ -205,29 +234,32 @@ function matchAtExecution(command, depth = 0, cwd = '') {
       // --dry-run` were all gated on 0.1.57 — punishing the read-only way to
       // check the action the gate exists for).
       if (isReadOnlyInvocation(normalized.slice(needle.split(' ').length), needle)) continue;
-      return p;
+      if (acceptable(p)) return p;
     }
     // The table holds the common spelling; the recursive-delete FAMILY is
     // wider and must not depend on how the flags were arranged (N series).
-    if (recursiveDeleteAt(prog, words, i)) return 'recursive delete';
+    if (recursiveDeleteAt(prog, words, i) && acceptable('recursive delete')) return 'recursive delete';
     // Same doctrine for the flag-sensitive git families (ticket 02): the
     // literal catches the common spelling, this catches every other order.
     if (prog === 'git') {
       const destructive = gitDestructiveAt(normalized);
-      if (destructive) return destructive;
+      if (destructive && acceptable(destructive)) return destructive;
     }
     // Installer entrypoints that write shared user-level state, and
     // copy/move/rsync destinations inside a shared root (spec §4).
-    if (tnaInstallerAt(prog, words, i)) return 'tna installer';
-    if (copyMoveSharedDestAt(prog, words, i, cwd)) return 'shared-root write';
-    if (shellWriteTargetAt(prog, words, i, segment, cwd)) return 'shared-root write';
+    if (tnaInstallerAt(prog, words, i) && acceptable('tna installer')) return 'tna installer';
+    if (copyMoveSharedDestAt(prog, words, i, dir) && acceptable('shared-root write')) return 'shared-root write';
+    if (shellWriteTargetAt(prog, words, i, segment, dir) && acceptable('shared-root write')) return 'shared-root write';
     if (INTERPRETERS.has(prog)) {
       const payload = /['"]([\s\S]*)['"]/.exec(segment);
       if (payload) {
-        const nested = matchAtExecution(payload[1], depth + 1, cwd);
+        const nested = matchAtExecution(payload[1], depth + 1, dir, only);
         if (nested) return nested;
       }
     }
+    // R3: the interpreter was asked to run a script, and the script carries a
+    // destructive primitive with a literal target outside the project/tmp.
+    if (indirectExecAt(prog, words, i, dir) && acceptable('indirect exec')) return 'indirect exec';
   }
   return null;
 }

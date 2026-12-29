@@ -5,13 +5,15 @@
  * evidence must degrade to unverified/declined, never active proof. Run:
  * node scripts/codex-toml-evidence.test.mjs
  */
-import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   CODEX_VALID_TRUSTED_HASHES,
+  ROOT,
   baseFixture,
   withHome,
   installCodexFixture,
+  copyCanonicalPlugin,
 } from './test-fixtures/readiness.mjs';
 
 const { inspectLayerReadiness } = await import('./onboarding.mjs');
@@ -157,6 +159,24 @@ function codexRows(fx) {
   const floor = codexRows(fx).find((row) => row.key === 'floor');
   check('RV19m a stringly typed enabled value is invalid evidence, never active proof',
     floor?.state === 'unverified', JSON.stringify(floor));
+  rmSync(fx.dir, { recursive: true, force: true });
+}
+
+{
+  const version = JSON.parse(readFileSync(join(ROOT, 'plugin', 'plugin.json'), 'utf8')).version;
+  const fx = baseFixture('tna-rv19-installer-id-', (dir, home) => {
+    const installPath = join(home, '.codex', 'plugins', 'cache', 'trust-no-agent-codex', 'trust-no-agent', version);
+    copyCanonicalPlugin(installPath);
+    mkdirSync(join(home, '.codex'), { recursive: true });
+    const entries = Object.entries(CODEX_VALID_TRUSTED_HASHES).map(([key, trustedHash]) =>
+      `[hooks.state."trust-no-agent@trust-no-agent-codex:hooks/codex.hooks.json:${key}"]\ntrusted_hash = "${trustedHash}"\n`
+    ).join('\n');
+    writeFileSync(join(home, '.codex', 'config.toml'),
+      `# codex fixture config\n[features]\nplugins = true\nhooks = true\n\n[plugins."trust-no-agent@trust-no-agent-codex"]\nenabled = true\n\n${entries}`);
+  });
+  const floor = codexRows(fx).find((row) => row.key === 'floor');
+  check('RV19n the installer marketplace plugin id is enabled and hook-trusted proof',
+    floor?.state === 'active', JSON.stringify(floor));
   rmSync(fx.dir, { recursive: true, force: true });
 }
 

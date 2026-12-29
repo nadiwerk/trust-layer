@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { terminalSafeText } from './live-host-proof.mjs';
+import { readOwnershipRegistry, fileResourceKey } from './ownership-registry.mjs';
 
 /**
  * The refresh install path (origin 2026-10-25, retargeted 2026-11-02):
@@ -25,9 +26,20 @@ function fileHash(path) {
   try { return createHash('sha256').update(readFileSync(path)).digest('hex'); } catch { return ''; }
 }
 
-export function adapterRefreshDecision({ label, dest, installed, shipped, recorded, adoptLegacyAdapters = false }) {
+export function adapterRefreshDecision({ label, dest, installed, shipped, recorded, owned, adoptLegacyAdapters = false }) {
   if (installed === shipped) {
     return { action: 'current', message: `Hook (${label}): already current at ${dest}.` };
+  }
+  // The shared ownership registry outlives the project stamp: a stale stamp
+  // (an older release's hash) must not mark installer-written bytes as
+  // customized. Matching the registry record is installer ownership, so the
+  // refresh may replace them. Checked before the project-stamp comparison.
+  const ownedHash = owned ?? (readOwnershipRegistry().registry?.resources?.[fileResourceKey(dest)]?.hash || '');
+  if (ownedHash && installed === ownedHash) {
+    return {
+      action: 'refresh',
+      message: `Hook (${label}): refreshed at ${dest} (was ${installed.slice(0, 12)}, now ${shipped.slice(0, 12)}).`,
+    };
   }
   if (recorded && installed !== recorded) {
     return {
@@ -35,7 +47,9 @@ export function adapterRefreshDecision({ label, dest, installed, shipped, record
       message: `Hook (${label}): ${dest} was customized (installed bytes differ from the recorded installer-owned hash) — preserved; merge your patch into the shipped adapter or remove it, then re-run --refresh.`,
     };
   }
-  if (!recorded && !adoptLegacyAdapters) {
+  // Customized only when the bytes match neither the ownership registry nor
+  // the project stamp.
+  if (!recorded && !ownedHash && !adoptLegacyAdapters) {
     return {
       action: 'customized',
       message: `Hook (${label}): ${dest} has no ownership record — preserved; if it is installer-owned, re-run with --adopt-legacy-adapters; otherwise merge or remove it, then re-run --refresh.`,

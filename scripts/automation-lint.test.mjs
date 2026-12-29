@@ -97,5 +97,57 @@ try {
   check('CLI exit 1 on malformed config', bad.status === 1, `status=${bad.status}`);
 } finally { rmSync(dir, { recursive: true, force: true }); }
 
+// --- CLI: positional path survives --now/--goals flags in any order ---
+{
+  const dir2 = mkdtempSync(join(tmpdir(), 'tna-autolint-args-'));
+  try {
+    const script = join(process.cwd(), 'scripts', 'automation-lint.mjs');
+    const badPath = join(dir2, 'bad-auto.json');
+    const goodPath = join(dir2, 'good-auto.json');
+    const goalsPath = join(dir2, 'goals.md');
+    writeFileSync(badPath, JSON.stringify({ version: 1, runs: [] }));
+    writeFileSync(goodPath, JSON.stringify({
+      version: 1,
+      runs: [run({ proofDate: '2026-11-20', goals: ['live goal'] })],
+    }));
+    writeFileSync(goalsPath, GOALS);
+
+    const cases = [
+      ['positional path only', [badPath]],
+      ['path then --goals', [badPath, '--goals', goalsPath]],
+      ['--goals then path', ['--goals', goalsPath, badPath]],
+      ['path then --now', [badPath, '--now', '2026-11-24']],
+      ['--now then path', ['--now', '2026-11-24', badPath]],
+      ['path in the middle', ['--now', '2026-11-24', badPath, '--goals', goalsPath]],
+      ['path at the end', ['--now', '2026-11-24', '--goals', goalsPath, badPath]],
+      ['path at the start with both flags', [badPath, '--now', '2026-11-24', '--goals', goalsPath]],
+    ];
+    for (const [label, argv] of cases) {
+      const r = spawnSync(process.execPath, [script, ...argv], { encoding: 'utf8', cwd: dir2 });
+      check(`CLI explicit path is read (${label})`,
+        r.status === 1 && /no 'runs' entries/.test(`${r.stdout}${r.stderr}`)
+          && !/nothing configured/i.test(`${r.stdout}${r.stderr}`),
+        `status=${r.status} out=${`${r.stdout}${r.stderr}`.slice(0, 200)}`);
+    }
+    const good = spawnSync(process.execPath, [script, '--now', '2026-11-24', goodPath, '--goals', goalsPath], {
+      encoding: 'utf8', cwd: dir2,
+    });
+    check('CLI valid positional fixture exits 0 with OK',
+      good.status === 0 && /automation\.json OK — 1 run\(s\)/.test(good.stdout),
+      `status=${good.status} out=${`${good.stdout}${good.stderr}`.slice(0, 200)}`);
+
+    mkdirSync(join(dir2, '.trust'), { recursive: true });
+    writeFileSync(join(dir2, '.trust', 'automation.json'), JSON.stringify({
+      version: 1,
+      runs: [run({ proofDate: '2026-11-20', goals: ['live goal'] })],
+    }));
+    writeFileSync(join(dir2, '.trust', 'goals.md'), GOALS);
+    const fleet = spawnSync(process.execPath, [script, '--now', '2026-11-24'], { encoding: 'utf8', cwd: dir2 });
+    check('CLI default path still validates the fleet config',
+      fleet.status === 0 && /automation\.json OK — 1 run\(s\)/.test(fleet.stdout),
+      `status=${fleet.status} out=${`${fleet.stdout}${fleet.stderr}`.slice(0, 200)}`);
+  } finally { rmSync(dir2, { recursive: true, force: true }); }
+}
+
 console.log(fail === 0 ? '\nALL PASS' : `\n${fail} FAILURE(S)`);
 process.exit(fail === 0 ? 0 : 1);

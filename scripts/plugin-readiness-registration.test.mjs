@@ -58,9 +58,10 @@ const check = (label, cond, detail = '') => {
   // writer preserves.
   const rows = rowsFor(fx, 'codex');
   const floor = rows.find((r) => r.key === 'floor');
-  check('RV11e onboarding convergence heals stale hook trust for the byte-current payload',
-    floor?.state === 'active' && /hook trust/i.test(`${install.stdout ?? ''}${install.stderr ?? ''}`),
-    JSON.stringify({ floor, out: `${install.stdout ?? ''}${install.stderr ?? ''}`.slice(-200) }));
+  const outputTrim = rows.find((r) => r.key === 'outputTrim');
+  check('RV11e onboarding convergence heals stale hook trust for the byte-current payload, including output-trim',
+    floor?.state === 'active' && outputTrim?.state === 'active' && /hook trust/i.test(`${install.stdout ?? ''}${install.stderr ?? ''}`),
+    JSON.stringify({ floor, outputTrim, out: `${install.stdout ?? ''}${install.stderr ?? ''}`.slice(-200) }));
   rmSync(fx.dir, { recursive: true, force: true });
 }
 // Hosts without the codex binary (the GitHub ubuntu runner is one) still carry

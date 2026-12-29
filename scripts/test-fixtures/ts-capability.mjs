@@ -28,6 +28,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 export const TS_REQUIREMENT = 'node >= 22.18 or 24+ (TypeScript type stripping)';
 
@@ -38,7 +39,7 @@ export function probeTypeScriptSupport() {
   writeFileSync(probe, 'export const x: number = 1;\n');
   const driverFile = join(dir, 'drive.mjs');
   writeFileSync(driverFile, 'import(process.argv[2]).then(() => process.exit(0)).catch(() => process.exit(1));\n');
-  const r = spawnSync(process.execPath, [driverFile, probe], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [driverFile, pathToFileURL(probe).href], { encoding: 'utf8' });
   rmSync(dir, { recursive: true, force: true });
   return r.status === 0;
 }

@@ -26,7 +26,7 @@ rather than letting two copies coexist.
 OpenCode autoloads both `~/.opencode/plugins` and `<project>/.opencode/plugins`
 in the same session; the scopes are additive, not a project-over-user override.
 A user-level TNA copy therefore does not provide safe global coverage: once a
-project is wired, both copies load and duplicate approval-consuming gates run
+project is wired, both copies load and duplicate gate hooks run
 (`scripts/opencode-wiring.mjs` reports that duplicate state). The project-level
 `.opencode/plugins/tna-gate.js` discovery shim plus its `tna-gate/` tree is the
 single canonical install vector. Projects that have not adopted TNA carry zero

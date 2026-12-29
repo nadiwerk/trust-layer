@@ -11,6 +11,8 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const CODEX_PLUGIN_ID = 'trust-no-agent@trust-no-agent';
+const CODEX_INSTALLER_PLUGIN_ID = 'trust-no-agent@trust-no-agent-codex';
+const CODEX_PLUGIN_IDS = [CODEX_PLUGIN_ID, CODEX_INSTALLER_PLUGIN_ID];
 const CODEX_HOOK_SOURCE = 'hooks/codex.hooks.json';
 const CODEX_EVENT_LABELS = {
   SessionStart: 'session_start',
@@ -18,6 +20,16 @@ const CODEX_EVENT_LABELS = {
   PreToolUse: 'pre_tool_use',
   PostToolUse: 'post_tool_use',
 };
+
+/** Codex resolves its config, cache and skills from CODEX_HOME when set. */
+export function codexHome(env = process.env) {
+  const override = typeof env.CODEX_HOME === 'string' ? env.CODEX_HOME.trim() : '';
+  return override || join(homedir(), '.codex');
+}
+
+export function codexConfigPath(env = process.env) {
+  return join(codexHome(env), 'config.toml');
+}
 
 function canonicalJson(value) {
   if (Array.isArray(value)) return value.map(canonicalJson);
@@ -50,9 +62,10 @@ export function codexCommandHookHash(eventLabel, group, handler) {
   return `sha256:${createHash('sha256').update(JSON.stringify(canonicalJson(identity))).digest('hex')}`;
 }
 
-export function codexHookTrustRequirements(installPath) {
+export function codexHookTrustRequirements(installPath, pluginId = CODEX_PLUGIN_ID) {
   let parsed = null;
   try { parsed = JSON.parse(readFileSync(join(installPath, 'hooks', 'codex.hooks.json'), 'utf8')); } catch { return []; }
+  const effectivePluginId = pluginId || CODEX_PLUGIN_ID;
   const out = [];
   for (const [eventName, eventLabel] of Object.entries(CODEX_EVENT_LABELS)) {
     const groups = Array.isArray(parsed?.hooks?.[eventName]) ? parsed.hooks[eventName] : [];
@@ -66,7 +79,7 @@ export function codexHookTrustRequirements(installPath) {
           groupIndex,
           handlerIndex,
           command: handler.command,
-          key: `${CODEX_PLUGIN_ID}:${CODEX_HOOK_SOURCE}:${eventLabel}:${groupIndex}:${handlerIndex}`,
+          key: `${effectivePluginId}:${CODEX_HOOK_SOURCE}:${eventLabel}:${groupIndex}:${handlerIndex}`,
           currentHash,
         });
       });
@@ -199,7 +212,7 @@ function relevantStructuralAssignment(currentTable, keyParts) {
   if (!currentTable) return ['plugins', 'features', 'hooks', 'projects'].includes(first);
   const currentParts = splitTomlDottedKey(currentTable).map(unquoteTomlKey);
   if (currentParts.length !== 1) return false;
-  if (currentParts[0] === 'plugins') return keyParts.length === 1 && ['trust-no-agent@trust-no-agent', '_default'].includes(first);
+  if (currentParts[0] === 'plugins') return keyParts.length === 1 && [...CODEX_PLUGIN_IDS, '_default'].includes(first);
   if (currentParts[0] === 'hooks') return first === 'state';
   if (currentParts[0] === 'projects') return keyParts.length === 1;
   return false;
@@ -274,7 +287,7 @@ function namedTomlTables(text, name) {
 }
 
 export function codexHookStates() {
-  const file = join(homedir(), '.codex', 'config.toml');
+  const file = codexConfigPath();
   let rawText = '';
   try { rawText = readFileSync(file, 'utf8'); } catch { return { states: new Map(), file, text: '', malformed: false, conflict: false }; }
   const structure = sanitizeTomlStructure(rawText);
@@ -286,7 +299,7 @@ export function codexHookStates() {
     const header = /^hooks\.state\."([^"]+)"$/.exec(table.name);
     if (!header) continue;
     const key = header[1];
-    if (!key.startsWith(`${CODEX_PLUGIN_ID}:${CODEX_HOOK_SOURCE}:`)) continue;
+    if (!CODEX_PLUGIN_IDS.some((id) => key.startsWith(`${id}:${CODEX_HOOK_SOURCE}:`))) continue;
     if (table.physical > 1 || states.has(key)) conflict = true;
     const trustedMatches = [...table.body.matchAll(/^\s*trusted_hash\s*=\s*"([^"]+)"\s*$/gm)];
     const enabledMatches = [...table.body.matchAll(/^\s*enabled\s*=\s*(true|false)\s*$/gm)];
@@ -321,8 +334,8 @@ function codexFeatureSettings(text) {
   };
 }
 
-function codexPluginSettings(text) {
-  const explicitTables = namedTomlTables(text, 'plugins."trust-no-agent@trust-no-agent"');
+function codexPluginSettings(text, pluginId = CODEX_PLUGIN_ID) {
+  const explicitTables = namedTomlTables(text, `plugins."${pluginId || CODEX_PLUGIN_ID}"`);
   const fallbackTables = namedTomlTables(text, 'plugins._default');
   const explicit = boolFieldInfo(explicitTables.tables[0]?.body ?? '', 'enabled');
   const fallbackInfo = boolFieldInfo(fallbackTables.tables[0]?.body ?? '', 'enabled');
@@ -358,8 +371,8 @@ function codexTrustedProjectConfig(cwd, userText) {
   return { path: projectConfig, conflict };
 }
 
-export function codexPluginEnablement(cwd) {
-  const file = join(homedir(), '.codex', 'config.toml');
+export function codexPluginEnablement(cwd, pluginId = CODEX_PLUGIN_ID) {
+  const file = codexConfigPath();
   let rawText = '';
   try { rawText = readFileSync(file, 'utf8'); } catch { return { state: 'unverified', reason: `Codex plugin enablement cannot be proven because ${file} is absent`, file }; }
   const userStructure = sanitizeTomlStructure(rawText);
@@ -392,8 +405,8 @@ export function codexPluginEnablement(cwd) {
     const source = projectFeatures[disabledKey] === false ? projectConfig : file;
     return { state: 'disabled', reason: `Codex feature ${disabledKey} is disabled in the effective configuration (${source})`, file: source };
   }
-  const userPlugin = codexPluginSettings(text);
-  const projectPlugin = codexPluginSettings(projectText);
+  const userPlugin = codexPluginSettings(text, pluginId);
+  const projectPlugin = codexPluginSettings(projectText, pluginId);
   if (userPlugin.conflict) return { state: 'unverified', reason: `Codex plugin enablement in ${file} contains duplicate keys; effective enablement cannot be proven`, file };
   if (projectPlugin.conflict) return { state: 'unverified', reason: `trusted project Codex config ${projectConfig} contains duplicate or invalid plugin enablement keys; effective enablement cannot be proven`, file: projectConfig };
   // Explicit per-plugin settings outrank `_default` policy across the merged

@@ -33,18 +33,50 @@ const pg = await import(plug('prompt-gate.mjs')).catch(() => null);
 check('A prompt-gate module exists', !!pg && typeof pg.decoratePrompt === 'function');
 if (pg) {
   const r = pg.promptGateVerdict('Tolong perbaiki bug login yang error');
-  check('A2 bug prompt routes to root-cause', r.domain === 'root-cause', JSON.stringify(r));
+  check('A2 bug prompt routes to root-cause', Array.isArray(r.domains) && r.domains.includes('root-cause'), JSON.stringify(r));
   const t = pg.promptGateVerdict('Tulis test unit untuk adapter');
-  check('A3 test prompt routes to expect-fail', t.domain === 'expect-fail', JSON.stringify(t));
+  check('A3 test prompt routes to expect-fail', Array.isArray(t.domains) && t.domains.includes('expect-fail'), JSON.stringify(t));
   const c = pg.promptGateVerdict('Commit pekerjaan ini sekarang');
-  check('A4 commit prompt routes to receipts', c.domain === 'receipts', JSON.stringify(c));
+  check('A4 commit prompt routes to receipts', Array.isArray(c.domains) && c.domains.includes('receipts'), JSON.stringify(c));
   const n = pg.promptGateVerdict('Buka halaman pengaturan');
-  check('A5 unrelated prompt is not tagged', n.domain === null, JSON.stringify(n));
+  check('A5 unrelated prompt is not tagged', Array.isArray(n.domains) && n.domains.length === 0 && n.instruction === null, JSON.stringify(n));
   const d1 = pg.decoratePrompt('perbaiki bug login');
   check('A6 decorated prompt carries a tna-mandatory marker', /<tna-mandatory\b/.test(d1), d1);
   check('A7 decoration is idempotent (retry-safe)', pg.decoratePrompt(d1) === d1, pg.decoratePrompt(d1));
   const u = pg.promptGateVerdict('perbaiki bug login');
   check('A8 instruction names the skill to load', /root-cause/.test(u.instruction ?? ''), JSON.stringify(u));
+
+  // Multi-domain contract (item 8): one prompt can hit several domains and
+  // every hit must reach the decoration — pr-flow included.
+  const two = pg.promptGateVerdict('write tests for login and fix the bug');
+  check('A8b two-domain prompt returns expect-fail and root-cause',
+    Array.isArray(two.domains) && two.domains.includes('expect-fail') && two.domains.includes('root-cause'), JSON.stringify(two));
+  const prTwo = pg.promptGateVerdict('siapkan pull request lalu commit');
+  check('A8c pr-flow is injected alongside receipts',
+    Array.isArray(prTwo.domains) && prTwo.domains.includes('pr-flow') && prTwo.domains.includes('receipts'), JSON.stringify(prTwo));
+  const three = pg.promptGateVerdict('tulis test untuk bug login lalu commit');
+  check('A8d three-domain prompt returns all three domains',
+    Array.isArray(three.domains) && ['expect-fail', 'root-cause', 'receipts'].every((d) => three.domains.includes(d)), JSON.stringify(three));
+  const { DOMAIN_INSTRUCTION: canonicalDomains } = await import('./mandatory-gate.mjs');
+  check('A8e prompt-gate uses the canonical DOMAIN_INSTRUCTION table',
+    JSON.stringify(pg.DOMAIN_INSTRUCTION) === JSON.stringify(canonicalDomains) && Object.keys(canonicalDomains ?? {}).includes('pr-flow'), JSON.stringify(Object.keys(canonicalDomains ?? {})));
+  const { buildPromptContext } = await import('./gate-prompt.mjs');
+  const emptyDir = mkdtempSync(join(tmpdir(), 'tna-parity-gate-prompt-'));
+  const savedEnv = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  process.env.HOME = process.env.USERPROFILE = emptyDir;
+  try {
+    for (const prompt of ['write tests for login and fix the bug', 'siapkan pull request lalu commit', 'tulis test untuk bug login lalu commit']) {
+      const opencode = pg.promptGateVerdict(prompt).domains;
+      const claudeText = buildPromptContext(prompt, emptyDir) ?? '';
+      const claude = [...claudeText.matchAll(/^- \*\*([^*]+)\*\* — /gm)].map((m) => m[1]);
+      check(`A8f OpenCode and Claude inject the same domain list: ${prompt}`,
+        JSON.stringify(opencode) === JSON.stringify(claude), JSON.stringify({ opencode, claude, claudeText: claudeText.slice(0, 300) }));
+    }
+  } finally {
+    for (const k of Object.keys(savedEnv)) {
+      if (savedEnv[k] === undefined) delete process.env[k]; else process.env[k] = savedEnv[k];
+    }
+  }
 
   // Integration: the plugin must register a V2 prompt hook and decorate text.
   const { default: pluginP } = await import(plug('index.js'));

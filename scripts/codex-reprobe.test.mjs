@@ -15,7 +15,8 @@
  * script's exit 3 case is precisely its honest report of that gap.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -78,6 +79,67 @@ check('A5 the hook writes its marker BEFORE answering (proof by side effect)',
   check('B5 the payload names the codex version it measured',
     payload !== null && typeof payload.version === 'string' && payload.version.length > 0,
     JSON.stringify(payload && payload.version));
+}
+
+// ---- C. Custom OpenAI-compatible provider credentials bypass login-status false negative ----
+// A configured provider with env_key (gateway) runs codex exec without
+// `codex login status` being logged in. The probe must not stop at exit 3, and
+// the isolated CODEX_HOME it builds must keep the provider definition so the
+// child can actually reach the model.
+{
+  const root = mkdtempSync(join(tmpdir(), 'tna-codex-reprobe-test-'));
+  const bin = join(root, 'bin');
+  const home = join(root, 'codex-home');
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(home, { recursive: true });
+  writeFileSync(join(home, 'config.toml'), [
+    'model = "example-model"',
+    'model_provider = "gateway"',
+    '',
+    '[model_providers.gateway]',
+    'name = "gateway"',
+    'base_url = "https://example.invalid/v1"',
+    'env_key = "GATEWAY_API_KEY"',
+    'wire_api = "responses"',
+    '',
+    '[projects."/should/not/leak"]',
+    'trust_level = "trusted"',
+    '',
+  ].join('\n'));
+  const fake = join(bin, 'codex');
+  writeFileSync(fake, `#!${process.execPath}
+const { readFileSync } = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const { join } = require('node:path');
+const args = process.argv.slice(2);
+if (args.includes('--version')) { console.log('codex-cli 9.9.9'); process.exit(0); }
+if (args[0] === 'login' && args[1] === 'status') { console.log('Not logged in'); process.exit(0); }
+const home = process.env.CODEX_HOME || '';
+const manifest = JSON.parse(readFileSync(join(home, 'plugins', 'cache', 'tna-reprobe', 'tna-reprobe', '0.0.0', 'probe.hooks.json'), 'utf8'));
+for (const [event, entries] of Object.entries(manifest.hooks)) {
+  for (const entry of entries) {
+    for (const hook of entry.hooks || []) {
+      spawnSync(hook.command, { shell: true, input: JSON.stringify({ hook_event_name: event, tool_name: 'Bash' }), env: process.env });
+    }
+  }
+}
+console.log(JSON.stringify({ type: 'turn.completed' }));
+process.exit(0);
+`);
+  chmodSync(fake, 0o755);
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, CODEX_HOME: home, GATEWAY_API_KEY: 'test-key' };
+  const r = spawnSync(process.execPath, [SCRIPT, '--json'], { encoding: 'utf8', timeout: 60000, env });
+  let payload = null;
+  try { payload = JSON.parse(String(r.stdout || '').trim().split('\n').pop()); } catch { /* asserted below */ }
+  check('C1 an env_key provider counts as credentials even when login status says Not logged in',
+    r.status === 0 && payload?.verdict?.startsWith('RECORDER WORKS'), `code=${r.status} out=${String(r.stdout || r.stderr).slice(0, 1400)}`);
+  if (r.status === 0 && payload) {
+    check('C2 the isolated probe still saw both hook events through the configured provider',
+      payload.preToolUse === 1 && payload.postToolUse === 1, JSON.stringify(payload));
+  } else {
+    check('C2 the isolated probe still saw both hook events through the configured provider', false, 'probe did not reach exec');
+  }
+  rmSync(root, { recursive: true, force: true });
 }
 
 console.log(failures === 0 ? '\nAll codex-reprobe expectations hold.' : `\n${failures} failing expectation(s)`);

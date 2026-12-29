@@ -34,8 +34,8 @@
  *   node scripts/codex-reprobe.mjs --json          # machine-readable result on stdout
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const args = process.argv.slice(2);
@@ -57,12 +57,53 @@ process.stdout.write('{}\\n');
 process.exit(0);
 `;
 
-const buildHarness = () => {
+const sourceCodexHome = () => process.env.CODEX_HOME || join(homedir(), '.codex');
+
+const readSourceConfig = () => {
+  try { return readFileSync(join(sourceCodexHome(), 'config.toml'), 'utf8'); } catch { return ''; }
+};
+
+/** Keep only model selection + provider tables so an isolated CODEX_HOME can
+ *  still reach a configured OpenAI-compatible provider without inheriting the
+ *  operator's projects, hooks trust state, or marketplaces. */
+const probeProviderConfig = (config) => {
+  const keep = [];
+  let inProviders = false;
+  for (const line of String(config ?? '').split(/\r?\n/)) {
+    const section = /^\s*\[([^\]]+)\]\s*(?:#.*)?$/.exec(line);
+    if (section) {
+      inProviders = /^model_providers(?:\.|$)/.test(section[1].trim());
+      if (inProviders) keep.push(line);
+      continue;
+    }
+    if (inProviders) keep.push(line);
+    else if (/^\s*(?:model|model_provider|model_reasoning_effort|model_verbosity)\s*=/.test(line)) keep.push(line);
+  }
+  return keep.join('\n').trim() ? `${keep.join('\n').trim()}\n` : '';
+};
+
+const providerCredentials = (config) => {
+  const text = String(config ?? '');
+  const envKeys = [...text.matchAll(/^\s*env_key\s*=\s*"([^"]+)"/gm)].map((m) => m[1]);
+  const fallback = () => /^\s*(?:experimental_)?(?:bearer_token|api_key)\s*=/m.test(text)
+    || Boolean(process.env.CODEX_API_KEY || process.env.OPENAI_API_KEY);
+  if (!envKeys.length) {
+    // Zero matches is not vacuous: fallback file tokens and process env still decide.
+    return fallback();
+  }
+  return envKeys.some((key) => process.env[key]) || fallback();
+};
+
+const buildHarness = (providerConfig = '') => {
   const root = mkdtempSync(join(tmpdir(), 'tna-codex-reprobe-'));
   const home = join(root, 'home');
   const work = join(root, 'work');
-  const pluginDir = join(home, '.codex', 'plugins', 'tna-reprobe');
-  mkdirSync(pluginDir, { recursive: true });
+  const mkt = join(root, 'marketplace');
+  const payload = join(mkt, 'payload');
+  const pluginDir = join(home, 'plugins', 'cache', 'tna-reprobe', 'tna-reprobe', '0.0.0');
+  mkdirSync(join(payload, '.codex-plugin'), { recursive: true });
+  mkdirSync(join(mkt, '.claude-plugin'), { recursive: true });
+  mkdirSync(join(pluginDir, '.codex-plugin'), { recursive: true });
   mkdirSync(work, { recursive: true });
   const log = join(root, 'probe.log');
   const hookPath = join(root, 'hook.mjs').replace(/\\/g, '/');
@@ -72,17 +113,46 @@ const buildHarness = () => {
   // single segment), which looks exactly like a hook that never ran.
   const hooks = {
     hooks: {
-      PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: `node ${hookPath}`, timeout: 20 }] }],
-      PostToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: `node ${hookPath}`, timeout: 20 }] }],
+      PreToolUse: [{ hooks: [{ type: 'command', command: `node ${hookPath}`, timeout: 20 }] }],
+      PostToolUse: [{ hooks: [{ type: 'command', command: `node ${hookPath}`, timeout: 20 }] }],
     },
   };
-  writeFileSync(join(pluginDir, 'probe.hooks.json'), `${JSON.stringify(hooks, null, 2)}\n`);
-  writeFileSync(join(pluginDir, 'plugin.json'), `${JSON.stringify({
+  const hooksJson = `${JSON.stringify(hooks, null, 2)}\n`;
+  const manifest = `${JSON.stringify({
     name: 'tna-reprobe',
     version: '0.0.0',
     description: 'post-tool-use recorder probe (temp, deleted after the run)',
     hooks: ['./probe.hooks.json'],
+    $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+  }, null, 2)}\n`;
+  const portableManifest = `${JSON.stringify({
+    name: 'tna-reprobe',
+    version: '0.0.0',
+    description: 'post-tool-use recorder probe (temp, deleted after the run)',
+  }, null, 2)}\n`;
+  for (const dir of [payload, pluginDir]) {
+    writeFileSync(join(dir, 'probe.hooks.json'), hooksJson);
+    writeFileSync(join(dir, '.codex-plugin', 'plugin.json'), manifest);
+    writeFileSync(join(dir, 'plugin.json'), portableManifest);
+  }
+  writeFileSync(join(mkt, '.claude-plugin', 'marketplace.json'), `${JSON.stringify({
+    name: 'tna-reprobe',
+    owner: { name: 'tna-probe' },
+    plugins: [{ name: 'tna-reprobe', source: './payload', description: 'post-tool-use recorder probe' }],
   }, null, 2)}\n`);
+  const pluginConfig = [
+    providerConfig.trim(),
+    '',
+    '[marketplaces.tna-reprobe]',
+    'source_type = "local"',
+    `source = "${mkt.replace(/\\/g, '/')}"`,
+    '',
+    '[plugins."tna-reprobe@tna-reprobe"]',
+    'enabled = true',
+    '',
+  ].filter((line, i) => i > 0 || line !== '').join('\n');
+  writeFileSync(join(home, 'config.toml'), pluginConfig, { mode: 0o600 });
+  try { chmodSync(join(home, 'config.toml'), 0o600); } catch { /* best effort */ }
   return { root, home, work, log, pluginDir };
 };
 
@@ -118,17 +188,21 @@ const main = () => {
   // Credentials are checked BEFORE the probe, because an unauthenticated run
   // dies at the API call and produces zero hook activity — which would be
   // indistinguishable from "hooks never delivered" if we did not separate them.
+  // `login status` only knows ChatGPT/OpenAI login; an OpenAI-compatible
+  // provider configured with env_key is authenticated too.
   const status = spawnSync('codex', ['login', 'status'], { encoding: 'utf8', shell });
   const statusText = `${status.stdout || ''}${status.stderr || ''}`;
-  if (/not logged in/i.test(statusText)) {
+  const sourceConfig = readSourceConfig();
+  const providerConfig = probeProviderConfig(sourceConfig);
+  if (/not logged in/i.test(statusText) && !providerCredentials(sourceConfig)) {
     finish(3, 'UNPROVEN — codex has no credentials on this machine',
-      `codex ${version}; \`codex login status\` reports "Not logged in".\n`
+      `codex ${version}; \`codex login status\` reports "Not logged in" and no configured provider env_key is set.\n`
       + 'This is an environment block, NOT a recorder verdict: nothing here says the\n'
-      + 'recorder works or fails. Log in (or set CODEX_API_KEY) and re-run this script.', { version });
+      + 'recorder works or fails. Log in (or configure a provider env_key) and re-run this script.', { version });
   }
 
   let h;
-  try { h = buildHarness(); }
+  try { h = buildHarness(providerConfig); }
   catch (err) { finish(4, 'HARNESS BUILD FAILED', String(err && err.message)); }
 
   const run = spawnSync('codex', [

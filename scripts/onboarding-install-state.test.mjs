@@ -30,7 +30,7 @@ const ROOT = join(HERE, '..');
 const ONB = join(HERE, 'onboarding.mjs');
 const DOCTOR = join(HERE, 'doctor.mjs');
 const PAYLOAD_SOURCE = join(ROOT, 'skills', 'meta', 'setup-tna');
-const ALL = JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, mapSkills: [] });
+const ALL = JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] });
 
 let failures = 0;
 const check = (label, cond, detail = '') => {

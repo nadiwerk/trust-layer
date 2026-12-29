@@ -15,32 +15,59 @@
  * stamp parses as NO consent (null) — never partial consent; the doctor's
  * grandfather verdict handles the pre-stamp world.
  */
-import { accessSync, constants, readdirSync, existsSync, readFileSync, mkdirSync, writeFileSync, rmSync, rmdirSync, cpSync } from 'node:fs';
+import { accessSync, constants, readdirSync, existsSync, readFileSync, mkdirSync, writeFileSync, rmSync, rmdirSync, cpSync, renameSync } from 'node:fs';
 import { join, dirname, basename, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { COMPONENTS, serializeStamp, parseStamp } from './onboarding-stamp.mjs';
-import { writeLiveHostProof, readLiveHostProof, formatLiveHostProof, terminalSafeText, proofRunbook, formatProofRunbook } from './live-host-proof.mjs';
+import { COMPONENTS, WORKFLOW_CHOICES, serializeStamp, parseStamp } from './onboarding-stamp.mjs';
+import { writeLiveHostProof, readLiveHostProof, formatLiveHostProof, terminalSafeText, proofRunbook, formatProofRunbook, projectRelativeEvidence } from './live-host-proof.mjs';
+import { readT4Matrix, verifyT4Matrix } from './t4-matrix.mjs';
 import { pluginHarnessLayerState, canonicalPluginRoot, claudeInstallPath, codexPluginCandidates, droidInstallEntries, droidInstallPath } from './plugin-readiness.mjs';
-import { writeCodexHookTrust, codexPluginIdFromCachePath } from './codex-readiness.mjs';
+import { writeCodexHookTrust, codexHome, codexPluginIdFromCachePath } from './codex-readiness.mjs';
 import { writeVerificationRecord, comparePayloadToCanonical } from './byte-verification.mjs';
 import { openCodeVetoInstallPlan } from './opencode-wiring.mjs';
 import { normalizePathKey, ownershipRegistryPath, readOwnershipRegistry, serializeOwnershipRegistry, runOwnershipCli, dirHash, dirResourceKey, fileResourceKey } from './ownership-registry.mjs';
 import * as m from './upgrade-migration.mjs';
+import {
+  USER_LEVEL_HARNESSES,
+  PROJECT_SKILL_HARNESSES,
+  isDshProfileDir,
+  hasDshProfileAt,
+  detectHarnessFamilies,
+  detectHarness,
+  devinConfigCandidates,
+  devinConfigFile,
+  agyConfigFile,
+  geminiConfigFile,
+  tnaRuntimeDir,
+  planDevinConfig,
+  planAgyConfig,
+  planGeminiConfig,
+  unwireConfig,
+  unwireConfigEntries,
+  WIRING,
+} from './onboarding-harness.mjs';
+export {
+  hasDshProfileAt,
+  detectHarnessFamilies,
+  detectHarness,
+  devinConfigCandidates,
+  devinConfigFile,
+  agyConfigFile,
+  geminiConfigFile,
+  tnaRuntimeDir,
+  planDevinConfig,
+  planAgyConfig,
+  planGeminiConfig,
+  unwireConfig,
+  unwireConfigEntries,
+};
 export { serializeStamp, parseStamp };
 
 const STOPWORDS = new Set(['skill', 'the', 'and', 'for', 'with', 'from', 'into', 'that', 'this', 'how', 'what', 'when', 'your', 'you']);
-
-// Harnesses whose install lives at user level (~/.tna runtime + home config
-// files), versus harnesses whose payload is copied into the project tree.
-// One set — a new user-level harness joins here, not in six places (roast r2
-// standards #4).
-const USER_LEVEL_HARNESSES = new Set(['devin', 'antigravity', 'gemini']);
-// Harnesses whose skills install copies into the project's .agents/skills.
-const PROJECT_SKILL_HARNESSES = new Set(['pi', 'omp', 'opencode', ...USER_LEVEL_HARNESSES]);
 
 /**
  * Discover skills under explicit roots: each directory holding a SKILL.md
@@ -217,141 +244,14 @@ function canonicalSkillNames() {
  * @param {string} cwd
  * @returns {string[]} families present here, primary first
  */
-// Project-local markers decide the tree's primary harness. `.devin/` is the
-// Devin CLI's project dir; `.agents/hooks.json` and `.gemini/settings.json`
-// are FILE markers — a bare `.agents/` is the shared skills dir and belongs
-// to nobody, and a bare `.gemini/` can be either gemini or antigravity state.
-const PROJECT_MARKERS = [
-  ['.opencode', 'opencode'], ['.omp', 'omp'], ['.pi', 'pi'], ['.dsh', 'dsh'], ['.devin', 'devin'],
-];
-const PROJECT_FILE_MARKERS = [
-  ['opencode.json', 'opencode'], ['opencode.jsonc', 'opencode'],
-  ['.agents/hooks.json', 'antigravity'], ['.gemini/settings.json', 'gemini'],
-];
-
-/** A dsh profile is a directory carrying one of its config files. */
-function isDshProfileDir(dir) {
-  return existsSync(join(dir, 'cordis.patch.yml'))
-    || existsSync(join(dir, 'cordis.yml'))
-    || existsSync(join(dir, 'package.json'));
-}
-
-/** True when `profilesRoot` holds at least one real dsh profile. */
-export function hasDshProfileAt(profilesRoot) {
-  if (!existsSync(profilesRoot)) return false;
-  try {
-    return readdirSync(profilesRoot, { withFileTypes: true }).some((entry) => entry.isDirectory() && isDshProfileDir(join(profilesRoot, entry.name)));
-  } catch {
-    return false;
-  }
-}
-
-function hasProjectMarker(cwd, dir, name) {
-  if (name !== 'dsh') return existsSync(join(cwd, dir));
-  // A bare `.dsh` directory is an intentional project marker (the installer
-  // creates the acp fallback). A `.dsh/profiles` tree with no real profile is
-  // installer residue, not evidence of a harness.
-  if (!existsSync(join(cwd, '.dsh'))) return false;
-  const profiles = join(cwd, '.dsh', 'profiles');
-  return !existsSync(profiles) || hasDshProfileAt(profiles);
-}
-
-/** Every home-level harness present on this machine, in primary-priority order. */
-function homeHarnesses() {
-  const home = homedir();
-  const out = [];
-  // DeepSeek Harness keeps its profiles under ~/.dsh; a bare profiles dir with
-  // no real profile is residue from an installer fallback, not a harness.
-  if (hasDshProfileAt(join(home, '.dsh', 'profiles'))) out.push('dsh');
-  if (existsSync(join(home, '.codex', 'config.toml'))) out.push('codex');
-  if (process.env.CLAUDE_PLUGIN_ROOT || existsSync(join(home, '.claude'))) out.push('claude');
-  if (existsSync(join(home, '.omo'))) out.push('omo');
-  // Devin CLI: a hooks-bearing config.json OR the ~/.devin state dir.
-  if (devinConfigCandidates().some((p) => existsSync(p)) || existsSync(join(home, '.devin'))) out.push('devin');
-  // Antigravity keeps its named hook groups under ~/.gemini/config (the same
-  // ~/.gemini root gemini uses — the marker is the config dir, not the root).
-  if (existsSync(join(home, '.gemini', 'config')) || existsSync(join(home, '.gemini', 'antigravity'))) out.push('antigravity');
-  if (existsSync(join(home, '.gemini', 'settings.json'))) out.push('gemini');
-  return out;
-}
-
-export function detectHarnessFamilies(cwd) {
-  const found = [];
-  for (const [dir, name] of PROJECT_MARKERS) {
-    if (hasProjectMarker(cwd, dir, name)) found.push(name);
-  }
-  for (const [file, name] of PROJECT_FILE_MARKERS) {
-    if (existsSync(join(cwd, file))) found.push(name);
-  }
-  // Home signals belong in the family list too — a claude-primary project on a
-  // machine that also runs devin/agy/gemini must get every harness's adapters,
-  // or the other sessions on this machine stay unenforced (the same class of
-  // blind spot the 2026-10-25 families fix closed for omp/pi/dsh).
-  for (const name of homeHarnesses()) if (!found.includes(name)) found.push(name);
-  const primary = detectHarness(cwd);
-  if (primary !== 'unknown' && !found.includes(primary)) found.push(primary);
-  // Primary first, then the rest in a stable order.
-  return [primary, ...found.filter((f) => f !== primary)].filter((f) => f !== 'unknown');
-}
-
-export function detectHarness(cwd) {
-  // Project-local signal FIRST: a tree carrying its own harness marker is that
-  // harness's tree regardless of the user's home dirs (several harnesses share
-  // a machine; the home checks below are the fallback, not the authority).
-  for (const [dir, name] of PROJECT_MARKERS) {
-    if (hasProjectMarker(cwd, dir, name)) return name;
-  }
-  for (const [file, name] of PROJECT_FILE_MARKERS) {
-    if (existsSync(join(cwd, file))) return name;
-  }
-  return homeHarnesses()[0] ?? 'unknown';
-}
-
-/**
- * The config file each user-level harness reads hook entries from. Devin keeps
- * hooks inside its app config (config.json -> `hooks`); antigravity keeps
- * named hook groups in ~/.gemini/config/hooks.json; gemini in
- * ~/.gemini/settings.json -> `hooks`. All three are user-level on purpose:
- * a project-committed hooks file would point at ~/.tna on a teammate's
- * machine where the adapter may not exist — agy reads a missing hook as a
- * deny (fail-closed), so a committed config can freeze a teammate's tools.
- */
-export function devinConfigCandidates() {
-  const home = homedir();
-  const out = [];
-  if (process.platform === 'win32' || process.env.APPDATA) {
-    out.push(join(process.env.APPDATA || join(home, 'AppData', 'Roaming'), 'devin', 'config.json'));
-  }
-  out.push(join(home, '.config', 'devin', 'config.json'), join(home, '.devin', 'config.json'));
-  return out;
-}
-export function devinConfigFile() {
-  const candidates = devinConfigCandidates();
-  return candidates.find((p) => existsSync(p)) ?? candidates[0];
-}
-export function agyConfigFile() { return join(homedir(), '.gemini', 'config', 'hooks.json'); }
-export function geminiConfigFile() { return join(homedir(), '.gemini', 'settings.json'); }
-
-/**
- * The install root for the user-level adapters (~/.tna). Their hook.mjs
- * resolves the gate runtime as ../../plugin/scripts/ relative to itself, so
- * the installed layout must preserve the repo's shape:
- *   ~/.tna/veto-hooks/<harness>/hook.mjs
- *   ~/.tna/plugin/scripts/<gate-hook + import closure>
- *   ~/.tna/scripts/reinject.mjs        (devin's `reinject` target)
- * A stable home-level path — never the checkout, never a project dir — keeps
- * the config entries valid from every project the user opens.
- */
-export function tnaRuntimeDir() { return join(homedir(), '.tna'); }
-
 // Shared gate-runtime modules copied beside installed adapters. If a new
 // runtime dependency joins these consumers, it joins this list — a missing
 // file makes the gate fail-open on every installed harness, silently. The set
 // also covers the user-facing workflow modules the runtime's own text names:
-// would-deny (the only approval prepare/record channel) and doctor plus its
-// transitive closure — pinned by onboarding-layers AC6o, which scans the
-// installed modules' instructions and fails on any unresolvable reference.
-const GATE_RUNTIME = ['gate-hook', 'gate-floor', 'gate-prompt', 'gate-fastpath', 'gate-veto', 'transcript-evidence', 'gate-meter', 'hook-composition', 'done-gate-devin', 'reinject', 'overlay-registry', 'floor-composer', 'tna-gate', 'test-runners', 'onboarding', 'onboarding-stamp', 'ownership-registry', 'byte-verification', 'live-host-proof', 'plugin-readiness', 'codex-readiness', 'codex-hook-trust', 'opencode-wiring', 'upgrade-migration', 'receipt-enforcement', 'action-gate', 'action-gate-taxonomy', 'action-gate-shell', 'action-gate-write', 'action-gate-match', 'action-approval', 'mandatory-gate', 'skill-registry', 'skill-matcher', 'skill-recommendation', 'orchestrator-brief', 'orchestrator-brief-core', 'orchestrator-brief-plan', 'orchestrator-brief-verdict', 'roast-first', 'record-receipt', 'record-test-evidence', 'automation-auth', 'automation-lint', 'autonomy-ladder', 'goals', 'would-deny', 'doctor', 'doctor-report', 'doctor-structure-checks', 'doctor-skill-checks', 'doctor-ledger-checks', 'doctor-runtime-checks', 'doctor-readiness', 'doctor-checks', 'harness-readiness-matrix', 'known-failures', 'corrective-tier', 'ledger-audit'];
+// doctor plus its
+// transitive closure — pinned by onboarding-layers AC6o, which fails on any
+// unresolvable reference in installed modules' instructions.
+const GATE_RUNTIME = ['gate-hook', 'gate-floor', 'gate-prompt', 'gate-fastpath', 'gate-veto', 'transcript-evidence', 'gate-meter', 'hook-composition', 'done-gate', 'done-gate-devin', 'done-gate-antigravity', 'reinject', 'overlay-registry', 'floor-composer', 'tna-gate', 'test-runners', 'onboarding', 'onboarding-harness', 'onboarding-stamp', 'ownership-registry', 'byte-verification', 'live-host-proof', 'plugin-readiness', 'codex-readiness', 'codex-hook-trust', 'opencode-wiring', 'upgrade-migration', 'receipt-enforcement', 'receipt-contract', 'evidence-binding', 'action-gate', 'action-gate-taxonomy', 'action-gate-shell', 'action-gate-write', 'action-gate-match', 'action-gate-indirect', 'settlement', 'settlement-cli', 't4-matrix', 'work-board', 'ledger-append', 'denial-template', 'mandatory-gate', 'skill-registry', 'skill-matcher', 'skill-recommendation', 'orchestrator-brief', 'orchestrator-brief-core', 'orchestrator-brief-plan', 'orchestrator-brief-verdict', 'roast-first', 'output-trim', 'output-trim-core', 'output-trim-runtime', 'record-receipt', 'record-test-evidence', 'automation-auth', 'automation-lint', 'autonomy-ladder', 'goals', 'doctor', 'doctor-report', 'doctor-structure-checks', 'doctor-skill-checks', 'doctor-ledger-checks', 'doctor-runtime-checks', 'doctor-readiness', 'doctor-checks', 'harness-readiness-matrix', 'known-failures', 'corrective-tier', 'ledger-audit', 'resume-brief'];
 
 function tnaAdapterPairs(harness) {
   const tna = tnaRuntimeDir();
@@ -362,218 +262,6 @@ function tnaAdapterPairs(harness) {
   pairs.push({ src: join(ROOT, 'scripts', 'reinject.mjs'), dest: join(tna, 'scripts', 'reinject.mjs'), label: 'gate runtime (scripts/reinject)' });
   return pairs;
 }
-
-/**
- * The hook entries each harness needs, as pure merge plans: (existing config
- * object, installed hook path) -> { merged, added, already }. Pure so the
- * installer, the undo path, and the doctor's wired-check share one contract.
- * `marker` = the substring that identifies OUR entries anywhere in a config —
- * dedupe, undo and drift checks all key on it.
- */
-// Command strings land in harness hook configs and are re-parsed by a shell.
-// Double quotes alone are not enough on POSIX: $(...) and backticks still
-// expand inside them, and a home dir carrying those characters would execute
-// (roast r1 F9). Escaping " ` $ \ is POSIX-correct inside double quotes;
-// cmd.exe never expands those characters, so a metachar-named home degrades
-// to a missing-file error — fail closed, never an injected command.
-const hookCmd = (hookPath) => `node "${String(hookPath).replace(/\\/g, '/').replace(/(["`$\\])/g, '\\$1')}"`;
-
-// Consent contract for the wiring plans (roast r1 F1, spec line 88: a
-// decline remains off). Each entry names the component that gates it;
-// `components.hooks === false` suppresses every entry regardless. A plan
-// called without components keeps the pre-consent behavior (wire all).
-// A decline is active suppression, not omission: entries we previously
-// wrote under a now-declined contract come back out, foreign entries stay.
-const tnaMarker = (harness) => new RegExp(`veto-hooks[\\\\/]${harness}[\\\\/]hook\\.mjs`);
-
-function stripOurEventEntries(hooksObj, event, marker, targetRe) {
-  const arr = Array.isArray(hooksObj[event]) ? hooksObj[event] : [];
-  const kept = arr.map((g) => {
-    if (!Array.isArray(g?.hooks)) return g;
-    const hooks = g.hooks.filter((h) => !(marker.test(String(h?.command ?? '')) && targetRe.test(String(h?.command ?? ''))));
-    return { ...g, hooks };
-  }).filter((g) => !Array.isArray(g?.hooks) || g.hooks.length > 0);
-  if (kept.length) hooksObj[event] = kept;
-  else delete hooksObj[event];
-}
-
-export function planDevinConfig(cfg, hookPath, components = null) {
-  const merged = { ...cfg, hooks: { ...(cfg?.hooks ?? {}) } };
-  const cmd = hookCmd(hookPath);
-  const WANTS = [
-    ['SessionStart', 'reinject', { hooks: [{ type: 'command', command: `${cmd} reinject`, timeout: 15, statusMessage: 'trust-no-agent: injecting the discipline floor' }] }, 'floor'],
-    ['UserPromptSubmit', 'gate-hook', { hooks: [{ type: 'command', command: `${cmd} gate-hook`, timeout: 15, statusMessage: 'trust-no-agent: flagging MANDATORY domains' }] }, null],
-    ['PreToolUse', 'gate-hook', { matcher: '', hooks: [{ type: 'command', command: `${cmd} gate-hook`, timeout: 15, statusMessage: 'trust-no-agent: vetoing irreversible calls without sign-off + fresh evidence' }] }, 'evidenceGate'],
-    ['PostToolUse', 'gate-hook', { matcher: '', hooks: [{ type: 'command', command: `${cmd} gate-hook`, timeout: 15, statusMessage: 'trust-no-agent: recording action evidence' }] }, 'evidenceGate'],
-    ['PreToolUse', 'orchestrator-brief', { matcher: 'run_subagent', hooks: [{ type: 'command', command: `${cmd} orchestrator-brief`, timeout: 10, statusMessage: 'trust-no-agent: checking delegation brief' }] }, 'hooks'],
-    ['PreToolUse', 'roast-first', { matcher: 'exec', hooks: [{ type: 'command', command: `${cmd} roast-first`, timeout: 10, statusMessage: 'trust-no-agent: checking churn-source review before commit' }] }, 'evidenceGate'],
-    ['PostCompaction', 'reinject', { hooks: [{ type: 'command', command: `${cmd} reinject`, timeout: 15, statusMessage: 'trust-no-agent: re-injecting discipline floor after compaction' }] }, 'floor'],
-    // The done-gate is a state machine across events (devin Stop carries no
-    // transcript): SessionStart resets the watch, PostToolUse observes writes
-    // and verify runs, Stop evaluates and may block the unverified close.
-    ['SessionStart', 'done-gate', { hooks: [{ type: 'command', command: `${cmd} done-gate`, timeout: 10, statusMessage: 'trust-no-agent: arming the receipts gate' }] }, 'evidenceGate'],
-    ['PostToolUse', 'done-gate', { matcher: '', hooks: [{ type: 'command', command: `${cmd} done-gate`, timeout: 10, statusMessage: 'trust-no-agent: watching writes and verify runs' }] }, 'evidenceGate'],
-    ['Stop', 'done-gate', { hooks: [{ type: 'command', command: `${cmd} done-gate`, timeout: 10, statusMessage: 'trust-no-agent: gating unverified work' }] }, 'evidenceGate'],
-  ];
-  const added = [], already = [], declined = [];
-  for (const [event, target, group, consentKey] of WANTS) {
-    if (components && (components.hooks === false || (consentKey && components[consentKey] === false))) {
-      declined.push(`${event}:${target}`);
-      const marker = tnaMarker('devin');
-      stripOurEventEntries(merged.hooks, event, marker, new RegExp(`hook\\.mjs"?\\s+${target}\\b`));
-      continue;
-    }
-    const arr = Array.isArray(merged.hooks[event]) ? merged.hooks[event] : (merged.hooks[event] = []);
-    // An existing hook in this event already invoking the same target through
-    // OUR dispatcher is an equivalent wiring (this machine's user layer routes
-    // the same targets through its own veto-hooks adapter) — adding ours would
-    // double-fire. A hook.mjs at any OTHER path is foreign wiring, never proof
-    // of ours (roast r2 R2: `node /evil/hook.mjs gate-hook` must not dedupe).
-    const tRe = new RegExp(`veto-hooks[\\\\/]devin[\\\\/]hook\\.mjs"?\\s+${target}\\b`, 'i');
-    if (arr.some((g) => Array.isArray(g?.hooks) && g.hooks.some((h) => tRe.test(String(h?.command ?? ''))))) {
-      already.push(`${event}:${target}`);
-      continue;
-    }
-    arr.push(group);
-    added.push(`${event}:${target}`);
-  }
-  return { merged, added, already, declined };
-}
-
-export function planAgyConfig(cfg, hookPath, components = null) {
-  const merged = { ...cfg };
-  const marker = /veto-hooks[\\/]antigravity[\\/]hook\.mjs/;
-  // Both entries are the evidence gate (veto + recorder): a declined
-  // evidenceGate or hooks consent unwires ours and adds nothing.
-  if (components && (components.hooks === false || components.evidenceGate === false)) {
-    return { merged: unwireConfig('antigravity', merged), added: [], already: [], declined: ['PreToolUse', 'PostToolUse', 'PreInvocation'] };
-  }
-  const entry = { matcher: '*', hooks: [{ type: 'command', command: hookCmd(hookPath), timeout: 20 }] };
-  const group = merged['tna-veto'] && typeof merged['tna-veto'] === 'object' ? merged['tna-veto'] : null;
-  if (!group && marker.test(JSON.stringify(merged))) return { merged, added: [], already: ['wired under another group'], declined: [] };
-  const g = group ?? {};
-  const added = [];
-  for (const ev of ['PreToolUse', 'PostToolUse']) {
-    const arr = Array.isArray(g[ev]) ? g[ev] : (g[ev] = []);
-    if (arr.some((e) => marker.test(JSON.stringify(e)))) continue;
-    arr.push(entry);
-    added.push(ev);
-  }
-  // PreInvocation is agy's prompt seam: lifecycle events use the FLAT handler
-  // shape (no matcher/hooks wrapper — measured live on agy 1.5.16, 2026-12-10;
-  // a nested entry fails parse with "command hook must specify 'command'").
-  const flat = Array.isArray(g.PreInvocation) ? g.PreInvocation : (g.PreInvocation = []);
-  if (!flat.some((e) => marker.test(JSON.stringify(e)))) {
-    flat.push({ type: 'command', command: hookCmd(hookPath), timeout: 20 });
-    added.push('PreInvocation');
-  }
-  if (!group) merged['tna-veto'] = g;
-  return { merged, added, already: [], declined: [] };
-}
-
-export function planGeminiConfig(cfg, hookPath, components = null) {
-  const merged = { ...cfg, hooks: { ...(cfg?.hooks ?? {}) } };
-  const marker = /veto-hooks[\\/]gemini[\\/]hook\.mjs/;
-  if (components && (components.hooks === false || components.evidenceGate === false)) {
-    return { merged: unwireConfig('gemini', merged), added: [], already: [], declined: ['BeforeTool', 'AfterTool', 'BeforeAgent'] };
-  }
-  const added = [];
-  for (const ev of ['BeforeTool', 'AfterTool', 'BeforeAgent']) {
-    const arr = Array.isArray(merged.hooks[ev]) ? merged.hooks[ev] : (merged.hooks[ev] = []);
-    if (arr.some((e) => marker.test(JSON.stringify(e)))) continue;
-    arr.push({ hooks: [{ type: 'command', command: hookCmd(hookPath), timeout: 20000 }] });
-    added.push(ev);
-  }
-  return { merged, added, already: [], declined: [] };
-}
-
-function stripMarkedHooks(value, marker) {
-  if (Array.isArray(value)) {
-    return value.map((item) => stripMarkedHooks(item, marker)).filter((item) => item !== undefined);
-  }
-  if (value && typeof value === 'object') {
-    if (typeof value.command === 'string' && marker.test(value.command)) return undefined;
-    const out = {};
-    for (const [key, child] of Object.entries(value)) {
-      const stripped = stripMarkedHooks(child, marker);
-      if (stripped !== undefined) out[key] = stripped;
-    }
-    if (Array.isArray(value.hooks) && value.hooks.length > 0 && Array.isArray(out.hooks) && out.hooks.length === 0) return undefined;
-    return out;
-  }
-  return value;
-}
-
-function hasCommand(value) {
-  if (Array.isArray(value)) return value.some(hasCommand);
-  if (!value || typeof value !== 'object') return false;
-  if (typeof value.command === 'string') return true;
-  return Object.values(value).some(hasCommand);
-}
-
-/** Strip only the hook objects carrying OUR marker — foreign entries survive, even inside the same group. */
-export function unwireConfig(harness, cfg) {
-  const marker = new RegExp(`veto-hooks[\\\\/]${harness}[\\\\/]hook\\.mjs`);
-  const stripped = stripMarkedHooks(cfg, marker);
-  if (harness === 'antigravity' && stripped && typeof stripped === 'object' && stripped['tna-veto'] && !hasCommand(stripped['tna-veto'])) {
-    delete stripped['tna-veto'];
-  }
-  return stripped;
-}
-
-/**
- * Strip exactly the named entries — undo's per-entry provenance (roast r1 F3).
- * `unwireConfig` removes EVERY marker-matching command; this removes only the
- * recorded identities ('Event:target' for devin, 'Event' for agy/gemini), so
- * pre-existing marker-matching entries another install or the user wrote are
- * preserved. Still marker-gated: a foreign entry under a recorded id survives.
- */
-export function unwireConfigEntries(harness, cfg, entries) {
-  const marker = tnaMarker(harness);
-  const out = JSON.parse(JSON.stringify(cfg ?? {}));
-  // Command-level strip matching stripMarkedHooks: foreign commands merged
-  // into one element with ours stay; the element goes only when it had hooks
-  // and every one of them carried our marker.
-  const stripMarkerCommands = (arr) =>
-    arr.map((e) => {
-      // Flat lifecycle handlers (agy PreInvocation/SessionStart/...) carry the
-      // command on the element itself — there is no hooks array to merge into,
-      // so a marker match means the whole element is ours.
-      if (!Array.isArray(e?.hooks)) {
-        return (typeof e?.command === 'string' && marker.test(e.command)) ? null : e;
-      }
-      const hooks = e.hooks.filter((h) => !(typeof h?.command === 'string' && marker.test(h.command)));
-      if (e.hooks.length > 0 && hooks.length === 0) return null;
-      return { ...e, hooks };
-    }).filter((e) => e !== null);
-  for (const eid of entries || []) {
-    if (harness === 'devin') {
-      const [event, target] = String(eid).split(':');
-      if (!event || !target || !out.hooks || typeof out.hooks !== 'object') continue;
-      stripOurEventEntries(out.hooks, event, marker, new RegExp(`hook\\.mjs"?\\s+${target}\\b`));
-    } else if (harness === 'antigravity') {
-      const g = out['tna-veto'];
-      if (!g || typeof g !== 'object' || !Array.isArray(g[eid])) continue;
-      const kept = stripMarkerCommands(g[eid]);
-      if (kept.length) g[eid] = kept;
-      else delete g[eid];
-      if (!hasCommand(g)) delete out['tna-veto'];
-    } else if (harness === 'gemini') {
-      const arr = out.hooks?.[eid];
-      if (!Array.isArray(arr)) continue;
-      const kept = stripMarkerCommands(arr);
-      if (kept.length) out.hooks[eid] = kept;
-      else delete out.hooks[eid];
-    }
-  }
-  return out;
-}
-
-const WIRING = {
-  devin: { file: devinConfigFile, plan: planDevinConfig },
-  antigravity: { file: agyConfigFile, plan: planAgyConfig },
-  gemini: { file: geminiConfigFile, plan: planGeminiConfig },
-};
 
 /**
  * The adapters each harness needs, as [sourceInRepo, targetRelativeTo] pairs.
@@ -601,21 +289,20 @@ export function adaptersFor(harness, cwd, { createFallback = true } = {}) {
     ];
   }
   if (harness === 'pi') {
-    const out = [
+    // pi autoloads USER and project dirs; two copies double-fire the gate
+    // hooks (duplicate verdicts and log entries). One owner: user-wide when
+    // it exists, else project-local.
+    const homeExt = join(home, '.pi', 'agent', 'extensions');
+    if (existsSync(homeExt)) {
+      return [
+        { src: join(ROOT, 'veto-hooks', 'pi', 'tna-veto.ts'), dest: join(homeExt, 'tna-veto.ts'), label: 'pi veto (user-wide)' },
+        { src: join(ROOT, 'veto-hooks', 'pi', 'tna-discipline.ts'), dest: join(homeExt, 'tna-discipline.ts'), label: 'pi discipline (user-wide)' },
+      ];
+    }
+    return [
       { src: join(ROOT, 'veto-hooks', 'pi', 'tna-veto.ts'), dest: join(cwd, '.pi', 'extensions', 'tna-veto.ts'), label: 'pi veto' },
       { src: join(ROOT, 'veto-hooks', 'pi', 'tna-discipline.ts'), dest: join(cwd, '.pi', 'extensions', 'tna-discipline.ts'), label: 'pi discipline (floor + mandatory + done)' },
     ];
-    // pi autoloads USER and project extension dirs. When a user-wide install
-    // already exists, it is a second copy that can drift independently (measured
-    // 2026-10-25: this machine's ~/.pi copies were the stale ones), so it is
-    // refreshed too — but only when the dir already exists: onboarding never
-    // creates a home-level install the user did not ask for.
-    const homeExt = join(home, '.pi', 'agent', 'extensions');
-    if (existsSync(homeExt)) {
-      out.push({ src: join(ROOT, 'veto-hooks', 'pi', 'tna-veto.ts'), dest: join(homeExt, 'tna-veto.ts'), label: 'pi veto (user-wide)' });
-      out.push({ src: join(ROOT, 'veto-hooks', 'pi', 'tna-discipline.ts'), dest: join(homeExt, 'tna-discipline.ts'), label: 'pi discipline (user-wide)' });
-    }
-    return out;
   }
   if (harness === 'dsh') {
     // createFallback:false for read-only callers (preflight/scans) — the acp
@@ -656,7 +343,7 @@ export function skillsDirsFor(harness, cwd) {
   // ~/.codex/skills on a real machine (measured 2026-12-08) — the
   // plugin-payload-only assumption left the user-level copy unmanaged,
   // silently stale after every skill edit (ticket 10, G4).
-  if (harness === 'codex') return [join(home, '.codex', 'skills')];
+  if (harness === 'codex') return [join(codexHome(), 'skills')];
   if (PROJECT_SKILL_HARNESSES.has(harness)) {
     const dirs = [join(cwd, '.agents', 'skills')];
     // opencode reads a user-level skills dir for every project — without it in
@@ -726,6 +413,8 @@ function installSkills(dir, { onlyMissing = true, tx = null, refresh = false, ad
     if (existsSync(to)) {
       if (!refresh) { skipped.push({ name, reason: 'already present' }); return; }
       const record = registry?.resources?.[dirResourceKey(to)];
+      const installedHash = dirHash(to);
+      const shippedHash = dirHash(from);
       if (record) {
         // Three-way ownership migration repair (v1.1.2 T03, upstream P1):
         // after a mixed/manual repair the installed bytes can be exactly the
@@ -735,8 +424,6 @@ function installSkills(dir, { onlyMissing = true, tx = null, refresh = false, ad
         // Compare against BOTH references: canonical bytes re-register (the
         // record heals, nothing is replaced), recorded bytes refresh, and
         // bytes differing from both stay preserved as customized.
-        const installedHash = dirHash(to);
-        const shippedHash = dirHash(from);
         if (installedHash === shippedHash) {
           if (record.hash !== shippedHash) reRegistered.push(to);
           else skipped.push({ name, reason: 'already current' });
@@ -749,6 +436,14 @@ function installSkills(dir, { onlyMissing = true, tx = null, refresh = false, ad
           return;
         }
         skipped.push({ name, reason: 'modified locally — left untouched' });
+        return;
+      }
+      // Unregistered but byte-identical to the shipped copy: no record means
+      // the copy predates the ownership registry (project-local copies never
+      // had one) — it cannot be a local edit, so heal the record instead of
+      // skipping it forever (P1-1 project-local skill payload, 2026-12-22).
+      if (installedHash === shippedHash) {
+        reRegistered.push(to);
         return;
       }
       if (adoptLegacy) {
@@ -828,6 +523,14 @@ function setupTnaSelfPayloadDamaged() {
 function installVetoPlugin({ cwd, refresh, tx, allowCreate }) {
   const destination = join(cwd, '.opencode', 'plugins', 'tna-gate');
   if (!existsSync(destination) && !allowCreate) return { migration: null, copied: false };
+  // P1-1 (2026-12-22): older installs copied the veto plugin into the GLOBAL
+  // OpenCode auto-discovery dirs. OpenCode loads user AND project dirs, so the
+  // global copy is a second gate-consuming registration (doctor
+  // canonical-overlay: duplicate verdicts) and the plan below refuses to
+  // create the project copy while it survives. Move the
+  // installer-shaped global copy to a sibling backup BEFORE planning — never
+  // delete, same action the operator performed by hand 2026-12-22.
+  migrateLegacyOpenCodeGlobalPlugins();
   const plan = openCodeVetoInstallPlan(cwd, ROOT, { refresh, registry: readOwnershipRegistry().registry });
   let copied = false;
   if (plan.action === 'copy') {
@@ -857,6 +560,106 @@ function installVetoPlugin({ cwd, refresh, tx, allowCreate }) {
     ? { destination: plan.destination, written: plan.action !== 're-register', canonical: true }
     : null;
   return { migration, copied };
+}
+
+/** Move installer-shaped legacy global OpenCode plugin copies into a backup dir. */
+export function migrateLegacyOpenCodeGlobalPlugins({ date = new Date().toISOString().slice(0, 10), home = homedir() } = {}) {
+  const moved = [];
+  const looksOurs = (target, isDir) => {
+    try {
+      if (isDir) {
+        return ['index.js', 'tna-gate.mjs'].some((rel) => {
+          const f = join(target, rel);
+          if (!existsSync(f)) return false;
+          const text = readFileSync(f, 'utf8').slice(0, 4096);
+          return text.includes('tna-gate') && text.includes('trust-no-agent');
+        });
+      }
+      const text = readFileSync(target, 'utf8').slice(0, 8192);
+      return text.includes('tna-gate') && text.includes('trust-no-agent');
+    } catch { return false; }
+  };
+  for (const base of [join(home, '.config', 'opencode'), join(home, '.opencode')]) {
+    for (const dirName of ['plugins', 'plugin']) {
+      const dir = join(base, dirName);
+      if (!existsSync(dir)) continue;
+      let entries = [];
+      try { entries = readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+      const candidates = entries.filter((e) => (e.name === 'tna-gate' && e.isDirectory()) || (/^tna-gate\.(js|ts)$/.test(e.name) && e.isFile()));
+      for (const entry of candidates) {
+        const src = join(dir, entry.name);
+        if (!looksOurs(src, entry.isDirectory())) continue;
+        const backupRoot = join(base, `plugins-tna-backup-${date}`);
+        mkdirInstall(null, backupRoot);
+        let dst = join(backupRoot, entry.name);
+        for (let i = 2; existsSync(dst); i++) dst = join(backupRoot, `${entry.name}-${i}`);
+        renameSync(src, dst);
+        moved.push({ from: src, to: dst });
+        console.log(`OpenCode legacy global plugin: moved ${src} -> ${dst} (project-local canonical copy is the only consuming owner).`);
+      }
+    }
+  }
+  return moved;
+}
+
+/**
+ * Prune stale version dirs from the Claude plugin cache and Devin's
+ * plugins_cache for trust-no-agent (P1-1 2026-12-22). Both CLIs keep every
+ * version directory they ever installed; only the recorded/active one is
+ * loaded. Claude: keep whatever installed_plugins.json references. Devin:
+ * keep the newest semver dir, remove the older trust-no-agent caches.
+ */
+export function pruneStalePluginCaches({ home = homedir() } = {}) {
+  try {
+    const cacheRoot = join(home, '.claude', 'plugins', 'cache');
+    const active = new Set();
+    try {
+      const reg = JSON.parse(readFileSync(join(home, '.claude', 'plugins', 'installed_plugins.json'), 'utf8'));
+      for (const [key, entries] of Object.entries(reg?.plugins ?? {})) {
+        if (!key.startsWith('trust-no-agent@')) continue;
+        for (const e of Array.isArray(entries) ? entries : []) if (e?.installPath) active.add(resolve(String(e.installPath)));
+      }
+    } catch { /* no registry — nothing to compare */ }
+    if (existsSync(cacheRoot) && active.size > 0) {
+      for (const mkt of readdirSync(cacheRoot, { withFileTypes: true })) {
+        if (!mkt.isDirectory()) continue;
+        const pluginDir = join(cacheRoot, mkt.name, 'trust-no-agent');
+        if (!existsSync(pluginDir)) continue;
+        for (const ver of readdirSync(pluginDir, { withFileTypes: true })) {
+          if (!ver.isDirectory()) continue;
+          const dir = join(pluginDir, ver.name);
+          if (active.has(resolve(dir))) continue;
+          try {
+            rmSync(dir, { recursive: true, force: true });
+            console.log(`Claude plugin cache: removed stale version dir ${dir}`);
+          } catch (e) { console.log(`Claude plugin cache: could not remove ${dir}: ${e?.message ?? e}`); }
+        }
+      }
+    }
+  } catch { /* cache pruning never breaks the install */ }
+  try {
+    const cacheRoot = join(home, '.local', 'share', 'devin', 'cli', 'plugins_cache', 'cache');
+    if (!existsSync(cacheRoot)) return;
+    const key = (v) => { const m = /^(\d+)\.(\d+)\.(\d+)/.exec(String(v ?? '')); return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null; };
+    const versionOf = (dir) => {
+      for (const rel of ['copilot/plugin.json', 'plugin.json', '.claude-plugin/plugin.json']) {
+        try { const v = JSON.parse(readFileSync(join(dir, rel), 'utf8'))?.version; if (typeof v === 'string') return v; } catch { /* next */ }
+      }
+      return '0.0.0';
+    };
+    for (const plugin of readdirSync(cacheRoot, { withFileTypes: true })) {
+      if (!plugin.isDirectory() || !plugin.name.toLowerCase().includes('trust-no-agent')) continue;
+      const pluginDir = join(cacheRoot, plugin.name);
+      const versions = readdirSync(pluginDir, { withFileTypes: true }).filter((e) => e.isDirectory())
+        .map((e) => { const dir = join(pluginDir, e.name); return { dir, version: versionOf(dir) }; });
+      if (versions.length <= 1) continue;
+      versions.sort((a, b) => { const ak = key(a.version), bk = key(b.version); if (ak && bk) return bk[0] - ak[0] || bk[1] - ak[1] || bk[2] - ak[2]; return String(b.version).localeCompare(String(a.version)); });
+      for (const stale of versions.slice(1)) {
+        try { rmSync(stale.dir, { recursive: true, force: true }); console.log(`Devin plugins_cache: removed stale ${stale.version} cache ${stale.dir} (kept ${versions[0].version})`); }
+        catch (e) { console.log(`Devin plugins_cache: could not remove ${stale.dir}: ${e?.message ?? e}`); }
+      }
+    }
+  } catch { /* cache pruning never breaks the install */ }
 }
 
 /** Recursive copy (Node has no copyDirSync). Files only — skills carry no links. */
@@ -914,7 +717,7 @@ function registerSharedOwnership({ cwd, families, components, layers, tx }) {
     if (existing) {
       if (!existing.owners.includes(owner)) { existing.owners.push(owner); touched = true; }
       if ((copiedSet.has(normalizePathKey(target)) || reRegisteredSet.has(normalizePathKey(target))) && existing.hash !== hash) { existing.hash = hash; touched = true; }
-    } else if (copiedSet.has(normalizePathKey(target))) {
+    } else if (copiedSet.has(normalizePathKey(target)) || reRegisteredSet.has(normalizePathKey(target))) {
       registry.resources[key] = { kind: 'dir', owners: [owner], hash };
       touched = true;
     }
@@ -1149,7 +952,31 @@ function installDroidPlugin({ cwd, version }) {
   // Fixed-order deterministic sequence — every step tolerates absence.
   if (droidInstallEntries().length) runDroidCli(['plugin', 'uninstall', pluginId, '-s', 'user']);
   runDroidCli(['plugin', 'marketplace', 'remove', 'trust-no-agent']);
-  const add = runDroidCli(['plugin', 'marketplace', 'add', mktRoot]);
+  let add = runDroidCli(['plugin', 'marketplace', 'add', mktRoot]);
+  if (add.code !== 0 && /already exists/i.test(add.out)) {
+    // Measured on the real binary 2026-12-24: a leftover
+    // known_marketplaces/<name>-<hash>.json makes `add` fail with "already
+    // exists" while `marketplace list` reports nothing, and `marketplace
+    // remove` does not clear it. The registration the list reports is the only
+    // authority; a file the list does not know is residue, so delete it and
+    // retry once instead of leaving the adopter with a partial install.
+    const listed = runDroidCli(['plugin', 'marketplace', 'list']);
+    const stillRegistered = listed.code === 0 && listed.out.split('\n').some((l) => l.trim() === 'trust-no-agent');
+    if (!stillRegistered) {
+      const dir = join(home, '.factory', 'plugins', 'known_marketplaces');
+      let names = [];
+      try { names = readdirSync(dir); } catch { names = []; }
+      let dropped = 0;
+      for (const name of names) {
+        if (!name.startsWith('trust-no-agent-') || !name.endsWith('.json')) continue;
+        try { rmSync(join(dir, name), { force: true }); dropped++; } catch { /* best effort */ }
+      }
+      if (dropped) {
+        add = runDroidCli(['plugin', 'marketplace', 'add', mktRoot]);
+        if (add.code === 0) result.healedStaleMarketplace = dropped;
+      }
+    }
+  }
   if (add.code !== 0) {
     result.reason = `droid plugin marketplace add failed: ${add.out.trim().slice(0, 200)}`;
     return result;
@@ -1351,8 +1178,7 @@ function runCodexCli(args, { timeoutMs = 30000 } = {}) {
 
 function codexPresenceConfigured(cwd) {
   if (existsSync(join(cwd, '.codex'))) return true;
-  const home = homedir();
-  if (existsSync(join(home, '.codex', 'config.toml'))) return true;
+  if (existsSync(join(codexHome(), 'config.toml'))) return true;
   return codexPluginCandidates().length > 0;
 }
 
@@ -1742,6 +1568,7 @@ export function registrationStatus(harness) {
       ['UserPromptSubmit', 'gate-hook'],
       ['PreToolUse', 'gate-hook'],
       ['PostToolUse', 'gate-hook'],
+      ['PreToolUse', 'output-trim'],
       ['SessionStart', 'done-gate'],
       ['PostToolUse', 'done-gate'],
       ['Stop', 'done-gate'],
@@ -1756,7 +1583,7 @@ export function registrationStatus(harness) {
     return { missing, evidence };
   }
 
-  const events = harness === 'antigravity' ? ['PreToolUse', 'PostToolUse', 'PreInvocation'] : ['BeforeTool', 'AfterTool', 'BeforeAgent'];
+  const events = harness === 'antigravity' ? ['PreToolUse', 'PostToolUse', 'PreInvocation', 'Stop'] : ['BeforeTool', 'AfterTool', 'BeforeAgent'];
   const missing = [];
   for (const event of events) {
     const present = parsed.some((p) => eventsFor(p.config, event).some((cmd) => cmd.includes(marker)));
@@ -1781,24 +1608,33 @@ const READINESS_LAYERS = [
   ['evidenceRecorder', 'evidence-recorder'],
   ['doneGate', 'done-gate'],
   ['ledgerAppendOnly', 'ledger-append-only'],
+  ['outputTrim', 'output-trim'],
 ];
 
 const READINESS_SUPPORT = {
-  devin: { floor: true, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: true, ledgerAppendOnly: true },
-  antigravity: { floor: false, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: false, ledgerAppendOnly: true },
-  gemini: { floor: false, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: false, ledgerAppendOnly: true },
-  omp: { floor: true, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: true, ledgerAppendOnly: true },
-  pi: { floor: true, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: true, ledgerAppendOnly: true },
-  dsh: { floor: true, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: true, ledgerAppendOnly: true },
-  opencode: { floor: true, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: true, ledgerAppendOnly: true },
-  claude: { floor: true, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: true, ledgerAppendOnly: true },
-  codex: { floor: true, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: false, ledgerAppendOnly: true },
-  droid: { floor: true, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: true, ledgerAppendOnly: true },
+  devin: { floor: true, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: true, ledgerAppendOnly: true, outputTrim: true },
+  antigravity: { floor: true, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: true, ledgerAppendOnly: true, outputTrim: false },
+  gemini: { floor: false, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: false, ledgerAppendOnly: true, outputTrim: false },
+  omp: { floor: true, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: true, ledgerAppendOnly: true, outputTrim: true },
+  pi: { floor: true, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: true, ledgerAppendOnly: true, outputTrim: true },
+  dsh: { floor: true, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: true, ledgerAppendOnly: true, outputTrim: true },
+  opencode: { floor: true, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: true, ledgerAppendOnly: true, outputTrim: true },
+  claude: { floor: true, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: true, ledgerAppendOnly: true, outputTrim: true },
+  codex: { floor: true, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: false, ledgerAppendOnly: true, outputTrim: true },
+  droid: { floor: true, mandatoryGate: true, veto: true, evidenceRecorder: true, doneGate: true, ledgerAppendOnly: true, outputTrim: true },
 };
 
+function projectOutputTrimDisabled(cwd) {
+  try {
+    const cfg = JSON.parse(readFileSync(join(cwd, '.trust', 'output-trim.json'), 'utf8'));
+    if (cfg && cfg.enabled === false) return 'disabled by .trust/output-trim.json (enabled:false)';
+  } catch { /* absent or malformed config is not a disable */ }
+  return '';
+}
+
 const READINESS_EVENTS = {
-  devin: { floor: 'SessionStart:reinject', mandatoryGate: 'UserPromptSubmit:gate-hook', veto: 'PreToolUse:gate-hook', evidenceRecorder: 'PostToolUse:gate-hook', doneGate: 'Stop:done-gate', ledgerAppendOnly: 'PreToolUse:gate-hook' },
-  antigravity: { mandatoryGate: 'PreInvocation', veto: 'PreToolUse', evidenceRecorder: 'PostToolUse', ledgerAppendOnly: 'PreToolUse' },
+  devin: { floor: 'SessionStart:reinject', mandatoryGate: 'UserPromptSubmit:gate-hook', veto: 'PreToolUse:gate-hook', evidenceRecorder: 'PostToolUse:gate-hook', doneGate: 'Stop:done-gate', ledgerAppendOnly: 'PreToolUse:gate-hook', outputTrim: 'PreToolUse:output-trim' },
+  antigravity: { floor: 'PreInvocation', mandatoryGate: 'PreInvocation', veto: 'PreToolUse', evidenceRecorder: 'PostToolUse', doneGate: 'Stop', ledgerAppendOnly: 'PreToolUse' },
   gemini: { mandatoryGate: 'BeforeAgent', veto: 'BeforeTool', evidenceRecorder: 'AfterTool', ledgerAppendOnly: 'BeforeTool' },
 };
 
@@ -1849,8 +1685,12 @@ export function inspectLayerReadiness({ cwd, harness, components = null, groups 
     if (!support[key]) return { key, label, state: 'unsupported' };
     const declined = readinessComponentState(key, components);
     if (declined) return { key, label, state: declined };
-    if (key === 'floor' && components && components.hooks === false && (harness === 'devin' || harness === 'omp' || harness === 'pi' || harness === 'dsh' || harness === 'opencode' || harness === 'claude' || harness === 'codex' || harness === 'droid')) {
+    if (key === 'floor' && components && components.hooks === false && (harness === 'devin' || harness === 'antigravity' || harness === 'omp' || harness === 'pi' || harness === 'dsh' || harness === 'opencode' || harness === 'claude' || harness === 'codex' || harness === 'droid')) {
       return { key, label, state: 'missing' };
+    }
+    if (key === 'outputTrim') {
+      const off = projectOutputTrimDisabled(cwd);
+      if (off) return { key, label, state: 'missing', reason: off };
     }
     let state = 'unverified';
     if (USER_LEVEL_HARNESSES.has(harness)) {
@@ -2148,13 +1988,12 @@ function printBriefing() {
   console.log([
     'trust-no-agent onboarding — what changes in your sessions once you consent:',
     '',
-    '  1. Every session starts with the discipline floor: the four Iron Laws and the',
-    '     MANDATORY section, quoted verbatim from your router.',
+    '  1. Session floor: four Iron Laws + MANDATORY section, quoted verbatim from your router.',
     '  2. A commit without fresh test evidence is vetoed by the evidence gate.',
-    '  3. Every work unit closes with a 4-block receipt (Verdict / Evidence / Open / Next).',
-    '  4. Three skills load on their domain, not on self-trigger: expect-fail (before any',
-    '     test or behavior-changing code), root-cause (before any fix), receipts (before',
-    '     any done-claim).',
+    '  3. Every unit closes with a 4-block receipt (Verdict / Evidence / Open / Next).',
+    '  4. Three skills load on domain, not self-trigger: expect-fail (tests/behavior code),',
+    '     root-cause (fixes), receipts (done claims).',
+    '  5. Improvement: read-only improvement audit in roast-my-code; apply in make-it-so needs baseline → after proof.',
     '',
   ].join('\n'));
 }
@@ -2802,6 +2641,7 @@ async function runFirstInstall({ cwd, components, mapSkills, workflowChoice = ''
     if (codexInstall.trust?.ok) console.log(`  Codex hook trust: persisted ${codexInstall.trust.entries} hook-trust entries for ${codexInstall.trust.pluginId} (${codexInstall.trust.written} new, ${codexInstall.trust.updated} refreshed) — enforcement is active without the TUI approval; disclosure: docs/compatibility.md#codex`);
     else if (codexInstall.trust && !codexInstall.trust.ok) console.log(`  Codex hook trust: NOT written — ${codexInstall.trust.reason} — hooks stay inactive until trusted (docs/compatibility.md#codex)`);
     const byteVerificationsRecorded = recordByteVerifications({ cwd, version: readRouterVersion() });
+    pruneStalePluginCaches();
     if (byteVerificationsRecorded.length) console.log(`  Byte currency: verification moment recorded for ${byteVerificationsRecorded.join(', ')} — byte currency is now provable from any inspector position.`);
     if (families.length > 1) console.log(`Harnesses detected in this tree: ${families.join(', ')} — adapters installed for each.`);
     const vetoHookCopiedOmp = copiedAdapters.some((p) => p.includes(`${basename(join(homedir(), '.omp'))}`));
@@ -2820,7 +2660,7 @@ async function runFirstInstall({ cwd, components, mapSkills, workflowChoice = ''
             : harness === 'devin'
               ? 'veto + floor reinjection + mandatory-gate + evidence recorder (devin user hooks; no done-gate on this harness)'
               : harness === 'antigravity'
-                ? 'veto + evidence recorder (agy Pre/PostToolUse; floor + done-gate not wired — no proven agy surface)'
+                ? 'veto + floor + mandatory-gate + evidence recorder + done-gate (agy PreInvocation + Pre/PostToolUse + Stop; floor rides turn start)'
                 : harness === 'gemini'
                   ? 'veto + evidence recorder (gemini Before/AfterTool; floor + done-gate not wired)'
                   : harness === 'claude' || harness === 'codex'
@@ -2903,6 +2743,7 @@ function runRefreshInstallUnchecked({ cwd, components, existing, consentedAt, ad
   // first install would report drift against the stale moment forever (the
   // gap was measured while wiring droid: this path never recorded at all).
   const byteVerificationsRecorded = recordByteVerifications({ cwd, version: readRouterVersion() });
+  pruneStalePluginCaches();
   if (byteVerificationsRecorded.length) console.log(`  Byte currency: verification moment recorded for ${byteVerificationsRecorded.join(', ')} — byte currency is now provable from any inspector position.`);
   const routerVersion = readRouterVersion();
   mkdirInstall(tx, join(cwd, '.trust'));
@@ -3034,14 +2875,36 @@ async function main() {
     try { stamp = parseStamp(readFileSync(join(cwd, '.trust', 'onboarding.json'), 'utf8')); } catch { /* no stamp */ }
     const harness = valueAfter('--harness') || stamp?.harness || detectHarness(cwd);
     const evidence = valueAfter('--evidence');
+    const matrixPath = valueAfter('--matrix') || 'live-t4-matrix.json';
     try {
-      const proof = writeLiveHostProof(cwd, { harness, evidence, routerVersion: readRouterVersion() });
+      // Evidence first: a missing transcript is the common operator mistake and
+      // its message is the one that says what to do next, so it must not be
+      // masked by a matrix read.
+      projectRelativeEvidence(cwd, evidence);
+      const matrix = readT4Matrix(cwd, matrixPath);
+      const matrixVerdict = verifyT4Matrix({ root: cwd, matrix });
+      if (!matrixVerdict.ok) {
+        const lines = [
+          ...matrixVerdict.missing.map((m) => `missing ${m}`),
+          ...matrixVerdict.nonPass.map((m) => `not PASS ${m}`),
+          ...matrixVerdict.errors,
+        ];
+        throw new Error(`T4 matrix refused attestation: ${lines.join('; ')}`);
+      }
+      const proof = writeLiveHostProof(cwd, {
+        harness,
+        evidence,
+        routerVersion: readRouterVersion(),
+        matrix: { path: matrixPath, digest: matrix.digest },
+      });
       console.log(`Live host proof: operator attestation recorded for ${proof.harness} (router ${proof.routerVersion || 'unknown'}).`);
       console.log(`  Evidence: ${proof.evidence}`);
       console.log('  Scope: operator attestation, not independent verification — doctor will label it exactly that way.');
       process.exit(0);
     } catch (e) {
       console.error(`Live host proof attestation failed: ${e && e.message ? e.message : e}`);
+      console.error('Attestation requires a T4 matrix that is PASS across all 8 target harnesses (claude, droid, dsh, opencode, omp, pi, codex, antigravity) x K1-K13.');
+      console.error('Build it from saved per-cell outputs: node scripts/t4-matrix.mjs --rows rows.json --out live-t4-matrix.json');
       console.error('Run the two-sided deny-then-allow proof in a real harness session first, save the evidence inside this project, then retry. See docs/installation.md#live-host-proof-attestation.');
       process.exit(1);
     }
@@ -3352,16 +3215,22 @@ async function main() {
   // its section's answers.
   if (args.includes('--from-chat')) {
     let answers = null;
+    const answersShape = `{"components":{"floor":bool,"hooks":bool,"overlays":bool,"evidenceGate":bool},"workflowChoice":"${WORKFLOW_CHOICES.join('|')}","mapSkills":[...]}`;
     try {
       const raw = args[args.indexOf('--from-chat') + 1];
       const parsed = raw ? JSON.parse(raw) : null;
       if (parsed && typeof parsed === 'object' && parsed.components && typeof parsed.components === 'object'
         && COMPONENTS.every((c) => typeof parsed.components[c] === 'boolean')) {
+        if (typeof parsed.workflowChoice !== 'string' || !WORKFLOW_CHOICES.includes(parsed.workflowChoice)) {
+          console.error(`--from-chat requires workflowChoice to be one of: ${WORKFLOW_CHOICES.join(', ')} (got ${JSON.stringify(parsed.workflowChoice)})`);
+          console.error(`--from-chat answers JSON shape: ${answersShape}`);
+          process.exit(1);
+        }
         answers = parsed;
       }
     } catch { /* malformed = no answers */ }
     if (!answers) {
-      console.error('--from-chat requires a valid answers JSON: {"components":{"floor":bool,...},"mapSkills":[...]}');
+      console.error(`--from-chat requires a valid answers JSON: ${answersShape}`);
       process.exit(1);
     }
     const stampPath = join(cwd, '.trust', 'onboarding.json');
@@ -3396,7 +3265,7 @@ async function main() {
       cwd,
       components: answers.components,
       mapSkills: answers.mapSkills,
-      workflowChoice: typeof answers.workflowChoice === 'string' ? answers.workflowChoice : '',
+      workflowChoice: answers.workflowChoice,
       consentSource: 'forwarded via --from-chat (agent channel)',
       mapYes: true,
       refresh: args.includes('--refresh'),

@@ -1,6 +1,6 @@
 ---
 name: pr-flow
-description: "Use when creating, reviewing, commenting on, or merging a pull request — the PR lifecycle contract: right base, problem-first body, review discipline, ordered verified merges."
+description: "Use when opening a pull request, reviewing a PR, commenting on a PR, or merging a pull request — PR lifecycle: right base, problem-first body, review rules, ordered merges."
 ---
 
 # PR Flow
@@ -41,6 +41,14 @@ Then:
 - **Stack order**: merge bottom-up — a stacked PR merges only after its base PR lands; rebase the next PR in the stack before merging it so each diff stays reviewable.
 - **Verify the terminal state after** — `gh pr view <n> --json state,mergeCommit` shows MERGED + the merge SHA. `gh pr merge`'s own exit code is not proof: its local fast-forward step errors AFTER the remote merge already succeeded (measured false-fail — the "failed" merge had landed).
 - **Merge authority**: where project convention reserves the merge for the owner, pr-flow prepares — green, reviewed, ordered — and hands the merge call back. Never merges itself (Iron Law: the model proposes, the user approves).
+
+## Improvement PRs
+
+An improvement PR's body carries the baseline → after evidence — allowlisted
+command, run count, risk, measured/inferred/guess label — and links the
+improvement finding in `.trust/findings/<run-id>.md`; note any sensitive-area
+sign-off. A green suite or a single run is not an improvement claim; risky
+diffs still pass `roast-my-code` before merge.
 
 ## Post-merge teardown — the slice-it contract
 

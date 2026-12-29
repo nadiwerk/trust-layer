@@ -4,6 +4,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
+import { codexHome } from './codex-readiness.mjs';
 import { detectHarnessFamilies, hasDshProfileAt, inspectLayerReadiness, formatLayerReadiness, installationReadinessVerdict, unwireConfig } from './onboarding.mjs';
 import { readLiveHostProof, proofRunbook, formatProofRunbook } from './live-host-proof.mjs';
 import { adapterVerdict } from './doctor-checks.mjs';
@@ -230,7 +231,7 @@ function homeConfigEvidence(home, harness, env) {
     { path: join(home, '.gemini', 'settings.json'), kind: 'config' },
   ]);
   if (harness === 'claude') return anyExisting([join(home, '.claude', 'settings.json'), join(home, '.claude', 'plugins', 'installed_plugins.json')]);
-  if (harness === 'codex') return anyExisting([join(home, '.codex', 'config.toml')]);
+  if (harness === 'codex') return anyExisting([join(codexHome(), 'config.toml')]);
   if (harness === 'droid') return evidencePaths(home, harness, env, [
     // residueFiles covers BOTH our own install writes (plugins/) AND the
     // side-effect files the droid CLI drops merely by being run (cache/,

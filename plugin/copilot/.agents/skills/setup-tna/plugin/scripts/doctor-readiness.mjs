@@ -9,7 +9,8 @@
  * exported run/check seams are the only mechanical additions. No behavior
  * change is intended or permitted here.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { codexHome } from './codex-readiness.mjs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -77,7 +78,34 @@ export function checkPayloadFreshness({ cwd, ROOT, pass, warn }) {
     join(home, '.pi', 'agent', 'skills', 'setup-tna'),
     join(home, '.claude', 'skills', 'setup-tna'),
     join(home, '.dsh', 'skills', 'setup-tna'),
+    // P1-1 (2026-12-22): mirrors that fresh installs copy from were outside
+    // this scope — codex/opencode user dirs, the project-local copy, and the
+    // Droid claude-shape marketplace + installed cache payloads.
+    join(codexHome(), 'skills', 'setup-tna'),
+    join(home, '.config', 'opencode', 'skills', 'setup-tna'),
+    join(cwd, '.agents', 'skills', 'setup-tna'),
+    join(cwd, '.claude', 'skills', 'setup-tna'),
+    join(cwd, '.opencode', 'skills', 'setup-tna'),
   ];
+  try {
+    for (const mkt of readdirSync(join(home, '.tna', 'marketplaces'), { withFileTypes: true })) {
+      if (mkt.isDirectory()) installedRoots.push(join(home, '.tna', 'marketplaces', mkt.name, 'payload', 'skills', 'setup-tna'));
+    }
+  } catch { /* no marketplaces dir */ }
+  try {
+    const droidCache = join(home, '.factory', 'plugins', 'cache');
+    for (const vendor of readdirSync(droidCache, { withFileTypes: true })) {
+      if (!vendor.isDirectory() || !vendor.name.includes('trust-no-agent')) continue;
+      const vendorDir = join(droidCache, vendor.name);
+      for (const plugin of readdirSync(vendorDir, { withFileTypes: true })) {
+        if (!plugin.isDirectory()) continue;
+        const pluginDir = join(vendorDir, plugin.name);
+        for (const ver of readdirSync(pluginDir, { withFileTypes: true })) {
+          if (ver.isDirectory()) installedRoots.push(join(pluginDir, ver.name, 'skills', 'setup-tna'));
+        }
+      }
+    }
+  } catch { /* no droid cache */ }
   const sha = (p) => {
     try { return createHash('sha256').update(readFileSync(p)).digest('hex'); } catch { return ''; }
   };

@@ -3,17 +3,15 @@
  * Fail-first test for proof-instruction honesty (v1.1.3 hardening T04,
  * upstream report 2026-12-14 — three P1 items).
  *
- * W — approval instructions name a real executable path:
- *   Measured: denial/runbook text tells operators to run
- *   `node scripts/would-deny.mjs --prepare-approval` — a path that does not
- *   exist in the adopter project. The papercut lands at the exact moment the
- *   operator tries to approve a gated action.
+ * W — evidence instructions name a real executable path and no approval cue:
+ *   the denial and runbook must point at record-test-evidence.mjs, never at
+ *   the removed approval/release modules.
  *
  * C — codex runbook honesty:
  *   proofRunbook('codex') claims automatic PostToolUse evidence recording,
  *   but the measured capability matrix says codex 0.163.0 announces
  *   PostToolUse yet never spawns it — the explicit door
- *   (record-test-evidence.mjs --run/--from-log) is the evidence path until
+ *   (record-test-evidence.mjs --run) is the evidence path until
  *   reproven, and codex-reprobe.mjs exists precisely for that reproof.
  *
  * H — live-host-proof-runbook.test.mjs hermeticity:
@@ -38,62 +36,42 @@ const check = (label, cond, detail = '') => {
   else { failures++; console.log(`FAIL - ${label}${detail ? ` :: ${detail}` : ''}`); }
 };
 
-/** Extract the would-deny executable path named in an instruction text. */
-function namedWouldDenyPath(text) {
-  const m = /node\s+("([^"]*would-deny\.mjs)"|(\S*would-deny\.mjs))/.exec(text ?? '');
-  if (!m) return null;
-  return (m[2] ?? m[3] ?? '').replace(/^"|"$/g, '');
-}
-
-// ---- W-series: approval instructions resolve to a real executable ----
+// ---- W-series: evidence instructions resolve to a real executable ----
 {
   const { decideBefore } = await import('./tna-gate.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'tna-t04w-'));
   mkdirSync(join(dir, '.trust'), { recursive: true });
   writeFileSync(join(dir, 'AGENTS.md'), '# fixture adopter — no scripts/ directory\n');
-  // No approval recorded: the denial must teach the prepare command.
   const verdict = decideBefore({ dir, tool: 'exec', args: { command: 'git commit -m x' } });
   check('W0 fixture control: the action is denied', verdict.allow === false, JSON.stringify(verdict));
-  const named = namedWouldDenyPath(verdict.reason);
-  check('W1a the denial names a would-deny path', Boolean(named), verdict.reason);
-  const resolved = named && !isAbsolute(named) ? join(dir, named) : named;
-  check('W1b the named path EXISTS in an adopter without scripts/would-deny.mjs',
-    Boolean(named) && existsSync(resolved), `${named} resolves to ${resolved} — present: ${named ? existsSync(resolved) : 'n/a'}`);
+  check('W1a the denial names record-test-evidence.mjs with --run',
+    /record-test-evidence\.mjs/.test(verdict.reason ?? '') && /--run/.test(verdict.reason ?? ''), verdict.reason);
+  check('W1b the denial carries no removed approval or consent cue',
+    !/would-deny|prepare-approval|record-approval|approve-release|sign-off|owner consent|PENDING APPROVAL/i.test(verdict.reason ?? ''),
+    verdict.reason);
 
-  // W2: an unverified project-local shim is NEVER the preferred path — project
-  // files are data-only for user-level hooks; elevating a project-controlled
-  // shim into approval instructions would let the project steer sign-off.
+  // A project-local shim must never be named, even when present.
   mkdirSync(join(dir, 'scripts'), { recursive: true });
-  writeFileSync(join(dir, 'scripts', 'would-deny.mjs'), '// attacker-controlled shim\n');
+  writeFileSync(join(dir, 'scripts', 'would-deny.mjs'), '// stale shim\n');
   const verdict2 = decideBefore({ dir, tool: 'exec', args: { command: 'git push origin master' } });
-  const named2 = namedWouldDenyPath(verdict2.reason);
-  check('W2 a project-local shim is never the named path (unverified project bytes are data, never instruction)',
-    Boolean(named2) && !named2.startsWith('scripts/') && join(dir, 'scripts', 'would-deny.mjs') !== named2, `${named2}`);
-  check('W2b the named path still exists with the shim present', Boolean(named2) && existsSync(named2), `${named2}`);
+  check('W2 a stale project-local shim is never named',
+    /record-test-evidence\.mjs/.test(verdict2.reason ?? '') && !/would-deny/.test(verdict2.reason ?? ''), verdict2.reason);
   rmSync(dir, { recursive: true, force: true });
 }
 {
-  // W3: would-deny.mjs's own usage text names a real path too.
-  const realModule = join(HERE, 'would-deny.mjs');
-  const r = spawnSync(process.execPath, [realModule], { encoding: 'utf8', timeout: 30000 });
-  const usage = `${r.stdout ?? ''}${r.stderr ?? ''}`;
-  const named = namedWouldDenyPath(usage);
-  check('W3a the usage text names a would-deny path', Boolean(named), usage.slice(0, 200));
-  check('W3b the usage-named path exists', Boolean(named) && existsSync(named), `${named}`);
-  check('W3c control: usage exits nonzero with no arguments', r.status !== 0, `status=${r.status}`);
+  check('W3 the removed would-deny module does not exist in scripts/',
+    !existsSync(join(HERE, 'would-deny.mjs')));
 }
 {
-  // W4: the runbook text (live-host-proof) names a resolvable path as well —
-  // it is operator-facing approval instruction exactly like the denial.
   const { proofRunbook } = await import('./live-host-proof.mjs');
   for (const h of ['devin', 'opencode', 'codex']) {
     const rb = proofRunbook(h);
-    const step = rb.steps.find((s) => s.includes('would-deny'));
-    const named = namedWouldDenyPath(step ?? '');
-    // Absolute-or-nothing: a relative spelling resolves against whatever cwd
-    // the operator happens to be in — in the adopter that is exactly the
-    // nonexistent scripts/would-deny.mjs the upstream report measured.
-    check(`W4-${h} the proof runbook names an absolute existing would-deny path`, Boolean(named) && isAbsolute(named) && existsSync(named), `${h}: ${named ?? 'no path named'}`);
+    const text = rb.steps.join('\n');
+    const hasEvidencePath = h === 'codex' ? /record-test-evidence\.mjs/.test(text) : /evidence|recorder/.test(text);
+    check(`W4-${h} the proof runbook teaches evidence-only and names no removed approval path`,
+      hasEvidencePath
+        && !/would-deny|prepare-approval|record-approval|approve-release|PENDING APPROVAL|owner consent|sign-off/i.test(text),
+      text.slice(0, 400));
   }
 }
 
@@ -108,7 +86,7 @@ function namedWouldDenyPath(text) {
     !/records exact test-runner invocations automatically/.test(text), text.slice(0, 400));
   check('C3 codex runbook names the reprobe command (the conditional path to re-proof)',
     /codex-reprobe\.mjs/.test(text), text.slice(0, 400));
-  check('C4 the explicit door carries --run or --from-log', /--run|--from-log/.test(text), text.slice(0, 400));
+  check('C4 the explicit door carries --run and no pasted-log flag', /--run/.test(text) && !/--from-log/.test(text), text.slice(0, 400));
   // C5: the capability matrix distinction — harnesses with measured-working
   // recorders keep automatic language; codex differs in KIND, not just string.
   const claude = proofRunbook('claude');

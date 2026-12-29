@@ -27,9 +27,21 @@ Report a round, token or time limit as a stop, never a success.
 ## The chat close
 
 Close every `full`/`loop` unit with four separate bold-led blocks, plain
-text, never fenced. Only a clean, deviation-free pass with empty Open and
-one proving command may use the short form (`docs/chat-receipt.md`).
-The fast one-line receipt still names claim, allowlisted command and result.
+text, never fenced: **Verdict**, **Evidence**, **Open**, **Next**. Chat is
+exactly those four blocks — never paste the five ledger boolean lines into
+chat; they belong only in the private ledger receipt below. Only a clean,
+deviation-free pass with empty Open and one proving command may use the
+short form (`docs/chat-receipt.md`). The fast one-line receipt still names
+claim, allowlisted command and result.
+
+## One receipt per claim
+
+Emit one receipt for one completion claim, once. A later message that only
+answers a question, restates the same result, or repeats the same claim does
+not get a second receipt — the first one still stands. A new claim (different
+deliverable or a changed result) gets its own receipt. A gate rejection is
+not a new claim: amend the existing receipt or cite its evidence; never
+re-emit the same four blocks to satisfy it.
 
 ## The ledger close — prove it, then record it
 
@@ -51,9 +63,11 @@ PASS. Immediate green is not fail-first. Missing red is a hard no, never
 waivable. Only for claims without new production behavior use n/a with
 a reason (documentation, configuration or behavior-preserving refactor).
 
-## The enforced receipt shape
+## The enforced ledger receipt shape
 
-This repo enforces the receipt's shape, not just its presence (`scripts/receipt-enforcement.mjs`, pinned by eval check 45): the four blocks (Verdict / Evidence / Open / Next) with each of the five booleans carrying its own evidence line — a blanket "all five hold" is not a verdict and is rejected by name. The labels are fixed English tokens — never translated (Verdict / Evidence / Open / Next, plus the measured / inferred / guess markers); the body under each label follows the user's language. The template:
+This repo enforces the ledger receipt's shape (`scripts/receipt-enforcement.mjs`, pinned by eval check 45): the four blocks (Verdict / Evidence / Open / Next) with each of the five booleans carrying its own evidence line — a blanket "all five hold" is not a verdict and is rejected by name. The labels are fixed English tokens — never translated (Verdict / Evidence / Open / Next, plus the measured / inferred / guess markers); the body under each label follows the user's language.
+
+This ledger-only template never appears in chat:
 
 ```
 **Verdict** — <one-line summary>

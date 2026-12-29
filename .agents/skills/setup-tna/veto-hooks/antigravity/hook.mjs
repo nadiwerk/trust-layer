@@ -19,8 +19,14 @@
  * Wiring (project's .agents/hooks.json or global ~/.gemini/config/hooks.json):
  *   "tna-veto": {
  *     "PreToolUse":  [{ "matcher": "*", "hooks": [{ "type": "command", "command": "node <abs>/veto-hooks/antigravity/hook.mjs", "timeout": 20 }] }],
- *     "PostToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "node <abs>/veto-hooks/antigravity/hook.mjs", "timeout": 20 }] }]
+ *     "PostToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "node <abs>/veto-hooks/antigravity/hook.mjs", "timeout": 20 }] }],
+ *     "PreInvocation": [{ "type": "command", "command": "node <abs>/veto-hooks/antigravity/hook.mjs", "timeout": 20 }],
+ *     "Stop":          [{ "type": "command", "command": "node <abs>/veto-hooks/antigravity/hook.mjs", "timeout": 20 }]
  *   }
+ * Lifecycle events (PreInvocation/Stop/SessionStart) use the FLAT handler
+ * shape — a nested matcher/hooks entry fails parse (measured live on 1.5.16).
+ * Stop is the done-gate seam: agy accepts {"decision":"continue","reason":...}
+ * to re-enter the loop, which is what makes K4/K6 enforceable here.
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
@@ -29,6 +35,7 @@ import { fileURLToPath } from 'node:url';
 
 const TNA = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const GATE = join(TNA, 'plugin', 'scripts', 'gate-hook.mjs');
+const STOP_GATE = join(TNA, 'plugin', 'scripts', 'done-gate-antigravity.mjs');
 const CHILD_TIMEOUT_MS = 20000;
 
 function clonePayload(payload) {
@@ -43,6 +50,8 @@ function clonePayload(payload) {
 const TOOL_MAP = {
   run_command: 'bash',
   write_to_file: 'write',
+  write_file: 'write',
+  create_file: 'write',
   replace_file_content: 'edit',
   multi_replace_file_content: 'multiedit',
 };
@@ -50,6 +59,28 @@ const TOOL_MAP = {
 function isLedgerPath(p) {
   const n = String(p ?? '').replace(/\\/g, '/').toLowerCase();
   return n === '.trust/progress.txt' || n.endsWith('/.trust/progress.txt');
+}
+
+function numericExit(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && /^-?\d+$/.test(value.trim())) return Number(value.trim());
+  return undefined;
+}
+
+function exitCodeFromResult(result) {
+  if (result && typeof result === 'object') {
+    for (const key of ['exitCode', 'exit_code', 'exit', 'code']) {
+      const n = numericExit(result[key]);
+      if (n !== undefined) return n;
+    }
+  }
+  if (typeof result === 'string') {
+    // agy 1.6.4 PostToolUse envelope: "Command exited with code N.\n...".
+    // Anchor at the start so spoofed wording in command output never outranks it.
+    const m = /^Command exited with code (-?\d+)\b/.exec(result.trimStart());
+    if (m) return Number(m[1]);
+  }
+  return undefined;
 }
 
 /** Pure: the payload the gate should see on stdin. */
@@ -72,6 +103,7 @@ export function transformPayload(payload) {
     const args = call.args && typeof call.args === 'object' ? { ...call.args } : {};
     if (args.command === undefined && typeof args.CommandLine === 'string') args.command = args.CommandLine;
     if (args.file_path === undefined && typeof args.TargetFile === 'string') args.file_path = args.TargetFile;
+    if (args.file_path === undefined && typeof args.Path === 'string') args.file_path = args.Path;
     if (args.file_path === undefined && Array.isArray(args.TargetFiles)) {
       // Multi-target writes surface ONE file_path to the ledger guard — pick
       // the dangerous target if the ledger is among them, else the first.
@@ -86,7 +118,17 @@ export function transformPayload(payload) {
   if (typeof p.cwd !== 'string' || !p.cwd) p.cwd = process.cwd();
   if (p.hook_event_name === 'PostToolUse' && !p.tool_response) {
     const error = typeof a.error === 'string' && a.error ? a.error : null;
-    p.tool_response = { error, exitCode: error ? 1 : 0 };
+    const callName = call ? String(call.name ?? '') : '';
+    const shell = TOOL_MAP[callName] === 'bash' || callName === 'run_command';
+    let exitCode;
+    for (const key of ['exitCode', 'exit_code', 'exit']) {
+      const n = numericExit(a[key]);
+      if (n !== undefined) { exitCode = n; break; }
+    }
+    if (exitCode === undefined) exitCode = exitCodeFromResult(a.result);
+    if (error && (exitCode === undefined || exitCode === 0)) exitCode = 1;
+    if (exitCode === undefined && !(shell && typeof a.result === 'string' && a.result.trim())) exitCode = 0;
+    p.tool_response = { error, ...(exitCode !== undefined ? { exitCode } : {}) };
   }
   return { payload: p };
 }
@@ -124,7 +166,42 @@ export function translateChildOutput(stdout, code, hookEventName) {
   return { stdout: (hookEventName === 'PreToolUse' ? JSON.stringify({ decision: 'allow' }) : '{}') + '\n', code: 0 };
 }
 
+function runStop(rawStdin) {
+  // agy's Stop contract: {"decision":"continue","reason":...} prevents the
+  // agent from stopping and re-enters the loop; anything else allows the stop.
+  // The gate itself is fail-open, so a missing/crashed child allows too.
+  if (!existsSync(STOP_GATE)) return { stdout: '{}\n', code: 0 };
+  const r = spawnSync(process.execPath, [STOP_GATE], {
+    input: rawStdin, cwd: resolve(process.cwd()), env: process.env, encoding: 'utf8',
+    timeout: CHILD_TIMEOUT_MS, shell: false, windowsHide: true,
+  });
+  if (r.error) return { stdout: '{}\n', code: 0 };
+  try {
+    const obj = JSON.parse(String(r.stdout ?? '').trim() || '{}');
+    if (obj?.decision === 'continue') {
+      return { stdout: JSON.stringify({ decision: 'continue', reason: String(obj.reason ?? 'unsettled claim') }) + '\n', code: 0 };
+    }
+  } catch { /* unparsable child output allows the stop */ }
+  return { stdout: '{}\n', code: 0 };
+}
+
+const spawnGate = (input) => spawnSync(process.execPath, [GATE], {
+  input, cwd: resolve(process.cwd()), env: process.env, encoding: 'utf8',
+  timeout: CHILD_TIMEOUT_MS, shell: false, windowsHide: true,
+});
+
+function contextFrom(result) {
+  if (!result || result.error || (result.status ?? 1) !== 0) return '';
+  const text = String(result.stdout ?? '').trim();
+  if (!text.startsWith('{')) return '';
+  try {
+    const ctx = JSON.parse(text)?.hookSpecificOutput?.additionalContext;
+    return typeof ctx === 'string' ? ctx : '';
+  } catch { return ''; }
+}
+
 function run(rawStdin, hookEventName) {
+  if (hookEventName === 'Stop') return runStop(rawStdin);
   if (!existsSync(GATE)) {
     return translateChildOutput('', 0, hookEventName); // missing target: allow
   }
@@ -133,16 +210,29 @@ function run(rawStdin, hookEventName) {
   // PreInvocation fires before EVERY model call in a turn (0,1,2,...). The
   // contract's own guidance gates turn-level notices on invocationNum === 0;
   // re-injecting the same advisory after every tool call would tax every step.
-  if (hookEventName === 'PreInvocation' && payload.invocationNum !== 0) {
+  // A missing invocationNum fails safe to turn-start injection instead of
+  // silently disabling the floor and prompt advisory.
+  const invocationNum = Number(payload.invocationNum);
+  if (hookEventName === 'PreInvocation' && Number.isFinite(invocationNum) && invocationNum !== 0) {
     return { stdout: '{}' + '\n', code: 0 };
   }
-  const input = JSON.stringify(transformPayload(payload).payload);
-  const r = spawnSync(process.execPath, [GATE], {
-    input, cwd: resolve(process.cwd()), env: process.env, encoding: 'utf8',
-    timeout: CHILD_TIMEOUT_MS, shell: false, windowsHide: true,
-  });
-  if (r.error) return translateChildOutput('', 0, hookEventName);
-  return translateChildOutput(r.stdout ?? '', r.status ?? 0, hookEventName);
+  const gatePayload = transformPayload(payload).payload;
+  const promptResult = spawnGate(JSON.stringify(gatePayload));
+  // agy has no SessionStart event, so PreInvocation turn start is the floor
+  // delivery seam. Ask the same canonical SessionStart path for the floor on
+  // invocationNum 0; consent.declined floor and hooksOff still silence it.
+  if (hookEventName === 'PreInvocation') {
+    const floorPayload = { ...gatePayload, hook_event_name: 'SessionStart' };
+    delete floorPayload.prompt;
+    const floorResult = spawnGate(JSON.stringify(floorPayload));
+    const combined = [contextFrom(floorResult), contextFrom(promptResult)].filter(Boolean).join('\n\n');
+    const wrapped = combined
+      ? JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreInvocation', additionalContext: combined } })
+      : '';
+    return translateChildOutput(wrapped, 0, 'PreInvocation');
+  }
+  if (promptResult.error) return translateChildOutput('', 0, hookEventName);
+  return translateChildOutput(promptResult.stdout ?? '', promptResult.status ?? 0, hookEventName);
 }
 
 function main() {

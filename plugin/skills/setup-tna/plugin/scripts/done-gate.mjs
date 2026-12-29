@@ -40,12 +40,53 @@ export const CLAIM_PATTERNS = [
  */
 export const EVIDENCE_TOOLS = new Set(['shell', 'bash', 'eval', 'read', 'write', 'edit', 'update', 'execute']);
 
-export function findClaim(text) {
-  for (const re of CLAIM_PATTERNS) {
-    const m = text.match(re);
-    if (m) return m[0];
+/**
+ * A claim word inside ordinary prose is not a completion boundary. Split the
+ * text at clause/sentence boundaries and accept a claim pattern only when it
+ * anchors the clause (after optional decoration and leading qualifiers such as
+ * "all", "already", "sudah", "is now"), never a mid-clause mention like
+ * "the fixed-width layout".
+ */
+const CLAIM_CLAUSE_SPLIT = /[\n.!?;:,—–]+/g;
+const CLAIM_LEAD = /^[\s>*_#<✅❌\-]+/u;
+const CLAIM_QUALIFIER = /^(?:(?:all|already|now|is|are|was|were|it|this|that|we|i|sudah|telah|masih|semua|semuanya|everything|also)\s+)+/i;
+
+export function findClaimMatches(text) {
+  const src = String(text ?? '');
+  const matches = [];
+  let start = 0;
+  const spans = [];
+  for (const m of src.matchAll(CLAIM_CLAUSE_SPLIT)) {
+    spans.push([start, m.index]);
+    start = m.index + m[0].length;
   }
-  return null;
+  spans.push([start, src.length]);
+  for (const [s, e] of spans) {
+    const seg = src.slice(s, e);
+    const lead = CLAIM_LEAD.exec(seg)?.[0] ?? '';
+    const body = seg.slice(lead.length);
+    if (!body.trim()) continue;
+    const qualifierEnd = CLAIM_QUALIFIER.exec(body)?.[0].length ?? 0;
+    for (const re of CLAIM_PATTERNS) {
+      const m = re.exec(body);
+      if (!m) continue;
+      const atBoundary = (m.index ?? 0) === 0 || (m.index ?? 0) <= qualifierEnd;
+      if (!atBoundary) continue;
+      if (body[(m.index ?? 0) + m[0].length] === '-') continue; // fixed-width compound
+      matches.push({ claim: m[0], index: s + lead.length + (m.index ?? 0) });
+      break;
+    }
+  }
+  return matches.sort((a, b) => a.index - b.index);
+}
+
+export function findClaimMatch(text) {
+  return findClaimMatches(text)[0] ?? null;
+}
+
+export function findClaim(text) {
+  const m = findClaimMatch(text);
+  return m ? m.claim : null;
 }
 
 /** Assistant prose of the LAST assistant message that has any. */

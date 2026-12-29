@@ -77,7 +77,7 @@ export function isNegated(text, at, kw, spans) {
 }
 
 const MATCH_STOPWORDS = new Set((
-  'use when user uses used using for the and or with this that these those from into your you ' +
+  'use when user uses used using for the and or with this that these those from into your you a an on ' +
   'are was were will would should could have has had been being does do done make makes made ' +
   'them they their there here what which while whose how why who whom where each every ' +
   'yang untuk ini itu dan atau dengan pada dari adalah dalam juga akan bisa sudah ' +
@@ -106,6 +106,11 @@ const MATCH_SYNONYM_GROUPS = [
   ['split', 'splitting', 'slice', 'slicing', 'pecah', 'memecah', 'bagi', 'membagi'],
   ['ticket', 'tiket'],
   ['branch', 'cabang'],
+  ['pull', 'pr', 'prs'],
+  ['open', 'opens', 'opening', 'opened', 'buka', 'membuka'],
+  ['review', 'reviews', 'reviewing', 'tinjau'],
+  ['merge', 'merges', 'merging', 'merged'],
+  ['comment', 'comments', 'commenting', 'commented'],
 ];
 
 const MATCH_SYNONYMS = new Map();

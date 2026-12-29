@@ -19,6 +19,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildReinject } from './reinject.mjs';
 import { pickLedgerPath } from './doctor-checks.mjs';
+import { openWorkLine, readWorkBoard } from './work-board.mjs';
 
 const HEADER = 'RESUME BRIEF (session-start — discipline floor first, then volatile forward pointers):';
 
@@ -65,7 +66,7 @@ export function lastLedgerEntry(ledgerText) {
  * reads as a found-missing-half. Default 'always' keeps single-source
  * adopters (the brief as their only floor path) fully covered.
  */
-export function buildResumeBrief({ ledgerText = '', goalsText = '', routerText = '', floor = 'always' } = {}) {
+export function buildResumeBrief({ ledgerText = '', goalsText = '', routerText = '', floor = 'always', workBoard = [] } = {}) {
   // The floor is the cache-stable prefix: it is derived from the router and
   // does not change between sessions. Ledger pointers are volatile and go at
   // the end, so a new ledger entry never invalidates the prefix before it.
@@ -90,6 +91,9 @@ export function buildResumeBrief({ ledgerText = '', goalsText = '', routerText =
   const goals = String(goalsText ?? '').trim();
   parts.push(goals ? `Standing goals:\n${goals}` : 'Standing goals: none (.trust/goals.md absent or empty).');
 
+  const board = openWorkLine(workBoard);
+  if (board) parts.push(board);
+
   return parts.join('\n\n') + '\n';
 }
 
@@ -103,6 +107,7 @@ if (process.argv[1] && process.argv[1].endsWith('resume-brief.mjs')) {
     goalsText: read(join(repoRoot, '.trust', 'goals.md')),
     routerText: read(join(repoRoot, 'WORKFLOW.md')) + '\n' + read(join(repoRoot, 'AGENTS.md')),
     floor: process.argv.includes('--no-floor') ? 'never' : 'always',
+    workBoard: readWorkBoard(repoRoot),
   });
   process.stdout.write(out);
 }

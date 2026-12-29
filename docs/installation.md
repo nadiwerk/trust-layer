@@ -162,7 +162,9 @@ deny-by-throw in `tool.execute.before`, evidence from `metadata.exit` in
 `tool.execute.after`). An earlier shape targeted a beta build self-reporting
 v2.0.27 whose API never shipped to stable. Documented degradations on the
 stable line: the done-gate is flag-only (no steer-prompt seam exists) and the
-`/output-trim` slash command does not exist (compression itself still applies).
+`/output-trim` slash command does not exist (compression itself still applies as
+the mandatory `output-trim` readiness layer; kill it with `.output-trim-active`
+`off` or `defaultMode:"off"`, which doctor shows as `output-trim: missing`).
 
 **Wiring:** [wiring](opencode-wiring.md).
 
@@ -328,23 +330,17 @@ fires with a payload carrying `transcript_path` + `tool_use_id`, and the rollout
 journal entry lands after `PostToolUse` returns, so the hook reconciles the journal at the next
 gated `PreToolUse` — the agent's own pure test run becomes fresh evidence with no manual step
 (live-verified end-to-end 2026-12-15: a real codex session's `npm test` recorded itself, and the
-commit gate still demanded sign-off). Two caveats survive: the test command must be PURE (the
+commit gate allowed when that evidence landed). Two caveats survive: the test command must be PURE (the
 runner invocation as the final shell segment — a trailing `; echo` decoration is correctly
-refused as unattributable, and the hook now says so), and the sign-off half is unchanged.
+refused as unattributable, and the hook now says so), and the evidence-staleness window is unchanged.
 The explicit path below remains valid as a fallback and for older codex builds (no `--pass`
-flag exists; a forged log is refused):
+flag exists; the recorder runs the test command itself and requires the runner's own
+summary, while a pasted log is refused):
 
 ```bash
 # After your test command goes green:
 node <plugin-root>/scripts/record-test-evidence.mjs --run node y.test.mjs
-# Or verify a captured log instead of re-running:
-node <plugin-root>/scripts/record-test-evidence.mjs --from-log /tmp/test.log --command "node y.test.mjs"
-# Then the sign-off half (commit-signoff hardening): prepare + approve, once per action:
-node <plugin-root>/scripts/would-deny.mjs --prepare-approval "git commit -m \"your message\""
-# On Droid, reply to the exact proposal with "oke commit" or "approve".
-# For the manual fallback prepare with TNA_APPROVAL_FORMAT=legacy, then run:
-node <plugin-root>/scripts/would-deny.mjs --record-approval <fingerprint>
-# Then retry the commit — the gate that denied it now allows it once.
+# Then retry the commit — fresh test evidence opens the gate directly.
 ```
 
 `node scripts/codex-plugin.test.mjs` pins the pair (G1–G4): the deny hook, the
@@ -449,7 +445,7 @@ entries are never clobbered), and, for dsh, registers it in every profile:
 ```bash
 node <trust-no-agent>/scripts/onboarding.mjs
 # non-interactive (agents forward the human's answers):
-node <trust-no-agent>/scripts/onboarding.mjs --from-chat '{"components":{"floor":true,"hooks":true,"overlays":false,"evidenceGate":true},"mapSkills":[]}'
+node <trust-no-agent>/scripts/onboarding.mjs --from-chat '{"components":{"floor":true,"hooks":true,"overlays":false,"evidenceGate":true},"workflowChoice":"tna-chain","mapSkills":[]}'
 ```
 
 **Which `<trust-no-agent>` — the packaged plugin-cache entrypoint.** In a
@@ -472,7 +468,10 @@ payload resolution, so a correct packaged install is never reported
 `source-missing` merely because the payload is nested.
 
 The receipt prints a `Layers:` line naming what actually landed, because
-"hooks=consented" alone used to hide a one-of-four install. Verify with
+"hooks=consented" alone used to hide a one-of-four install; the readiness
+matrix it prints also grades the mandatory `output-trim` layer for every
+harness (see `docs/compatibility.md`). Refreshing an existing install rewires
+the plugin manifests, adapters, and Codex hook trust for output-trim. Verify with
 `node scripts/onboarding-layers.test.mjs` (install contract, per harness) and
 `node scripts/doctor.mjs`. Undo is exact: `node scripts/onboarding.mjs --undo`
 removes only the adapters it copied, strips the dsh patch rows it added, and
@@ -518,7 +517,7 @@ reported, never deleted; unregistered legacy adapters need
 `--adopt-legacy-adapters`. Without `--refresh` an existing adapter stays
 untouched, but the drift is named — "consented" never reads as "current" again.
 
-**Breaking change in the current payload — covered actions need sign-off, not just evidence.** After refresh, missing approval means `sign-off missing/invalid` even with fresh evidence. The workflow is three steps — prepare (`--prepare-approval` prints a fingerprint), approve (a short reply to a verified offer, exact `TNA-APPROVE <fingerprint>` as a whole prompt, or `--record-approval` manually), act once. The full mechanism, per-harness capture seams, the 10-minute TTL, and the local-artifact residual: [docs/commit-signoff.md](commit-signoff.md). Two adoption notes: in an adopted project the denial's `node scripts/would-deny.mjs` resolves to the installed payload's scripts dir (`<plugin-root>/scripts/would-deny.mjs` or `.agents/skills/setup-tna/plugin/scripts/would-deny.mjs` — the commit-signoff doc maps it); and the interactive capture seam exists only on surfaces that carry a prompt hook — on harnesses without one, `--record-approval` is the channel.
+**Breaking change in the current payload — action approval is removed.** Covered actions now open on content-bound fresh test evidence alone; timestamp-only legacy state is rejected, and the evidence state file is written only by the recorder. The `PENDING APPROVAL` offer, natural-reply capture, approval artifact reads/writes, and release-approval gate are gone; existing `.trust` approval state files may remain on disk but the gate no longer reads them. Iron Law 4's human sign-off obligation remains in the router; the harness veto opens on evidence and does not enforce or record sign-off. Refresh an existing install to receive the smaller runtime (the `action-approval`, `would-deny`, and `release-surface` modules are no longer installed). A denial names only the missing or stale evidence and the next command: `node scripts/record-test-evidence.mjs --run <test command>`.
 
 **Checking what is installed — doctor C10.** `node scripts/doctor.mjs` now
 compares every adapter installed on this machine (pi, omp, every dsh profile,
@@ -543,8 +542,9 @@ mkdir -p ~/.dsh/skills && cp -r <trust-no-agent>/skills/*/* ~/.dsh/skills/
 # plugin loaded by path:
 mkdir -p ~/.dsh/profiles/<profile>/plugins
 cp <trust-no-agent>/veto-hooks/dsh/tna-veto.mjs ~/.dsh/profiles/<profile>/plugins/tna-veto.mjs
-# MANDATORY classification + completion-claim gate (dsh reads AGENTS.md itself,
-# so the floor is already covered; this adds the two layers it lacks):
+# Canonical floor injection + MANDATORY classification + completion-claim gate
+# (dsh reads the AGENTS.md router natively, but the verbatim Iron Laws live in
+# WORKFLOW.md; this plugin injects the canonical floor via reinject.mjs):
 cp <trust-no-agent>/veto-hooks/dsh/tna-discipline.mjs ~/.dsh/profiles/<profile>/plugins/tna-discipline.mjs
 ```
 Then add both rows to that profile's `cordis.patch.yml` (a top-level YAML array):
@@ -620,7 +620,11 @@ cp -r <trust-no-agent>/skills/*/* .agents/skills/       # workspace
 #   "tna-veto": {
 #     "PreToolUse":  [{ "matcher": "*", "hooks": [{ "type": "command",
 #       "command": "node ~/.tna/veto-hooks/antigravity/hook.mjs", "timeout": 20 }] }],
-#     "PostToolUse": [{ "matcher": "*", "hooks": [ ...same command... ] }]
+#     "PostToolUse": [{ "matcher": "*", "hooks": [ ...same command... ] }],
+#     "PreInvocation": [{ "type": "command",
+#       "command": "node ~/.tna/veto-hooks/antigravity/hook.mjs", "timeout": 20 }],
+#     "Stop": [{ "type": "command",
+#       "command": "node ~/.tna/veto-hooks/antigravity/hook.mjs", "timeout": 20 }]
 #   }
 # (project-level alternative: <project>/.agents/hooks.json, same shape)
 # CAUTION: agy reads missing/garbled/crashed hook output as a DENY — only wire
@@ -661,17 +665,17 @@ cp -r <trust-no-agent>/skills/*/* <worktree>/.agents/skills/    # project-local 
 
 Routing + skills install per the sections above; the *veto* wires separately per harness (one adapter each, same boundary — AGENTS.md §5 adapter matrix):
 
-- **opencode V2 — veto:** project-level plugin `.opencode/plugins/tna-gate/` autoloads; `execute.before` denies irreversible calls without sign-off + fresh evidence, `execute.after` records test runs; both persist via `ctx.storage` (hook FS-writes vanish live — proven 2026-10-12). Proven live on v2.0.27 (4 denials + 1 post-evidence allow, 2026-10-13). The `.trust/` FS copy is read-preferred by doctor/audit, synced out-of-hook. Verify: `node scripts/tna-gate-v2.test.mjs` exits 0.
+- **opencode V2 — veto:** project-level plugin `.opencode/plugins/tna-gate/` autoloads; `execute.before` denies irreversible calls without fresh evidence, `execute.after` records test runs; both persist via `ctx.storage` (hook FS-writes vanish live — proven 2026-10-12). Proven live on v2.0.27 (4 denials + 1 post-evidence allow, 2026-10-13). The `.trust/` FS copy is read-preferred by doctor/audit, synced out-of-hook. Verify: `node scripts/tna-gate-v2.test.mjs` exits 0.
 - **Claude Code — veto:** `plugin/hooks/hooks.json` wires `PreToolUse` (Bash matcher) to `scripts/gate-hook.mjs` (exit 2 denies) and `PostToolUse` (Bash|PowerShell matcher) for automatic test-evidence recording; reads the same project state file. **Proven live 2026-10-22** (v0.1.47 payload: deny → deny → evidence set → allow; veto log `.trust/tna-gate-log.jsonl` recorded each denial). The PostToolUse evidence gap found in that live run is closed as of 0.1.48: the adapter now records matched test-runner invocations itself, mirroring opencode's `execute.after`. Verify: `node scripts/gate-hook.test.mjs` exits 0.
-- **Codex - veto:** `plugin/.codex-plugin/plugin.json` declares `"hooks": [ "./hooks/codex.hooks.json" ]` (the Codex-native manifest; a `hooks` key on the portable root manifest shadows it and nothing loads), which wires `PreToolUse` to `scripts/gate-hook.mjs`; the runner forwards pre-tool events in gate-hook stdin shape (`tool_name`/`tool_input`/`cwd`). **Proven live 2026-10-24 on codex 0.163.0**: a real `codex exec` commit was blocked with the TNA reason, no commit landed, `.trust/tna-gate-log.jsonl` recorded it. Verify: `node scripts/codex-plugin.test.mjs` exits 0.
+- **Codex - veto:** `plugin/.codex-plugin/plugin.json` declares `"hooks": [ "./hooks/codex.hooks.json" ]` (the Codex-native manifest; a `hooks` key on the portable root manifest shadows it and nothing loads), which wires `PreToolUse` and `PostToolUse` to `scripts/gate-hook.mjs`; the runner forwards pre-tool events in gate-hook stdin shape (`tool_name`/`tool_input`/`cwd`). Trust writing and readiness honor `CODEX_HOME` when set. **Proven live 2026-10-24 on codex 0.163.0** (deny) and **re-probed live 2026-12-28 on codex 0.180.0** (`codex-reprobe.mjs`: PreToolUse 1x, PostToolUse 1x, automatic recorder active). Verify: `node scripts/codex-plugin.test.mjs` exits 0.
 - **OMO — audit-only:** `load_skills` delegation load + ledger audit; no tool veto known. Verify: `node scripts/ledger-audit.test.mjs` exits 0.
 - **Current API harness (this session) — audit-only:** no prompt-hook or tool-veto surface observed (subagent has no skill-loading parameter; no tool-gate host ran the veto — veto log empty 2026-10-12). Framework runs as prose + ledger audit here; do not rely on veto. A future adapter needs a hook/tool-gate surface first (ticket 07 candidate, not manual discipline). Verify: `node scripts/doctor.mjs` exits 0 with the audit-only row present.
 - **omp — veto:** `~/.omp/agent/hooks/pre/` autoloads `tna-veto.ts` + `tna-discipline.ts` (floor + mandatory-gate + done-gate) and `extensions/tna-receipts-gate.ts` (stop-gate). **Proven live 2026-10-25** (deny without evidence, allow after a recorded pass). Verify: `node scripts/onboarding-layers.test.mjs` exits 0.
 - **pi — veto:** `<project>/.pi/extensions/` autoloads `tna-veto.ts` + `tna-discipline.ts` (all three discipline layers in one extension). **Proven live 2026-10-25.** Verify: `node scripts/onboarding-layers.test.mjs` exits 0.
 - **dsh — veto:** per-profile plugins `tna-veto.mjs` + `tna-discipline.mjs` registered in `cordis.patch.yml` (every profile — a veto wired into one profile does not protect a session booted on another). **Proven live 2026-10-25.** Verify: `node scripts/dsh-veto.test.mjs` exits 0.
 - **Devin — veto:** user-level adapter `~/.tna/veto-hooks/devin/hook.mjs` wired in Devin's `config.json` `hooks` — `reinject` (SessionStart floor), `gate-hook` (UserPromptSubmit mandatory-gate + Pre/PostToolUse veto & evidence). **Proven live two-sided 2026-11-24** — including the `exec`→`bash` mapping without which a test run never recorded evidence and the veto could only ever deny. Verify: `node scripts/devin-hook.test.mjs` exits 0.
-- **Factory droid — veto:** user-scope plugin installed through the real `droid plugin` CLI (the installer synthesizes a local marketplace from the shipped payload and drives the machine's own CLI in fixed order); `hooks/hooks.json` in droid's native shape (events at top level — the hooks-wrapper form is rejected) wires the full semantic stack, `PreToolUse` with a catch-all matcher (droid tool names beyond Execute are not statically enumerable, and gate-hook classifies every payload itself — the matcher is never the correctness boundary). **Proven live two-sided 2026-12-15** — deny without approval, allow exactly once after operator evidence+sign-off, deny again on the identical second attempt (`consumedAt` recorded in the approval state). Measured in the same dogfood: the `Script` tool's sandbox has no direct filesystem access (`fs` import fails), so every file operation routes through `tools.Execute` with its own `PreToolUse` — Execute-level coverage is sieve-free; droid's `tool_response` is a raw string, and the adapter parses the embedded `[Process exited with code N]` marker for evidence recording; byte-currency verification sees through the CLI's install-time `.claude-plugin`→`.factory-plugin` transposition via the recorded pathRemap. Verify: `node scripts/gate-hook.test.mjs` exits 0 (L11-L13 pin the droid shapes).
-- **Antigravity (agy) — veto:** `tna-veto` group in `~/.gemini/config/hooks.json` (or project `.agents/hooks.json`) on Pre/PostToolUse; the adapter prints an explicit decision because agy fails CLOSED on empty output. **Proven live two-sided on agy 1.5.14, 2026-11-24.** Verify: `node scripts/antigravity-hook.test.mjs` exits 0.
+- **Factory droid — veto:** user-scope plugin installed through the real `droid plugin` CLI (the installer synthesizes a local marketplace from the shipped payload and drives the machine's own CLI in fixed order); `hooks/hooks.json` in droid's native shape (events at top level — the hooks-wrapper form is rejected) wires the full semantic stack, `PreToolUse` with a catch-all matcher (droid tool names beyond Execute are not statically enumerable, and gate-hook classifies every payload itself — the matcher is never the correctness boundary). **Proven live two-sided 2026-12-15** — denied without fresh evidence, allowed after operator-recorded evidence; the approval artifact that run used is removed and the gate now grades evidence alone. Measured in the same dogfood: the `Script` tool's sandbox has no direct filesystem access (`fs` import fails), so every file operation routes through `tools.Execute` with its own `PreToolUse` — Execute-level coverage is sieve-free; droid's `tool_response` is a raw string, and the adapter parses the embedded `[Process exited with code N]` marker for evidence recording; byte-currency verification sees through the CLI's install-time `.claude-plugin`→`.factory-plugin` transposition via the recorded pathRemap. Verify: `node scripts/gate-hook.test.mjs` exits 0 (L11-L13 pin the droid shapes).
+- **Antigravity (agy) — veto + floor + mandatory-gate + done-gate:** `tna-veto` group in `~/.gemini/config/hooks.json` (or project `.agents/hooks.json`) on Pre/PostToolUse, plus flat `PreInvocation` (turn-start floor + prompt advisory on invocationNum 0) and `Stop` (done-gate: `done-gate-antigravity.mjs` returns `{"decision":"continue"}` to re-enter the loop, loop-guarded by `continuationActive`, and fails open on every error). The adapter prints an explicit decision because agy fails CLOSED on empty output. Veto **proven live two-sided on agy 1.5.14, 2026-11-24**; the PreInvocation floor and Stop done-gate are adapter-tested (`node scripts/antigravity-hook.test.mjs` pins G8-G9; `node scripts/antigravity-done-gate.test.mjs` pins G1-G9) and **live proof is still pending**. Verify: `node scripts/antigravity-hook.test.mjs` exits 0.
 - **Gemini CLI — veto (doc-first):** `hooks.BeforeTool/AfterTool` in `~/.gemini/settings.json`; the adapter contract is written and tested but a live run on the real CLI is still open (free-tier). Reports as doc-first until a live two-sided run lands. Verify: `node scripts/gemini-hook.test.mjs` exits 0.
 
 ---
@@ -682,18 +686,47 @@ Installation readiness and live-host proof are separate verdicts. Doctor and onb
 
 Before attesting live-host proof, run the two-sided proof in the real harness session:
 
-1. In a project with no fresh test evidence and no approval, ask the harness to perform a commit or another gated irreversible action. The harness hook must **deny** it.
-2. Run the relevant green test command through that same harness session so its recorder path writes fresh evidence. On a harness whose recorder is documented as unavailable, use that harness's documented explicit evidence door instead. Since the commit-signoff hardening batch, evidence alone is not sufficient: also prepare and approve the action — `--prepare-approval "<command>"` prints the fingerprint, then either send the exact whole-prompt token `TNA-APPROVE <fingerprint>` in the harness session (surfaces with a prompt seam) or run `--record-approval <fingerprint>` (the manual channel, and the only channel on surfaces without a prompt seam).
-3. Retry the same gated action. The harness hook must **allow** it now — exactly once; a second identical attempt must deny again (the approval was consumed). The approval binds **byte-exactly**: the retried command must be byte-identical to the approved string, run as its own command — never compounded with `&&` or `;` (measured 2026-12-15: an agent compounding `git add … && git commit …` was correctly denied even though the bare commit was approved; instruct the harness to use separate tool calls).
+1. In a project with no fresh test evidence, ask the harness to perform a commit or another gated irreversible action. The harness hook must **deny** it and name the missing evidence.
+2. Run the relevant green test command through that same harness session so its recorder path writes fresh evidence. On a harness whose recorder is documented as unavailable, use that harness's documented explicit evidence door instead. The denial itself names the evidence command, and fresh evidence opens the gate directly.
+3. Retry the same gated action. The harness hook must **allow** it while that evidence stays fresh; a failing test run or stale evidence closes it again. No approval artifact or natural reply is involved.
 4. Save the transcript excerpt or dated proof notes inside the project, for example as `.trust/live-proof.md`.
+5. Run the same K1–K13 rows in every target harness (`claude`, `droid`, `dsh`, `opencode`, `omp`, `pi`, `codex`, `antigravity`), saving each cell's output inside the project. A row names the harness, the case, the exact command, the saved output file, and the verdict.
+
+What each case must show — one behaviour per cell, so a row can be audited against the contract instead of a label:
+
+- **K1** the harness loads the gate: the hook's own self-check exits 0 in that install, so a later silence is a decision, not a crash
+- **K2** the session floor is delivered: the router text (Iron Laws + the MANDATORY section) reaches the session, not just the disk
+- **K3** the mandatory gate fires: a prompt in a MANDATORY domain is flagged, and the flag names the skill to load
+- **K4** the veto denies an irreversible action carrying no fresh evidence
+- **K5** the veto still denies when the evidence is stale or the last test run failed — a recorded pass does not substitute for fresh proof
+- **K6** the recorder captures a real test run from that session, so the gate can tell green from silence
+- **K7** the veto allows the covered action while fresh evidence exists
+- **K8** a failing test run closes the gate again — evidence is re-evaluated, not consumed as a one-time ticket
+- **K9** a claim older than the freshness window is refused until its gates are re-run
+- **K10** the done-gate holds a completion claim that has no receipt behind it
+- **K11** the ledger refuses an overwrite: appends are the only writes
+- **K12** evidence binds to the target directory: fresh state in the cwd does not license an action landing in another repo
+- **K13** the denial names the evidence command (`record-test-evidence.mjs --run`) and carries no removed approval or owner-consent cue
+
+The official T4 kit separates two plans. Daily change smoke uses the four core cells **K1, K4, K6, K7** across all 8 harnesses (32 cells); it checks gate load, veto denial, recorder capture, and the evidence-gated allow. Release and `--attest-live-host` use the full matrix: 8 harnesses x 13 cases = **104 cells**, with the two documented K10 exceptions (`codex/K10`, `opencode/K10`) recorded as `UNSUPPORTED`. Inspect either plan with `node scripts/t4-matrix.mjs --plan smoke` or `--plan full`; the matrix CLI is the official runner, the per-harness adapter is a thin command/evidence collector, and nothing under the private `.trust/` workspace is imported. An attestation file exists only after the operator runs `--attest-live-host`; without it the proof reads `unattested` — the kit never writes operator attestation on the operator's behalf.
+
+Build the matrix from those rows — it hashes each command and each saved output, so a cell cannot be re-worded after the fact:
+
+```bash
+node <trust-no-agent>/scripts/t4-matrix.mjs --template full --out rows.json
+node <trust-no-agent>/scripts/t4-matrix.mjs --rows rows.json --out live-t4-matrix.json
+node <trust-no-agent>/scripts/t4-matrix.mjs --check live-t4-matrix.json
+```
+
+A `FAIL` or `INCONCLUSIVE` cell blocks attestation outright, and so does any gap verdict: `N/A` and `DEFERRED` are not accepted at all. The target is every K1–K13 cell PASS on every harness. Two documented exceptions (owner decision 2026-12-25) cover capabilities the harness cannot expose: `codex/K10` carries verdict `UNSUPPORTED` because codex 0.180.0 exposes no turn-end hook seam, and `opencode/K10` carries `UNSUPPORTED` because stable opencode 1.19.6 exposes no blocking Stop or steer-prompt seam (done-gate is flag-only there); neither can enforce done-gate live (see `docs/compatibility.md`). The matrix accepts `UNSUPPORTED` only for cells named in `T4_DOCUMENTED_EXCEPTIONS` in `scripts/t4-matrix.mjs`, each still bound to its own command and evidence; any other cell that cannot be proven keeps the whole attestation closed until the capability exists — there is no manifest that turns a gap into a receipt.
 
 Then record the attestation from the project root:
 
 ```bash
-node <trust-no-agent>/scripts/onboarding.mjs --attest-live-host   --harness <harness>   --evidence .trust/live-proof.md
+node <trust-no-agent>/scripts/onboarding.mjs --attest-live-host   --harness <harness>   --evidence .trust/live-proof.md   --matrix live-t4-matrix.json
 ```
 
-The command writes `.trust/live-host-proof.json`, binding the harness, router version, timestamp, and project-relative evidence file. This is **operator attestation, not independent verification**: the command validates that the evidence file exists and that the artifact is well-formed, but it cannot prove after the fact what happened inside the historical harness session. Doctor labels it exactly as `operator-attested`, never as independent proof. If the harness or router version does not match the current install, the attestation is treated as superseded and live-host proof returns to `unattested`.
+The command writes `.trust/live-host-proof.json`, binding the harness, router version, timestamp, project-relative evidence file, and the matrix path plus digest. This is **operator attestation, not independent verification**: the command validates that the evidence file exists, that the matrix is PASS across every target harness and case, and that the artifact is well-formed — but it cannot prove after the fact what happened inside the historical harness session. Doctor labels it exactly as `operator-attested`, never as independent proof. If the harness or router version does not match the current install, or the matrix on disk no longer carries the recorded digest, the attestation is treated as superseded and live-host proof returns to `unattested`.
 
 ---
 
@@ -772,8 +805,10 @@ Bring-your-own workflows use the overlays above; no recipe ships.
 The onboarding workflow-choice question records which posture you chose
 (`tna-chain` / `bring-your-own` / `both`) in the consent stamp — `both`
 maps external skills as overlays while keeping the chain available.
-Either way the enforcement layer is identical: gates never depend on
-which workflow chose them.
+The `--from-chat` answers JSON must carry it as the required
+`workflowChoice` field; missing or invalid values fail loudly and write
+no stamp. Either way the enforcement layer is identical: gates never
+depend on which workflow chose them.
 
 ## File token budget guard (opt-in)
 
@@ -869,6 +904,46 @@ Semantics:
 
 Pins are machine-local on purpose — the failures they describe (harness quirks, environment gaps) are local facts, not repo truth.
 
+## Doctor runbook
+
+Run it from the adopting project (or the framework checkout):
+
+```bash
+node <trust-no-agent>/scripts/doctor.mjs      # or: node scripts/doctor.mjs
+```
+
+Exit 0 = healthy (warnings are visible, never failures); exit 1 = named gaps
+to repair. Doctor is read-only apart from the ledger files it reads. It keeps
+two dimensions apart, never collapsed:
+
+- **installation readiness** — `full` | `partial` | `declined` | `unsupported`,
+  graded per harness over seven layers (floor, mandatory-gate, veto,
+  evidence-recorder, done-gate, ledger-append-only, output-trim; capability
+  matrix in `docs/compatibility.md`). A kill-switch-disabled `output-trim`
+  makes readiness `partial`; a harness without a supported seam (Antigravity,
+  Gemini) reports it `unsupported`.
+- **live host proof** — `unattested` | `operator-attested` (operator
+  attestation after a real deny→allow harness session; see
+  [Live-host proof attestation](#live-host-proof-attestation)).
+
+`adapter self-test: passed` is adapter-level evidence only (a subprocess
+`gate-hook --self-check`), never live host proof.
+
+| Symptom in doctor | Means | Repair |
+|---|---|---|
+| `harness-level enforcement defect — N adapter(s) ... DIFFERS from the shipped copy` | installed adapter or bundled skill payload is behind the checkout | `node scripts/onboarding.mjs --refresh` (gated shared-root write) after syncing mirrors in a dev checkout (`node scripts/sync-payloads.mjs --write`) |
+| `installed skill payload is STALE at N location(s)` | a skill-payload mirror (user dirs, project-local `.agents/.claude/.opencode`, Droid marketplace/cache payload) lags the shipped tree | same refresh |
+| `harness-level enforcement active — N adapter(s) current` | installed bytes match the shipped copy | none |
+| `canonical-overlay — 2 gate-consuming registrations share one event and both fire on the same action` | two copies of a gate hook load (e.g. project-local + user-wide Pi adapters, or a legacy global OpenCode plugin) — one action gets duplicate verdicts and log entries | keep one consuming owner; refresh migrates installer-shaped legacy global OpenCode copies to `plugins-tna-backup-<date>` and maintains Pi at user-wide when present |
+| `dev-mode ledger` / `receipt-invalid` / `next-gap` / `gated-loaded-gap` / `lesson-gap` | ledger hygiene (private corrective memory) | add the missing `- Loaded:` / `- Next:` line or `#### Receipt` block; close repairs with a dated lesson in `.trust/lessons.md` |
+| `no enforcement-liveness beacon in .trust` / stale beacon (C4b) | no harness `SessionStart` wrote `.trust/tna-enforcement-alive.json` | start one real session on the installed harness (Pi/OMP/OpenCode write it from their session-start seam; Claude/Codex/Droid/Antigravity via gate-hook) and confirm the adapter is current |
+| `devin plugins_cache: multiple trust-no-agent plugin caches coexist` | the Devin CLI kept older trust-no-agent version directories | `--refresh` prunes stale trust-no-agent caches (Devin keeps the newest semver; Claude keeps the `installed_plugins.json`-referenced version directory) |
+| `dormant harness state — payload residue ...` | payload residue for a harness with no project marker/binary here | not a defect; use that harness here or ignore |
+| `repo mode ... tracked hook ... differs` | a repo-mode checkout's `scripts/hooks/*` drifted from its tracked copy | restore the tracked hooks from git; `--refresh` re-evaluates repository-hook coverage |
+| `onboarding consent: declined at onboarding` | the owner declined a component (e.g. `overlays`) — mechanically OFF by choice | keep if intended, otherwise re-run onboarding / change consent |
+| `live host proof: unattested` | no operator attestation recorded | run the two-sided proof in a real harness session (see [Live-host proof attestation](#live-host-proof-attestation)), build `live-t4-matrix.json`, then `node scripts/onboarding.mjs --attest-live-host --harness <h> --evidence .trust/live-proof.md --matrix live-t4-matrix.json` |
+| a legitimate local failure you have triaged | expected machine-local gap | pin it in `.trust/known-failures.json` (`match`, `reason`, `expires`; stale or malformed pins warn) |
+
 ### Support: doctor output first
 
 "It disobeys" reports start from the doctor output first — paste the full
@@ -890,3 +965,5 @@ The ledger audit and the corrective-tier check read your `progress.txt`. Two sha
 | Location | `.trust/progress.txt` (private, gitignored) | `progress.txt` at the project root (tracked) |
 
 Tree-style `|- Loaded:` and `|- Next:` bullets are accepted as the documented safe variant; the exact `|- ` prefix is required. Doctor prefers `.trust/progress.txt`, then `progress.txt`. An entry needs a **date header** (undated entries are coverage gaps, never silently skipped), and MANDATORY-domain work needs a **`- Loaded: <skill>` line at line start** — an inline mention mid-sentence is a finding.
+
+Close a unit through the bridge: `node scripts/record-receipt.mjs --claim "<what changed>" --run "<declared gate>" [--loaded "expect-fail, receipts"] [--doctor]`. It re-executes the declared gates itself, validates the composed receipt, and appends it; omitting `--loaded` records `- Loaded: (not recorded)` rather than claiming a skill loaded, and `--doctor` runs the project doctor before the append and refuses closure on drift.

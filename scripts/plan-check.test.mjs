@@ -10,11 +10,11 @@
  * legitimate — warn, never error), and declared issue files exist when an
  * issues dir is present. A plan with no proposal table is a structural error.
  */
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { checkPlan } from './plan-check.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -122,6 +122,41 @@ const GOOD = `| # | Ticket | Branch | Worktree | PR | Cleanup | Undo | Verify |
   check('E missing issue file warns naming the ticket',
     errors.length === 0 && warns.length > 0, `errors=${JSON.stringify(errors)} warns=${JSON.stringify(warns)}`);
   rmSync(root, { recursive: true, force: true });
+}
+
+// ---- F. CI runs a tracked non-vacuous fixture, independent of local .trust ----
+// `.trust/` is gitignored, so a clean CI checkout has no plans: bare
+// `node scripts/plan-check.mjs` printed "OK: no plans — nothing to check"
+// (vacuous), while a developer checkout could fail on stale local plans.
+// Contract: CI runs a TRACKED fixture plan through the same checker; tna-ci
+// mirrors that step verbatim, so local .trust state cannot red it.
+{
+  const FIXTURE_REL = 'scripts/fixtures/plan-check/plan.md';
+  const fixture = join(ROOT, FIXTURE_REL);
+  const ciText = readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
+  const planStep = /- name: plan drift check\s*\n\s*run:\s*(.+)/.exec(ciText)?.[1] ?? '';
+  check('F1 CI plan-check step runs the tracked fixture, never the bare .trust scan',
+    planStep.includes('--plan') && planStep.includes(FIXTURE_REL),
+    planStep);
+  check('F2 the tracked fixture exists', existsSync(fixture), FIXTURE_REL);
+  if (existsSync(fixture)) {
+    const res = checkPlan(fixture, { root: ROOT });
+    check('F3 the tracked fixture holds with zero errors and warns (non-vacuous)',
+      res.errors.length === 0 && res.warns.length === 0,
+      JSON.stringify(res));
+    const cli = spawnSync(process.execPath, [join(ROOT, 'scripts', 'plan-check.mjs'), '--plan', fixture], {
+      cwd: ROOT, encoding: 'utf8', timeout: 20000,
+    });
+    check('F4 the exact CI invocation exits 0 and reports a checked plan, never "no plans"',
+      cli.status === 0 && /1 plan\(s\) hold/.test(cli.stdout) && !/no plans/.test(cli.stdout),
+      `status=${cli.status} out=${cli.stdout.slice(0, 200)} err=${cli.stderr.slice(0, 200)}`);
+    const tna = spawnSync(process.execPath, [join(ROOT, 'scripts', 'tna-ci.mjs'), '--list'], {
+      cwd: ROOT, encoding: 'utf8', timeout: 20000,
+    });
+    check('F5 tna-ci mirrors the tracked-fixture plan-check step (local stale .trust cannot red it)',
+      tna.status === 0 && tna.stdout.includes(`node scripts/plan-check.mjs --plan ${FIXTURE_REL}`),
+      tna.stdout.split('\n').filter((l) => /plan-check/.test(l)).join(' | '));
+  }
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);

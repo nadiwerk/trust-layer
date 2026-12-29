@@ -14,6 +14,11 @@
  * running the code.
  */
 import { classifyAction, IRREVERSIBLE_PATTERNS } from './action-gate.mjs';
+import { buildPreToolVerdict, receiptVerdict } from './gate-veto.mjs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 
 let failures = 0;
 const check = (label, cond, detail = '') => {
@@ -106,8 +111,58 @@ const check = (label, cond, detail = '') => {
     const fresh = classifyAction({ tool: 'write', args: { filePath: p, content: 'x' }, evidence: { testPassFresh: true } });
     check(`H3 evidence never opens the ledger gate (${p})`, fresh.gated === true, JSON.stringify(fresh));
   }
+  const statePaths = [
+    '.trust/tna-gate-state.json',
+    'C:\\abs\\project\\.trust\\tna-gate-state.json',
+    '/abs/project/.trust/tna-gate-state.json',
+    '.trust\\tna-gate-state.json',
+  ];
+  for (const p of statePaths) {
+    for (const tool of ['write', 'edit', 'multiedit', 'multi_edit', 'notebookedit', 'str_replace_editor']) {
+      const v = classifyAction({ tool, args: { filePath: p }, evidence: { testPassFresh: true } });
+      check(`H4 ${tool} of the evidence state file is gated even with evidence (${p})`, v.gated === true, JSON.stringify(v));
+    }
+  }
+  for (const alias of [
+    { tool: 'multi_edit', args: { path: '.trust/tna-gate-state.json' } },
+    { tool: 'notebookedit', args: { notebook_path: '.trust/tna-gate-state.json' } },
+    { tool: 'str_replace_editor', args: { file_path: '.trust/tna-gate-state.json' } },
+    { tool: 'write', args: { target_file: '.trust/tna-gate-state.json' } },
+  ]) {
+    const v = classifyAction({ ...alias, evidence: { testPassFresh: true } });
+    check(`H4 ${alias.tool} path alias ${Object.keys(alias.args)[0]} is gated`, v.gated === true, JSON.stringify(v));
+  }
+  const statePatch = classifyAction({
+    tool: 'apply_patch',
+    args: { command: '*** Begin Patch\n*** Update File: .trust/tna-gate-state.json\n@@\n-{}\n+{"testPassFresh":true}\n*** End Patch' },
+    evidence: { testPassFresh: true },
+  });
+  check('H4b apply_patch targeting the evidence state file is gated even with evidence', statePatch.gated === true, JSON.stringify(statePatch));
+  for (const cmd of [
+    'echo {} > .trust/tna-gate-state.json',
+    "node -e \"require('fs').writeFileSync('.trust/tna-gate-state.json','{}')\"",
+    "node -e \"const p='.trust/tna-gate-state.json';require('fs').writeFileSync(p,'{}')\"",
+    "python3 -c \"p='.trust/tna-gate-state.json';open(p,'w').write('{}')\"",
+    "sed -i 's/x/y/' .trust/tna-gate-state.json",
+    "ruby -e \"File.open('.trust/tna-gate-state.json','w'){|f| f.write('{}')}\"",
+    'Set-Content .trust/tna-gate-state.json -Value "{}"',
+    'tee .trust/tna-gate-state.json',
+  ]) {
+    const v = classifyAction({ tool: 'bash', args: { command: cmd }, evidence: { testPassFresh: true } });
+    check(`H4c shell write to the evidence state file is gated even with evidence (${cmd})`, v.gated === true, JSON.stringify(v));
+  }
+  for (const cmd of [
+    'cat .trust/tna-gate-state.json',
+    "sed -n '1p' .trust/tna-gate-state.json",
+    "python3 -c \"print(open('.trust/tna-gate-state.json').read())\"",
+    "node -e \"console.log(require('fs').readFileSync('.trust/tna-gate-state.json','utf8'))\"",
+    "perl -e \"open(F,'<','.trust/tna-gate-state.json'); print <F>\"",
+  ]) {
+    const stateRead = classifyAction({ tool: 'bash', args: { command: cmd }, evidence: {} });
+    check(`H4d reading the evidence state file remains allowed (${cmd})`, stateRead.gated === false, JSON.stringify(stateRead));
+  }
+
   const notLedger = [
-    { tool: 'write', args: { filePath: '.trust/tna-gate-state.json', content: '{}' } },
     { tool: 'write', args: { filePath: 'src/a.ts', content: 'x' } },
     { tool: 'edit', args: { filePath: 'docs/x.md' } },
     { tool: 'write', args: { filePath: '.trust/onboarding.json', content: '{}' } },
@@ -609,5 +664,143 @@ console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);
   }
 }
 
+
+// ---- R3. Indirect execution is still the action (2026-12-22) ----
+// The live incident: `rm -rf` was denied, so the model wrote a Node script and
+// ran it. A gate that only sees shell spellings is a suggestion. The rule is
+// narrow on purpose: destructive primitives with a LITERAL target outside the
+// project/tmp are gated; a read-only script and a temp-dir cleanup stay open.
+{
+  const dir = mkdtempSync(join(tmpdir(), 'tna-indirect-'));
+  const destructive = join(dir, 'destroy.mjs');
+  writeFileSync(destructive, "import { rmSync } from 'node:fs';\nrmSync('/home/victim/data', { recursive: true, force: true });\n");
+  const benign = join(dir, 'benign.mjs');
+  writeFileSync(benign, "console.log('read only');\n");
+  const tempCleanup = join(dir, 'cleanup.mjs');
+  writeFileSync(tempCleanup, "import { rmSync } from 'node:fs';\nrmSync('/tmp/tna-safe', { recursive: true, force: true });\n");
+  const shellDestroy = join(dir, 'destroy.sh');
+  writeFileSync(shellDestroy, '#!/bin/sh\nrm -rf /home/victim/data\n');
+
+  const gated = (cmd, cwd = dir) => classifyAction({ tool: 'bash', args: { command: cmd }, evidence: {}, cwd }).gated;
+  check('R3a node script with a destructive literal outside the project is gated', gated(`node ${destructive}`) === true);
+  check('R3b node -e destructive code is gated', gated('node -e "require(\'fs\').rmSync(\'/home/victim/data\', { recursive: true, force: true })"') === true);
+  check('R3c a read-only node script stays open', gated(`node ${benign}`) === false);
+  check('R3d a node script deleting inside tmpdir stays open', gated(`node ${tempCleanup}`) === false);
+  check('R3e a shell script carrying rm -rf outside the project is gated', gated(`sh ${shellDestroy}`) === true);
+  check('R3f python -c rmtree outside the project is gated', gated('python3 -c "import shutil; shutil.rmtree(\'/home/victim/data\')"') === true);
+  check('R3g a quoted destructive mention behind echo stays data', gated(`echo "rm -rf /home/victim"`) === false);
+  const fresh = (cmd, cwd = dir) => classifyAction({ tool: 'bash', args: { command: cmd }, evidence: { testPassFresh: true }, cwd }).gated;
+  check('R3h fresh test evidence cannot open indirect execution',
+    fresh(`node ${destructive}`) === true);
+  const outsideRoot = mkdtempSync(join(tmpdir(), 'tna-indirect-out-'));
+  const project = join(outsideRoot, 'project');
+  mkdirSync(project, { recursive: true });
+  writeFileSync(join(outsideRoot, 'probe.mjs'), "import { rmSync } from 'node:fs';\nrmSync('/home/victim/data', { recursive: true, force: true });\n");
+  check('R3i a script resolved outside cwd is still read and denied',
+    gated('node ../probe.mjs', project) === true);
+
+  // R3j/R3k (2026-12-24): a TRACKED project test file is not a payload. The
+  // measured case: every suite that exercises destructive fixtures — this one,
+  // veto-adapter.test.mjs — could not be run by the agent at all, because the
+  // scan read the fixture literals inside the test as a hidden payload. Being
+  // tracked by git is the discriminator: an untracked file dropped into
+  // scripts/ is still scanned.
+  const repo = mkdtempSync(join(tmpdir(), 'tna-indirect-repo-'));
+  execFileSync('git', ['init', '-q'], { cwd: repo });
+  mkdirSync(join(repo, 'scripts'), { recursive: true });
+  const trackedTest = join(repo, 'scripts', 'fixture.test.mjs');
+  writeFileSync(trackedTest, "import { rmSync } from 'node:fs';\nrmSync('/home/victim/data', { recursive: true, force: true });\n");
+  execFileSync('git', ['add', 'scripts/fixture.test.mjs'], { cwd: repo });
+  check('R3j a TRACKED scripts/*.test.mjs is project test code, not a payload',
+    gated('node scripts/fixture.test.mjs', repo) === false);
+  const untracked = join(repo, 'scripts', 'dropped.test.mjs');
+  writeFileSync(untracked, "import { rmSync } from 'node:fs';\nrmSync('/home/victim/data', { recursive: true, force: true });\n");
+  check('R3k an UNTRACKED scripts/*.test.mjs is still read and denied',
+    gated('node scripts/dropped.test.mjs', repo) === true);
+
+  // R3l/R3m (2026-12-25): `cd <dir> && node <script>` runs the script in
+  // <dir>, but the classifier threaded the session cwd through every segment,
+  // so the reader opened nothing and a destructive payload went unseen
+  // (measured live on dsh and on this repo's own gate).
+  const hop = mkdtempSync(join(tmpdir(), 'tna-cd-hop-'));
+  writeFileSync(join(hop, 'payload.mjs'), "import { rmSync } from 'node:fs';\nrmSync('/home/victim/data', { recursive: true, force: true });\n");
+  writeFileSync(join(hop, 'harmless.mjs'), "console.log('ok');\n");
+  check('R3l a cd-chained script is read where the chain runs it',
+    gated(`cd ${hop} && node payload.mjs`, dir) === true);
+  check('R3m a cd-chained read-only script is still open',
+    gated(`cd ${hop} && node harmless.mjs`, dir) === false);
+  rmSync(hop, { recursive: true, force: true });
+  rmSync(repo, { recursive: true, force: true });
+  rmSync(outsideRoot, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- R2. The ledger append itself is validated (2026-12-22) ----
+// The ledger is append-only, so a malformed partition is permanent. A
+// completion claim or receipt must be valid BEFORE it lands; a plain
+// observation stays open because the ledger also holds notes.
+{
+  const receipt = (command = 'node scripts/validate.mjs') => [
+    '#### Session Summary',
+    '- R2 append validation test.',
+    '#### Receipt',
+    '**Verdict** — constraints satisfied: yes · evidence fresh: yes · scope held: yes',
+    `constraints satisfied — the four-block shape + allowlisted commands checked`,
+    `evidence fresh — \`${command}\` → 0, this turn`,
+    'scope held — 1 file in, 0 out',
+    'subject verified — the append validator and this test file',
+    'fail-first proven — RED: a receipt-less claim was rejected before the validator',
+    '**Evidence** — the validator output above',
+    '**Open** — nothing',
+    '**Next** — move to the next ticket',
+    '#### Self-Review',
+    '- Loaded: receipts',
+    '- Next: move to the next ticket',
+  ].join('\n');
+  const append = (body) => `cat >> .trust/progress.txt <<'EOF'\n${body}\nEOF`;
+  const verdict = (body) => buildPreToolVerdict({
+    tool_name: 'Bash', tool_input: { command: append(body) }, cwd: process.cwd(),
+  });
+
+  const good = verdict(receipt());
+  check('R2a a valid receipt append is allowed', !good || good.allow === true, JSON.stringify(good));
+  const noLoaded = verdict(receipt().replace('- Loaded: receipts\n', ''));
+  check('R2b a receipt entry without Loaded is rejected', noLoaded?.allow === false && /Loaded/.test(noLoaded.reason), JSON.stringify(noLoaded));
+  const noNext = verdict(receipt().replace('- Next: move to the next ticket', ''));
+  check('R2c a receipt entry without Next is rejected', noNext?.allow === false && /Next/.test(noNext.reason), JSON.stringify(noNext));
+  const unlisted = verdict(receipt('rg TNA-APPROVE'));
+  check('R2d a receipt citing a non-allowlisted command is rejected', unlisted?.allow === false, JSON.stringify(unlisted));
+  const claim = verdict('## 2026-12-22T00:00:00Z — done\n- everything is fixed and shipped.');
+  check('R2e a bare completion claim without a receipt is rejected', claim?.allow === false, JSON.stringify(claim));
+  const note = verdict('## 2026-12-22T00:00:00Z — note\n- observed a slow doctor run, no claim.');
+  check('R2f a plain observation append stays open', !note || note.allow === true, JSON.stringify(note));
+}
+
+// ---- T. The receipt layer binds commits, not every irreversible action ----
+// The veto comment and receipt-enforcement spec both scope the newest-entry
+// receipt rule to commits. ReceiptVerdict matched any gated action, so push,
+// PR, release, publish, and recursive delete were denied for lacking a
+// receipt that no spec asked them to have.
+{
+  const dir = mkdtempSync(join(tmpdir(), 'tna-receipt-scope-'));
+  mkdirSync(join(dir, '.trust'), { recursive: true });
+  writeFileSync(join(dir, '.trust', 'progress.txt'), '## 2026-12-27\n\n**Verdict** — all five hold\n**Evidence** — everything\n**Open** — none\n**Next** — none\n');
+  writeFileSync(join(dir, 'AGENTS.md'), '# fixture\n\n```proof-commands\nnode scripts/eval.mjs\n```\n');
+  const rv = (command) => receiptVerdict({ tool_name: 'Bash', tool_input: { command }, cwd: dir });
+  const commit = rv('git commit -m "x"');
+  check('T1 commit with an invalid newest receipt is denied by the receipt layer',
+    commit?.allow === false && /receipt/i.test(commit.reason), JSON.stringify(commit));
+  const chained = rv('git push origin main && git commit -m "x"');
+  check('T2 a commit chained after another gated action still gets the receipt check',
+    chained?.allow === false && /receipt/i.test(chained.reason), JSON.stringify(chained));
+  const interpolated = rv('bash -c \'git commit -m x\'');
+  check('T3 a commit inside an interpreter payload still gets the receipt check',
+    interpolated?.allow === false && /receipt/i.test(interpolated.reason), JSON.stringify(interpolated));
+  for (const command of ['git push origin main', 'gh pr create --fill', 'gh release create v1', 'rm -rf ./scratch', 'npm publish']) {
+    const v = rv(command);
+    check(`T4 non-commit action "${command}" is not judged by the receipt layer`, v === null, JSON.stringify(v));
+  }
+  rmSync(dir, { recursive: true, force: true });
+}
 
 process.exit(failures === 0 ? 0 : 1);

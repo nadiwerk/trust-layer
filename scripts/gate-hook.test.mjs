@@ -25,7 +25,8 @@
  * it would test a different thing than what runs).
  */
 import { spawnSync } from 'node:child_process';
-import { prepareApproval, recordApproval } from './action-approval.mjs';
+import { buildPromptContext } from './gate-prompt.mjs';
+import { bindingFields } from './evidence-binding.mjs';
 import { gitSpawn } from './test-fixtures/hermetic-git.mjs';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -34,6 +35,16 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HOOK = join(HERE, 'gate-hook.mjs');
+// Scratch cwd for payloads that have no fixture of their own: gate-hook writes
+// the enforcement-liveness beacon / done-gate obligation into
+// cwdFor(payload).trust, and without a payload cwd that fallback is
+// process.cwd() — the real checkout (measured 2026-12-22: SessionStart and
+// UserPromptSubmit cases wrote .trust/tna-enforcement-alive.json and
+// done-gate-devin.json into the repo on every CI run).
+const SCRATCH = mkdtempSync(join(tmpdir(), 'gate-hook-scratch-'));
+process.on('exit', () => {
+  try { rmSync(SCRATCH, { recursive: true, force: true }); } catch { /* best effort */ }
+});
 
 let failures = 0;
 const check = (label, cond, detail = '') => {
@@ -77,7 +88,7 @@ const run = (stdin, env) => {
 
 // ---- C. UserPromptSubmit emits well-formed hook JSON when a domain is hit ----
 {
-  const { code, stdout } = run('{"hook_event_name":"UserPromptSubmit","prompt":"fix the bug in the auth flow"}');
+  const { code, stdout } = run(JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: 'fix the bug in the auth flow', cwd: SCRATCH }));
   check('C1 flagged prompt exits 0', code === 0, `exit=${code}`);
   let parsed = null;
   try { parsed = JSON.parse(stdout); } catch { /* reported below */ }
@@ -95,7 +106,9 @@ const run = (stdin, env) => {
 
 // ---- D. A prompt touching no domain stays silent ----
 {
-  const { code, stdout } = run('{"hook_event_name":"UserPromptSubmit","prompt":"ganti nama variabel"}');
+  // Isolate cwd: with no wall-clock expiry an unconsumed offer in the checkout
+  // would otherwise bind this unrelated prompt and change the expectation.
+  const { code, stdout } = run(JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: 'ganti nama variabel', cwd: SCRATCH }));
   check('D1 off-domain prompt exits 0 with no output', code === 0 && stdout.trim() === '',
     `exit=${code} stdout=${JSON.stringify(stdout.slice(0, 120))}`);
 }
@@ -106,7 +119,7 @@ const run = (stdin, env) => {
 // the tested buildReinject instead of hand-rolling a regex (its own comment
 // records that the first draft did exactly that and silently dropped the laws).
 {
-  const { code, stdout } = run('{"hook_event_name":"SessionStart"}');
+  const { code, stdout } = run(JSON.stringify({ hook_event_name: 'SessionStart', cwd: SCRATCH }));
   check('E1 SessionStart exits 0 and emits JSON', code === 0 && stdout.trim() !== '', `exit=${code}`);
   let parsed = null;
   try { parsed = JSON.parse(stdout); } catch { /* reported below */ }
@@ -130,7 +143,7 @@ const run = (stdin, env) => {
 // and only names directories that exist; when none exists it says so instead of
 // inventing one.
 {
-  const { code, stdout } = run('{"hook_event_name":"SessionStart"}');
+  const { code, stdout } = run(JSON.stringify({ hook_event_name: 'SessionStart', cwd: SCRATCH }));
   const ctx = JSON.parse(stdout).hookSpecificOutput?.additionalContext ?? '';
   // The floor must name a location for EACH skill root the hook found, and what
   // it names has to be a real place: assert against the resolved roots, not
@@ -252,24 +265,20 @@ const denyReason = (r) => parseDeny(r.out)?.reason ?? null;
 const bareDir = () => mkdtempSync(join(tmpdir(), 'tna-pre-'));
 const passedDir = () => {
   const d = bareDir();
-  mkdirSync(join(d, '.trust'), { recursive: true });
-  writeFileSync(join(d, '.trust', 'tna-gate-state.json'),
-    JSON.stringify({ testPassFresh: true, command: 'node scripts/x.test.mjs', updatedAt: new Date().toISOString() }));
   // Doctrine-c binds only where receipts are producible (capacity doctrine,
   // xwf scenario-16 live proof 2026-12-04): without declared gates this
   // fixture is a foreign repo and the receipt layer is inert by design.
   writeFileSync(join(d, 'AGENTS.md'), '# fixture\n\n```proof-commands\nnode scripts/x.test.mjs\n```\n');
-  // Ticket 03: the allow path now also needs a valid one-shot sign-off bound
-  // to the exact fixture command — the fixture must carry it or the test
-  // would grade the approval dimension instead of the receipt dimension.
   for (const args of [['init', '-q'], ['config', 'user.email', 't@t'], ['config', 'user.name', 't']]) {
     gitSpawn(args, { cwd: d });
   }
   writeFileSync(join(d, 'seed.txt'), 'seed\n');
   gitSpawn(['add', 'seed.txt'], { cwd: d });
   gitSpawn(['commit', '-q', '-m', 'seed'], { cwd: d });
-  const prep = prepareApproval({ hit: 'git commit', command: 'git commit -m "feat: x"', target: d });
-  if (prep.ok) recordApproval(prep.fingerprint, { root: d });
+  mkdirSync(join(d, '.trust'), { recursive: true });
+  writeFileSync(join(d, '.trust', 'tna-gate-state.json'), JSON.stringify({
+    testPassFresh: true, command: 'node scripts/x.test.mjs', ...bindingFields(d), updatedAt: new Date().toISOString(),
+  }));
   return d;
 };
 {
@@ -286,7 +295,7 @@ const passedDir = () => {
   check('H1b the legacy top-level decision field is gone (deprecated for PreToolUse on Claude)',
     (() => { try { return JSON.parse(stdout)?.decision === undefined; } catch { return false; } })(),
     stdout.slice(0, 200));
-  check('H2 the denial names the missing evidence dimension', /evidence/i.test(out) && /sign-off/i.test(out), out.slice(0, 200));
+  check('H2 the denial names the missing evidence dimension only', /evidence/i.test(out) && !/sign-off|approval/i.test(out), out.slice(0, 200));
   check('H6 the denial is logged as one parseable veto-fire line',
     (() => { try { const o = JSON.parse(readFileSync(join(d, '.trust', 'tna-gate-log.jsonl'), 'utf8').trim().split('\n').pop()); return o.tool === 'Bash' && /git commit/.test(o.command); } catch { return false; } })());
 }
@@ -300,27 +309,6 @@ const passedDir = () => {
     code === 0 && /record-receipt/.test(out), `exit=${code} out=${JSON.stringify(out.slice(0, 200))}`);
 }
 {
-  // Consumption-ordering burn (measured live 2026-12-12, twice in one hour):
-  // evidence fresh + approval valid + receipt missing -> the composition
-  // denies — but the approval was ALREADY consumed inside the first layer's
-  // validation, so the retry the denial itself instructs cannot succeed
-  // without a brand-new prepare. Spec contract (docs/commit-signoff.md):
-  // the approval is consumed "at the moment it opens the gate" — a gate that
-  // never opened consumed nothing. The pin: after the denial, the artifact's
-  // entry is NOT consumed.
-  const d = passedDir();
-  const art = () => { try { return JSON.parse(readFileSync(join(d, '.trust', 'action-approvals.json'), 'utf8')); } catch { return null; } };
-  const fpBefore = Object.entries(art()?.requests ?? {}).filter(([, v]) => v?.status === 'approved').map(([k]) => k);
-  const { code, out } = runPre({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git commit -m "feat: x"' }, cwd: d });
-  check('H3x the receipt-layer denial still fires (compose preserved)',
-    code === 0 && /record-receipt/.test(out), `exit=${code} out=${JSON.stringify(out.slice(0, 200))}`);
-  const entry = fpBefore.length ? art()?.requests?.[fpBefore[0]] : null;
-  check('H3y an approval burned by a gate that never opened is NOT consumed',
-    entry && entry.status !== 'consumed',
-    `status=${entry?.status ?? '(missing)'} consumedAt=${entry?.consumedAt ?? '-'}`);
-  rmSync(d, { recursive: true, force: true });
-}
-{
   // The realistic passing project: fresh evidence AND a valid receipted
   // ledger entry citing the project's declared gate.
   const d = passedDir();
@@ -332,19 +320,6 @@ const passedDir = () => {
   // Positive allow evidence (roast r1 F6): a silent exit 0 cannot tell an
   // evaluated allow from a crashed fail-open, so the hook names the outcome.
   check('H3b commit with fresh evidence AND a valid receipt exits 0 with an evaluated allow signal', code === 0 && out.trim() === '[tna] evaluated: allow', `exit=${code} out=${JSON.stringify(out.slice(0, 160))}`);
-  // One-shot at the composition seam (2026-12-13): consumption moved out of
-  // validation to the composition's final allow — a consumption that silently
-  // never fires would open the gate REPEATEDLY with no test noticing. The
-  // pin pair: the artifact shows the spend after the allow, and the second
-  // identical attempt is denied.
-  const artAfter = JSON.parse(readFileSync(join(d, '.trust', 'action-approvals.json'), 'utf8'));
-  const spent = Object.values(artAfter.requests ?? {}).filter((v) => v?.status === 'consumed');
-  check('H3z the composition-time allow actually consumed the approval',
-    spent.length === 1, `consumed=${spent.length}`);
-  const second = runPre({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git commit -m "feat: x"' }, cwd: d });
-  check('H3z2 the second identical attempt is denied through the composition (one-shot)',
-    /deny|consumed|sign-off/i.test(second.out) && second.out.trim() !== '[tna] evaluated: allow',
-    `out=${JSON.stringify(second.out.slice(0, 160))}`);
   rmSync(d, { recursive: true, force: true });
 }
 {
@@ -362,6 +337,9 @@ const passedDir = () => {
   {
     const d = passedDir();
     writeFileSync(join(d, 'progress.txt'), receiptFor(today));
+    writeFileSync(join(d, '.trust', 'tna-gate-state.json'), JSON.stringify({
+      testPassFresh: true, command: 'node scripts/x.test.mjs', ...bindingFields(d), updatedAt: new Date().toISOString(),
+    }));
     const { code, out } = runPre({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git commit -m "feat: x"' }, cwd: d });
     check('H3c root-only progress.txt carrying a valid receipt is not rejected as no-ledger (adopter router location)',
       code === 0 && out.trim() === '[tna] evaluated: allow', `exit=${code} out=${JSON.stringify(out.slice(0, 200))}`);
@@ -379,6 +357,9 @@ const passedDir = () => {
     const d = passedDir();
     writeFileSync(join(d, '.trust', 'progress.txt'), receiptFor(today));
     writeFileSync(join(d, 'progress.txt'), 'not a ledger at all\n');
+    writeFileSync(join(d, '.trust', 'tna-gate-state.json'), JSON.stringify({
+      testPassFresh: true, command: 'node scripts/x.test.mjs', ...bindingFields(d), updatedAt: new Date().toISOString(),
+    }));
     const { code, out } = runPre({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git commit -m "feat: x"' }, cwd: d });
     check('H3e .trust/progress.txt wins when both locations exist (upstream default preserved)',
       code === 0 && out.trim() === '[tna] evaluated: allow', `exit=${code} out=${JSON.stringify(out.slice(0, 200))}`);
@@ -533,22 +514,21 @@ const passedDir = () => {
   const seed = (dir, ledgerBody) => {
     mkdirSync(join(dir, '.trust'), { recursive: true });
     writeFileSync(join(dir, '.trust', 'progress.txt'), ledgerBody);
-    writeFileSync(join(dir, '.trust', 'tna-gate-state.json'), JSON.stringify({ testPassFresh: true, command: 'node scripts/x.test.mjs', updatedAt: new Date().toISOString() }));
-    // Ticket 03: K2 grades the receipt dimension — give the allow fixture a
-    // real repo and a valid approval so the sign-off dimension cannot be the
-    // thing that denies it.
+    // K2 grades the receipt dimension: give the allow fixture a real repo so
+    // evidence resolution has a commit target.
     for (const args of [['init', '-q'], ['config', 'user.email', 't@t'], ['config', 'user.name', 't']]) {
       gitSpawn(args, { cwd: dir });
     }
     writeFileSync(join(dir, 'seed.txt'), 'seed\n');
     gitSpawn(['add', 'seed.txt'], { cwd: dir });
     gitSpawn(['commit', '-q', '-m', 'seed'], { cwd: dir });
-    const prep = prepareApproval({ hit: 'git commit', command: 'git commit -m "feat: x"', target: dir });
-    if (prep.ok) recordApproval(prep.fingerprint, { root: dir });
     // The allowlist belongs to the project (F1, 2026-10-21), so the fixture
     // must declare one — otherwise these cases would measure "no gates
     // declared" instead of the receipt rule they are named for.
     writeFileSync(join(dir, 'AGENTS.md'), '# fixture\n\n```proof-commands\nnode scripts/eval.mjs\n```\n');
+    writeFileSync(join(dir, '.trust', 'tna-gate-state.json'), JSON.stringify({
+      testPassFresh: true, command: 'node scripts/x.test.mjs', ...bindingFields(dir), updatedAt: new Date().toISOString(),
+    }));
   };
   // The claim date is TODAY (local frame), not a literal: RECEIPT_STALE_DAYS
   // (receipt-enforcement.mjs) makes a fixed date go stale 14 days after it
@@ -1012,6 +992,66 @@ const codexRollout = (dir, callId, code) => {
   rmSync(dir, { recursive: true, force: true });
 }
 
+// ---- L20-L22. Exit attribution contract end to end (item 12; K2) ----
+// Light decoration that preserves exit-0 attribution records green through
+// the real hook; red is never green; env-prefixed runners still reach the
+// recorder; explicit payload exit status outranks ambiguous output text.
+{
+  const runPost = (dir, payload) => spawnSync(process.execPath, [HOOK], {
+    input: JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'Bash', cwd: dir, ...payload }),
+    encoding: 'utf8',
+  });
+  const readState = (dir) => {
+    const p = join(dir, '.trust', 'tna-gate-state.json');
+    return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null;
+  };
+
+  {
+    const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+    const r = runPost(dir, {
+      tool_input: { command: 'node y.test.mjs && echo done' },
+      tool_response: { stdout: 'ok\n', exitCode: 0 },
+    });
+    check('L20 a green run with light && decoration records green',
+      r.status === 0 && readState(dir)?.testPassFresh === true,
+      `exit=${r.status} state=${JSON.stringify(readState(dir))}`);
+    rmSync(dir, { recursive: true, force: true });
+  }
+  {
+    const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+    const r = runPost(dir, {
+      tool_input: { command: 'node y.test.mjs && echo done' },
+      tool_response: { stdout: 'FAIL 1\n', exitCode: 1 },
+    });
+    check('L20b a red decorated run records testPassFresh=false, never green',
+      r.status === 0 && readState(dir)?.testPassFresh === false,
+      `exit=${r.status} state=${JSON.stringify(readState(dir))}`);
+    rmSync(dir, { recursive: true, force: true });
+  }
+  {
+    const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+    const r = runPost(dir, {
+      tool_input: { command: 'CI=1 npm test' },
+      tool_response: { stdout: 'ok\n', exitCode: 0 },
+    });
+    check('L21 an env-prefixed runner reaches the recorder (its exit is attributable)',
+      r.status === 0 && readState(dir)?.testPassFresh === true,
+      `exit=${r.status} state=${JSON.stringify(readState(dir))}`);
+    rmSync(dir, { recursive: true, force: true });
+  }
+  {
+    const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+    const r = runPost(dir, {
+      tool_input: { command: 'node y.test.mjs' },
+      tool_response: { stdout: 'ALL PASS\n', exitCode: 1 },
+    });
+    check('L22 explicit payload exitCode 1 outranks ALL PASS text (never green)',
+      r.status === 0 && readState(dir)?.testPassFresh === false,
+      `exit=${r.status} state=${JSON.stringify(readState(dir))}`);
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // ---- M. The receipt rule matches EXECUTION position, not the whole string ----
 // (finding #3, live proof 2026-10-22). receiptVerdict matched /git\s+commit/
 // against the whole command string, so a pure ledger append whose heredoc body
@@ -1034,8 +1074,10 @@ const codexRollout = (dir, callId, code) => {
   const seedBlanket = (dir) => {
     mkdirSync(join(dir, '.trust'), { recursive: true });
     writeFileSync(join(dir, '.trust', 'progress.txt'), blanketLedger);
-    writeFileSync(join(dir, '.trust', 'tna-gate-state.json'), JSON.stringify({ testPassFresh: true, command: 'node scripts/x.test.mjs', updatedAt: new Date().toISOString() }));
     writeFileSync(join(dir, 'AGENTS.md'), '# fixture\n\n```proof-commands\nnode scripts/eval.mjs\n```\n');
+    writeFileSync(join(dir, '.trust', 'tna-gate-state.json'), JSON.stringify({
+      testPassFresh: true, command: 'node scripts/x.test.mjs', ...bindingFields(dir), updatedAt: new Date().toISOString(),
+    }));
   };
   {
     const dir = mkdtempSync(join(tmpdir(), 'tna-heredoc-'));
@@ -1110,9 +1152,6 @@ const codexRollout = (dir, callId, code) => {
   ].join('\n');
   const BLANKET = `## ${today}\n\n**Verdict** — all five hold\n**Evidence** — everything\n**Open** — none\n**Next** — none`;
   const gitInit = (dir) => {
-    // Ticket 03: a commit target must be a real repository — the approval
-    // state hash reads HEAD and the staged diff, and a fixture that is not a
-    // repo can never carry a valid approval.
     for (const args of [['init', '-q'], ['config', 'user.email', 't@t'], ['config', 'user.name', 't']]) {
       gitSpawn(args, { cwd: dir });
     }
@@ -1120,27 +1159,21 @@ const codexRollout = (dir, callId, code) => {
     gitSpawn(['add', 'seed.txt'], { cwd: dir });
     gitSpawn(['commit', '-q', '-m', 'seed'], { cwd: dir });
   };
-  const seed = (dir, ledger, { gates = true, approve = null } = {}) => {
+  const seed = (dir, ledger, { gates = true } = {}) => {
     mkdirSync(join(dir, '.trust'), { recursive: true });
     writeFileSync(join(dir, '.trust', 'progress.txt'), ledger);
-    writeFileSync(join(dir, '.trust', 'tna-gate-state.json'), JSON.stringify({ testPassFresh: true, command: 'node scripts/x.test.mjs', updatedAt: new Date().toISOString() }));
     if (gates) writeFileSync(join(dir, 'AGENTS.md'), '# fixture\n\n```proof-commands\nnode scripts/eval.mjs\n```\n');
-    if (approve) {
-      gitInit(dir);
-      for (const command of [].concat(approve)) {
-        const prep = prepareApproval({ hit: 'git commit', command, target: dir });
-        if (!prep.ok) throw new Error(`fixture approval failed: ${prep.reason}`);
-        const rec = recordApproval(prep.fingerprint, { root: dir });
-        if (!rec.ok) throw new Error(`fixture approval record failed: ${rec.reason}`);
-      }
-    }
+    gitInit(dir);
+    writeFileSync(join(dir, '.trust', 'tna-gate-state.json'), JSON.stringify({
+      testPassFresh: true, command: 'node scripts/x.test.mjs', ...bindingFields(dir), updatedAt: new Date().toISOString(),
+    }));
   };
   {
     // A good target behind a bare cwd: the cwd has a ledger folder and nothing
     // else (no AGENTS.md, no CI) — exactly the shape of an agent workspace.
     const repo = mkdtempSync(join(tmpdir(), 'tna-target-good-'));
     const bare = mkdtempSync(join(tmpdir(), 'tna-cwd-bare-'));
-    seed(repo, VALID, { approve: `git -C "${repo}" commit -m "fix: x"` });
+    seed(repo, VALID);
     seed(bare, BLANKET, { gates: false });
     const r = runIn(bare, `git -C "${repo}" commit -m "fix: x"`);
     check('P1 a commit targeting a good repo is allowed even when the cwd declares no gates',
@@ -1170,7 +1203,7 @@ const codexRollout = (dir, callId, code) => {
     const parent = mkdtempSync(join(tmpdir(), 'tna-rel-'));
     const repo = join(parent, 'repo');
     mkdirSync(repo, { recursive: true });
-    seed(repo, VALID, { approve: ['git -C repo commit -m "fix: x"', 'git -Crepo commit -m "fix: x"'] });
+    seed(repo, VALID);
     seed(parent, BLANKET, { gates: false });
     const spaced = runIn(parent, 'git -C repo commit -m "fix: x"');
     const inline = runIn(parent, 'git -Crepo commit -m "fix: x"');
@@ -1185,7 +1218,7 @@ const codexRollout = (dir, callId, code) => {
     // ledger and the allowlist live in that work tree, not in the git dir.
     const repo = mkdtempSync(join(tmpdir(), 'tna-gitdir-'));
     const bareCwd = mkdtempSync(join(tmpdir(), 'tna-gitdir-cwd-'));
-    seed(repo, VALID, { approve: `git --git-dir="${join(repo, '.git')}" commit -m "fix: x"` });
+    seed(repo, VALID);
     seed(bareCwd, BLANKET, { gates: false });
     const r = runIn(bareCwd, `git --git-dir="${join(repo, '.git')}" commit -m "fix: x"`);
     check('P4 --git-dir=<repo>/.git resolves the veto to that work tree',
@@ -1201,7 +1234,7 @@ const codexRollout = (dir, callId, code) => {
     // -C form fixed, reached by a different spelling.
     const repo = mkdtempSync(join(tmpdir(), 'tna-cdform-repo-'));
     const cwd = mkdtempSync(join(tmpdir(), 'tna-cdform-cwd-'));
-    seed(repo, VALID, { approve: `cd "${repo}" && git commit -m "fix: x"` });
+    seed(repo, VALID);
     seed(cwd, BLANKET, { gates: false });
     const spaced = runIn(cwd, `cd "${repo}" && git commit -m "fix: x"`);
     check('P7 a `cd <repo> && git commit` is graded against the repo it changes into',
@@ -1295,14 +1328,10 @@ const codexRollout = (dir, callId, code) => {
 }
 
 // ---- S. The flag text is bounded (slim-tna A1) ----
-// The injected flag fires on every prompt the classifier hits — a verbose
-// block is a per-turn token tax (measured 2026-11-30: 671 chars for a
-// two-domain flag, ~170 chars/domain of two-sentence prose). The contract that
-// stays: the keyword-signal honesty line, one load directive per domain, and
-// the "name a false flag and proceed" escape. Everything else is narration the
-// skills themselves already carry.
+// Every classified prompt pays this token tax: keep the honesty line, one load
+// directive per domain, and the false-flag escape; the skills carry the rest.
 {
-  const { code, stdout } = run('{"hook_event_name":"UserPromptSubmit","prompt":"fix the bug, write the test, commit when done"}');
+  const { code, stdout } = run(JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: 'fix the bug, write the test, commit when done', cwd: SCRATCH }), { ...process.env, HOME: SCRATCH, USERPROFILE: SCRATCH });
   const ctx = (() => { try { return JSON.parse(stdout)?.hookSpecificOutput?.additionalContext ?? ''; } catch { return ''; } })();
   check('S1 a multi-domain flag stays inside the context budget',
     code === 0 && ctx.length > 0 && ctx.length <= 450,
@@ -1374,64 +1403,24 @@ The failing expectation goes first; this body must never be injected wholesale.
   rmSync(root, { recursive: true, force: true });
 }
 
-import { checkShortReplies } from './test-fixtures/short-replies.mjs';
 {
-  const gitSeed = (dir) => {
-    for (const args of [['init', '-q'], ['config', 'user.email', 't@t'], ['config', 'user.name', 't']]) gitSpawn(args, { cwd: dir });
-    writeFileSync(join(dir, 'seed.txt'), 'seed\n');
-    gitSpawn(['add', 'seed.txt'], { cwd: dir });
-    gitSpawn(['commit', '-q', '-m', 'seed'], { cwd: dir });
-  };
-  const runPrompt = (dir, prompt, transcript_path) => {
-    const r = spawnSync(process.execPath, [HOOK], {
-      input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt, cwd: dir, transcript_path }),
-      encoding: 'utf8', timeout: 30000,
-    });
-    return { status: r.status, out: String(r.stdout ?? ''), err: String(r.stderr ?? '') };
-  };
-  checkShortReplies({ gitSeed, runPrompt, check });
-  {
-    const repo = mkdtempSync(join(tmpdir(), 'tna-prompt-approve-'));
-    mkdirSync(join(repo, '.trust'), { recursive: true });
-    writeFileSync(join(repo, '.trust', 'tna-gate-state.json'), JSON.stringify({ testPassFresh: true, updatedAt: new Date().toISOString() }));
-    gitSeed(repo);
-    const prep = prepareApproval({ hit: 'git commit', command: 'git commit -m "wip"', target: repo });
-    const exact = runPrompt(repo, `TNA-APPROVE ${prep.fingerprint}`);
-    const art = JSON.parse(readFileSync(join(repo, '.trust', 'action-approvals.json'), 'utf8'));
-    check('U1 exact token prompt records the approval', art.requests[prep.fingerprint]?.status === 'approved' && art.requests[prep.fingerprint]?.approvedVia === 'prompt', JSON.stringify(art.requests[prep.fingerprint] ?? null));
-    check('U2 the capture emits a short confirmation note', /approval recorded/i.test(exact.out), exact.out.slice(0, 200));
-    const commit = spawnSync(process.execPath, [HOOK], {
-      input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git commit -m "wip"' }, cwd: repo }),
-      encoding: 'utf8', timeout: 30000,
-    });
-    check('U3 the captured approval lets the matching commit through once', !/"permissionDecision"\s*:\s*"deny"/.test(String(commit.stdout ?? '')), String(commit.stdout).slice(0, 200));
-    const again = spawnSync(process.execPath, [HOOK], {
-      input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git commit -m "wip"' }, cwd: repo }),
-      encoding: 'utf8', timeout: 30000,
-    });
-    check('U4 the second attempt is denied (one-shot consumed)', /"permissionDecision"\s*:\s*"deny"/.test(String(again.stdout ?? '')), String(again.stdout).slice(0, 200));
-    rmSync(repo, { recursive: true, force: true });
-  }
-  {
-    const repo = mkdtempSync(join(tmpdir(), 'tna-prompt-prose-'));
-    mkdirSync(join(repo, '.trust'), { recursive: true });
-    writeFileSync(join(repo, '.trust', 'tna-gate-state.json'), JSON.stringify({ testPassFresh: true, updatedAt: new Date().toISOString() }));
-    gitSeed(repo);
-    const prep = prepareApproval({ hit: 'git commit', command: 'git commit -m "wip"', target: repo });
-    runPrompt(repo, `please approve TNA-APPROVE ${prep.fingerprint} thanks`);
-    const art = JSON.parse(readFileSync(join(repo, '.trust', 'action-approvals.json'), 'utf8'));
-    check('U5 prose around the token does NOT approve', art.requests[prep.fingerprint]?.status === 'pending', JSON.stringify(art.requests[prep.fingerprint] ?? null));
-    rmSync(repo, { recursive: true, force: true });
-  }
-  {
-    const repo = mkdtempSync(join(tmpdir(), 'tna-prompt-unknown-'));
-    mkdirSync(join(repo, '.trust'), { recursive: true });
-    const r = runPrompt(repo, 'TNA-APPROVE 0123456789abcdef01234567');
-    check('U6 unknown fingerprint keeps the hook fail-open (exit 0, no crash)', r.status === 0, `status=${r.status} err=${r.err.slice(0, 200)}`);
-    rmSync(repo, { recursive: true, force: true });
-  }
+  const repo = mkdtempSync(join(tmpdir(), 'tna-prompt-plain-'));
+  mkdirSync(join(repo, '.trust'), { recursive: true });
+  const transcript = join(repo, 'chat.jsonl');
+  writeFileSync(transcript, JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'PENDING APPROVAL (live): approve git commit?' }] } }) + '\n');
+  writeFileSync(join(repo, '.trust', 'tna-gate-state.json'), JSON.stringify({
+    testPassFresh: true, command: 'node scripts/x.test.mjs', ...bindingFields(repo), updatedAt: new Date().toISOString(),
+  }));
+  const r = spawnSync(process.execPath, [HOOK], {
+    input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: 'oke lakukan', cwd: repo, transcript_path: transcript }),
+    encoding: 'utf8', timeout: 30000,
+    env: { ...process.env, HOME: repo, USERPROFILE: repo, APPDATA: repo, CLAUDE_PLUGIN_ROOT: '' },
+  });
+  check('U1 a natural confirmation neither records an approval nor prints an approval note',
+    r.status === 0 && !/approval recorded|PENDING APPROVAL/i.test(String(r.stdout ?? '')),
+    `status=${r.status} out=${String(r.stdout ?? '').slice(0, 200)}`);
+  rmSync(repo, { recursive: true, force: true });
 }
-
 
 // ---- V. Opening-time obligation stamping (F1/F24) ----
 // A MANDATORY-domain classification at UserPromptSubmit IS the unit opening —
@@ -1470,6 +1459,37 @@ import { checkShortReplies } from './test-fixtures/short-replies.mjs';
 
   const hitDomains = stampCase('write tests for the parser', ALL);
   check('V4 the stamp names the classified domains', Array.isArray(hitDomains.state?.obligationDomains) && hitDomains.state.obligationDomains.length > 0, JSON.stringify(hitDomains.state));
+}
+
+// ---- W. The prompt context never carries an approval offer ----
+{
+  const repo = mkdtempSync(join(tmpdir(), 'tna-gate-prompt-'));
+  const ctx = buildPromptContext('hello there', repo);
+  check('W1 the prompt context carries no PENDING APPROVAL injection',
+    !/PENDING APPROVAL|approval recorded|owner consent required/i.test(String(ctx)),
+    String(ctx).slice(-500));
+  rmSync(repo, { recursive: true, force: true });
+}
+
+// ---- X. Release-artifact writes are ordinary writes (approval surface removed) ----
+{
+  const repo = mkdtempSync(join(tmpdir(), 'tna-release-gate-'));
+  mkdirSync(join(repo, 'plugin'), { recursive: true });
+  writeFileSync(join(repo, 'plugin', 'plugin.json'), JSON.stringify({ name: 'tna', version: '1.2.0' }, null, 2) + '\n');
+  const payload = {
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Write',
+    tool_input: { file_path: 'plugin/plugin.json', content: JSON.stringify({ name: 'tna', version: '1.2.1' }, null, 2) + '\n' },
+    cwd: repo,
+  };
+  const r = spawnSync(process.execPath, [HOOK], {
+    input: JSON.stringify(payload), encoding: 'utf8', timeout: 30000,
+    cwd: repo, env: { ...process.env, HOME: repo, USERPROFILE: repo },
+  });
+  check('X1 a version bump is not blocked or gated by approval',
+    !/release artifact write denied|PENDING APPROVAL/i.test(String(r.stdout ?? '')) && r.status === 0,
+    `${r.status} ${r.stdout}`);
+  rmSync(repo, { recursive: true, force: true });
 }
 
 process.exit(failures ? 1 : 0);

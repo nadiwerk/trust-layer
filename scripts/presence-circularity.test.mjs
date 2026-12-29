@@ -111,8 +111,14 @@ for (const harness of ['gemini', 'antigravity', 'devin']) {
     mkdirSync(binDir, { recursive: true });
     const binName = harness === 'devin' ? 'devin' : harness === 'antigravity' ? 'agy' : 'gemini';
     for (const name of new Set([binName, harness === 'antigravity' ? 'antigravity' : binName])) {
-      writeFileSync(join(binDir, name), '#!/bin/sh\n');
-      chmodSync(join(binDir, name), 0o755);
+      // Windows PATH resolution needs an executable extension (PATHEXT); POSIX
+      // needs an executable bit. Plant the platform's shape so the control
+      // exercises the real resolution path on both.
+      if (process.platform === 'win32') writeFileSync(join(binDir, `${name}.CMD`), '@echo off\r\n');
+      else {
+        writeFileSync(join(binDir, name), '#!/bin/sh\n');
+        chmodSync(join(binDir, name), 0o755);
+      }
     }
     const entry = evaluate(fx, harness, binDir);
     check(`${harness} P3 control: a real binary on PATH is independent presence even over pure residue wiring`,

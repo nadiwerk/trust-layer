@@ -96,7 +96,9 @@ around them instead of discovering them mid-session:
    grades staleness — revoke by deleting the `[hooks.state."trust-no-agent…"]`
    sections or disabling the plugin. The residual caveat: any payload edit
    outside the installer (a manual cache edit) still requires re-convergence
-   for trust to match, fail-closed.
+   for trust to match, fail-closed. When `CODEX_HOME` is set, the trust writer,
+   readiness checks, plugin-cache discovery, onboarding detection/skills, and
+   doctor checks all resolve `$CODEX_HOME` instead of `~/.codex`.
 4. **Eval-cell input injection is a gated action family (F30b, 2026-12-16).**
    omp eval cells expose typed namespaces — `computer.*` (desktop actuation)
    and `browser.*` (web automation) — whose calls cross into the host with no
@@ -104,14 +106,14 @@ around them instead of discovering them mid-session:
    irreversible-by-environment, so the taxonomy treats actuation verbs as
    irreversible actions: `computer.{click,control,takeover,run}` and
    `browser.{click,dblclick,fill,press,eval,selectSelector}` synthesize
-   `<ns> <verb>` candidates that flow through the same evidence + sign-off
+   `<ns> <verb>` candidates that flow through the same evidence gate
    machinery as `git commit` (`browser.eval` is the highest-severity surface —
    arbitrary JS inside the authenticated page). Observation verbs
    (screenshot/navigate/hover/scroll/move) and the read-mostly `dsm` surface
    stay open by the same doctrine that keeps `git status` open. Residual
    limits, stated honestly: a call whose target is a variable rather than a
-   literal synthesizes the bare family candidate, so its approval covers that
-   verb family in the same home+cwd scope for the approval TTL; and the `dsm`
+   literal synthesizes the bare family candidate, so the evidence gate grades
+   that verb family in the same home+cwd scope; and the `dsm`
    surface's `Database` constructor semantics are not fully censused — unknown
    surfaces fail open by doctrine and are flagged for re-measurement if omp
    ships write verbs there. pi exposes no such namespaces (census 2026-12-15),
@@ -158,7 +160,7 @@ around them instead of discovering them mid-session:
 
 ## Veto guarantee per harness (veto vs audit-only)
 
-**The enforcement adapter matrix — no single harness API carries it.** One adapter per harness, same boundary: irreversible actions need sign-off plus fresh evidence, and words alone never gate. Sign-off is mechanical since the commit-signoff hardening batch: a one-shot, fingerprint-bound approval artifact with capture at the prompt seam — the full workflow, the exact-token rule, and the local-artifact residual live in [docs/commit-signoff.md](commit-signoff.md). The wiring per harness: opencode's `tool.execute.before` deny-by-throw veto plus its `execute.after` recorder; the Claude/Codex `PreToolUse` hook (same shared state file); omp's and pi's `tool_call` block hook plus `tool_result` recorder; dsh's cordis plugin on the `tools/pre-execute` waterfall plus `tools/result`. On harnesses whose `PostToolUse` never fires (Codex 0.163.0, a platform limit), the evidence half opens only through `scripts/record-test-evidence.mjs --run/--from-log` — a deny there is a wall with a named door, so teach the door; the sign-off half still needs its own approval either way. Where no adapter can run, the router's inline `Loaded:` fallback is the only layer and its gap stays countable, never silent.
+**The enforcement adapter matrix — no single harness API carries it.** One adapter per harness, same boundary: irreversible actions need fresh test evidence, and words alone never gate. A covered action is refused until the target directory holds a fresh passing test run; the denial names `node scripts/record-test-evidence.mjs --run <test command>`. There is no approval artifact or natural-reply capture: the harness gate opens on content-bound fresh evidence. Iron Law 4's human sign-off obligation for irreversible actions remains the agent's obligation; the harness veto does not record or enforce that sign-off. The wiring per harness: opencode's `tool.execute.before` deny-by-throw veto plus its `execute.after` recorder; the Claude/Codex `PreToolUse` hook (same shared state file); omp's and pi's `tool_call` block hook plus `tool_result` recorder; dsh's cordis plugin on the `tools/pre-execute` waterfall plus `tools/result`. On harnesses whose `PostToolUse` never fires (Codex 0.163.0, a platform limit; re-probed working on Codex 0.180.0 on 2026-12-28), evidence opens only through `scripts/record-test-evidence.mjs --run` — a deny there is a wall with a named door, so teach the door. Where no adapter can run, the router's inline `Loaded:` fallback is the only layer and its gap stays countable, never silent.
 
 Skill routing and AGENTS.md work on every harness above; the *veto* — refusing an irreversible tool call before it runs — does not. Read this table before relying on it:
 
@@ -166,17 +168,17 @@ Skill routing and AGENTS.md work on every harness above; the *veto* — refusing
 |---|---|---|
 | opencode V2 | `execute.before` deny-by-throw + `execute.after` evidence (`ctx.storage`); one rule [doc](opencode-wiring.md) | veto (proven live 2026-10-13 on a beta/dev build self-reporting v2.0.27: 4 denials + allowed — no stable 2.x exists on npm, F12; superseded by the F9 V2 port) |
 |  Claude Code  |  `PreToolUse` exit-0 stdout-JSON `hookSpecificOutput.permissionDecision:"deny"` over the shared project state + `PostToolUse` evidence recorder (both wired by `plugin/hooks/hooks.json`; the manifest's `matcher` is `Bash` or `PowerShell` — see known limit 1)  | veto (**proven live** 2026-10-22/23 on the plugin payload; deny shape moved to hookSpecificOutput.permissionDecision and re-proven live 2026-11-03 on Claude 2.1.316 — receipts: docs/evidence/claude-veto.md) |
-| Codex | `PreToolUse` via the Codex-native manifest `plugin/.codex-plugin/plugin.json` (`"hooks": [ … ]`), shared project state | veto (**re-proven live** 2026-10-24 on codex 0.163.0 — PreToolUse denies, but PostToolUse never spawns on that build, so the evidence half opens through the explicit record-test-evidence door (sign-off still required); re-probe on a credentialed machine is one command: scripts/codex-reprobe.mjs — receipts: docs/evidence/codex-veto.md) |
+| Codex | `PreToolUse` + `PostToolUse` via the Codex-native manifest `plugin/.codex-plugin/plugin.json` (`"hooks": [ … ]`), shared project state | veto (**re-proven live** 2026-10-24 on codex 0.163.0; **recorder re-probed live 2026-12-28 on codex 0.180.0: PreToolUse 1x, PostToolUse 1x, automatic evidence path active**; on 0.163.0 PostToolUse never spawned so evidence opens through the explicit record-test-evidence door — receipts: docs/evidence/codex-veto.md) |
 | OMO | `load_skills` delegation load + ledger audit | audit-only (no tool veto known) |
 | omp | `tool_call` block hook at `~/.omp/agent/hooks/pre/tna-veto.ts` + `tool_result` evidence recorder (self-contained adapter, `veto-hooks/omp/`) | veto (**proven live** 2026-10-25 on omp 18.10.4, two-sided: -C laundered commit denied, green run -> allowed, landed f7fb0e6; twelve-fix round same day — receipts: docs/evidence/omp-veto.md) |
 | pi | `tool_call` block hook at `.pi/extensions/tna-veto.ts` + `tool_result` evidence recorder (self-contained adapter, `veto-hooks/pi/`) | veto (**proven live** 2026-10-25 on pi 1.4.0, two-sided: denied then allowed, landed e36d01c; recorder repaired same round — receipts: docs/evidence/pi-veto.md) |
 | DeepSeek Harness (dsh) | cordis plugin on the `tools/pre-execute` waterfall returning `{ kind: 'deny', reason }` + `tools/result` evidence recorder (`veto-hooks/dsh/tna-veto.mjs`, loaded by path from the profile's `cordis.patch.yml`) | veto (**proven live** 2026-10-25 on dsh headless, ACP profiles, and the composed web surface — deny then allow; ten-fix round same day — receipts: docs/evidence/dsh-veto.md) |
 | Devin | user-level `PreToolUse`/`PostToolUse` hook layer → `veto-hooks/devin/hook.mjs` adapter → `plugin/scripts/gate-hook.mjs` (the adapter maps Devin tool names, translates `{success, output, error}` responses, and rewrites the deny JSON into Devin's `{"decision":"block"}` contract) | veto (**proven live** 2026-11-24, two-sided: denied without fresh test evidence, allowed after record-test-evidence, landed 6cbd4b5; the run found+closed a payload-cwd fail-open hole — receipts: docs/evidence/devin-veto.md) |
-| Antigravity CLI (`agy`) | `.agents/hooks.json` (project) or `~/.gemini/config/hooks.json` (global) `PreToolUse`/`PostToolUse` command hooks → `veto-hooks/antigravity/hook.mjs` adapter → `plugin/scripts/gate-hook.mjs` (camelCase payload: `toolCall.{name,args}`, shell under `args.CommandLine`; deny is `{"decision":"deny","reason"}` — and a missing/garbled/crashed hook output is read as a DENY, so the adapter prints an explicit allow on the pass path) | veto (**proven live** 2026-11-24 on agy 1.5.14, two-sided: `git commit` denied without evidence with the real gate reason surfacing, `node probe.test.mjs` through `run_command` recorded `testPassFresh` via the PostToolUse recorder, the same commit then passed the gate and failed only on git's own unstaged-changes error; the run also found+closed the `run_command`-not-in-`SHELL_TOOLS` recorder hole via the adapter's TOOL_MAP — real payloads in `.scratch/agy-dump.jsonl`); mandatory-gate at the prompt seam (v1.1.0: `PreInvocation` carries `lastUserInput` on invocationNum 0, injection is the strict `injectSteps[].systemMessage.systemMessage` schema — unknown keys invalidate the whole output; live-proven 2026-12-10 on agy 1.5.16 with a secret-word round trip; `UserPromptSubmit` never fires — probe capture confirmed only the 6 lifecycle/tool events; mid-turn re-injection suppressed by the invocationNum gate) |
+| Antigravity CLI (`agy`) | `.agents/hooks.json` (project) or `~/.gemini/config/hooks.json` (global) `PreToolUse`/`PostToolUse` + flat `PreInvocation`/`Stop` command hooks → `veto-hooks/antigravity/hook.mjs` adapter → `plugin/scripts/gate-hook.mjs` (camelCase payload: `toolCall.{name,args}`, shell under `args.CommandLine`; deny is `{"decision":"deny","reason"}` — and a missing/garbled/crashed hook output is read as a DENY, so the adapter prints an explicit allow on the pass path; `PreInvocation` delivers the turn-start floor + prompt advisory on invocationNum 0) | veto (**proven live** 2026-11-24 on agy 1.5.14, two-sided: `git commit` denied without evidence with the real gate reason surfacing, `node probe.test.mjs` through `run_command` recorded `testPassFresh` via the PostToolUse recorder, the same commit then passed the gate and failed only on git's own unstaged-changes error; the run also found+closed the `run_command`-not-in-`SHELL_TOOLS` recorder hole via the adapter's TOOL_MAP — real payloads in `.scratch/agy-dump.jsonl`); mandatory-gate at the prompt seam (v1.1.0: `PreInvocation` carries `lastUserInput` on invocationNum 0, injection is the strict `injectSteps[].systemMessage.systemMessage` schema — unknown keys invalidate the whole output; live-proven 2026-12-10 on agy 1.5.16 with a secret-word round trip; `UserPromptSubmit` never fires — probe capture confirmed only the 6 lifecycle/tool events; mid-turn re-injection suppressed by the invocationNum gate) |
 | Gemini CLI | `.gemini/settings.json` `hooks.BeforeTool`/`AfterTool` → `veto-hooks/gemini/hook.mjs` adapter → `plugin/scripts/gate-hook.mjs` (snake_case payload already gate-shaped; the adapter renames `BeforeTool`→`PreToolUse`, `AfterTool`→`PostToolUse`; deny is `{"decision":"deny","reason"}` or exit 2, empty+exit 0 = allow) | veto (doc-first + adapter self-tested against the real gate; **live check open** — free-tier auth closed 2026-06-18, `IneligibleTierError: migrate to the Antigravity suite` measured 2026-11-24 on gemini 0.66.0; live proof owed on an API-key/licensed install) |
 | Current API harness (this session: tool-calling API, subagent without skill-loading, no prompt/tool-hook surface observed) | no veto wired — enforcement falls back to prose + ledger audit | audit-only (live 2026-10-12: veto log empty, meter "no data yet", self-trigger gap applies) |
 
-A veto without a live proof is a proposal, not a guarantee: a row stays doc-first and degrades to WARN (never hostable-by-assertion) until a run on that harness shows the denial firing **and** the gate opening again after sign-off plus fresh evidence. Every other harness's install section in docs/installation.md states which of the two levels it wires.
+A veto without a live proof is a proposal, not a guarantee: a row stays doc-first and degrades to WARN (never hostable-by-assertion) until a run on that harness shows the denial firing **and** the gate opening again after fresh evidence. Every other harness's install section in docs/installation.md states which of the two levels it wires.
 
 **Devin evidence-recorder probe, 2026-12-05:** in this live Windows session, an unpiped green `node scripts/vacuous-success-guard.test.mjs` run and an unpiped red `node scripts/__definitely-missing.test.mjs` run both left `.trust/tna-gate-state.json` byte-identical (`source: record-receipt`, older timestamp). The PreToolUse veto is active in the same session, but automatic PostToolUse evidence capture is therefore not proven and not observable here. Treat explicit `record-test-evidence.mjs --run ...` as the working door on Devin until a captured payload proves that a real exit signal reaches the adapter.
 
@@ -190,15 +192,15 @@ discipline while looking installed. Audited 2026-10-25; Devin/agy/Gemini
 columns added 2026-11-24 when their adapters gained a mechanical install path:
 | Layer | What it does | opencode | Claude Code | Codex | omp | pi | dsh | Devin | agy | Gemini |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **floor** — router's Iron Laws + MANDATORY section injected each session/compaction | rules survive a harness that drops AGENTS.md | `ctx` injection | `SessionStart` (fires again with `source:"compact"`) | `SessionStart` (fires again with `source:"compact"`) | `tna-discipline.ts` (`session_start`, `before_agent_start`) | `tna-discipline.ts` (`before_agent_start`, `session_compact`) | dsh reads `AGENTS.md` natively; `tna-discipline.mjs` adds the rest | `SessionStart` → adapter `reinject` (emits `additionalContext`; reads the project's own router files) | — (no proven floor surface) | — (no proven floor surface) |
-| **mandatory-gate** — each prompt classified against expect-fail / root-cause / receipts | the trigger matrix fires mechanically, not by model initiative | hook | `UserPromptSubmit` | `UserPromptSubmit` | `tna-discipline.ts` | `tna-discipline.ts` | `tna-discipline.mjs` (`agent/pre-step`) | `UserPromptSubmit` → adapter `gate-hook` | — PreInvocation wired v1.1.0: flat lifecycle entry, strict injectSteps output, invocationNum-0 debounce | `BeforeAgent` → adapter `gate-hook` (wired v1.1.0; payload carries `prompt`, output `hookSpecificOutput.additionalContext`) |
-| **veto** — irreversible action without sign-off + fresh evidence refused | Iron Law 4 is enforced, not suggested | plugin throw | `PreToolUse` | `PreToolUse` | `tna-veto.ts` | `tna-veto.ts` | `tna-veto.mjs` (`tools/pre-execute`) | `PreToolUse` → adapter `gate-hook` (`exec`→`bash`) | `PreToolUse` → adapter (`run_command`→`bash`) | `BeforeTool` → adapter (`run_shell_command`→`bash`) |
-| **done-gate** — completion claim with no verifying tool call flagged | Iron Law 3 is enforced, not suggested | `session.idle` / `session.execution.succeeded` flag + corrective re-prompt (no blocking Stop event in opencode V2) | `Stop` hook (`done-gate-claude.mjs`; blocks, live-proven 2026-12-04) | — | `tna-receipts-gate.ts` (`session_stop`) | `tna-discipline.ts` (`agent_before_settle`) | `tna-discipline.mjs` (`agent/pre-step`) | Stop wired v1.1.0: done-gate-devin.mjs state machine (SessionStart resets, PostToolUse observes writes/verify-runs, Stop evaluates + blocks; pins D1-D11) | — | — |
+| **floor** — router's Iron Laws + MANDATORY section injected each session/compaction | rules survive a harness that drops AGENTS.md | `ctx` injection | `SessionStart` (fires again with `source:"compact"`) | `SessionStart` (fires again with `source:"compact"`) | `tna-discipline.ts` (`session_start`, `before_agent_start`) | `tna-discipline.ts` (`before_agent_start`, `session_compact`) | `tna-discipline.mjs` (`agent/pre-step` injects the canonical floor from the project router; dsh reads `AGENTS.md` natively too) | `SessionStart` → adapter `reinject` (emits `additionalContext`; reads the project's own router files) | `PreInvocation` → adapter → `gate-hook` `SessionStart` at invocationNum 0 (adapter-tested G9; **live proof pending**) | — (no proven floor surface) |
+| **mandatory-gate** — each prompt classified against expect-fail / root-cause / receipts | the trigger matrix fires mechanically, not by model initiative | hook | `UserPromptSubmit` | `UserPromptSubmit` | `tna-discipline.ts` | `tna-discipline.ts` | `tna-discipline.mjs` (`agent/pre-step`) | `UserPromptSubmit` → adapter `gate-hook` | PreInvocation wired v1.1.0: flat lifecycle entry, strict injectSteps output, invocationNum-0 debounce; also delivers the floor | `BeforeAgent` → adapter `gate-hook` (wired v1.1.0; payload carries `prompt`, output `hookSpecificOutput.additionalContext`) |
+| **veto** — irreversible action without fresh evidence refused | Iron Law 4 is enforced, not suggested | plugin throw | `PreToolUse` | `PreToolUse` | `tna-veto.ts` | `tna-veto.ts` | `tna-veto.mjs` (`tools/pre-execute`) | `PreToolUse` → adapter `gate-hook` (`exec`→`bash`) | `PreToolUse` → adapter (`run_command`→`bash`) | `BeforeTool` → adapter (`run_shell_command`→`bash`) |
+| **done-gate** — completion claim with no verifying tool call flagged | Iron Law 3 is enforced, not suggested | `session.idle` / `session.execution.succeeded` flag + corrective re-prompt (no blocking Stop event in opencode V2) | `Stop` hook (`done-gate-claude.mjs`; blocks, live-proven 2026-12-04) | — (no turn-end hook in the 0.180.0 hook event enum; `postToolUse` cannot block a stop) | `tna-receipts-gate.ts` (`session_stop`) | `tna-discipline.ts` (`agent_before_settle`) | `tna-discipline.mjs` (`agent/pre-step`) | Stop wired v1.1.0: done-gate-devin.mjs state machine (SessionStart resets, PostToolUse observes writes/verify-runs, Stop evaluates + blocks; pins D1-D11) | `Stop` wired 2026-12-24: `done-gate-antigravity.mjs` returns `{"decision":"continue"}` to re-enter the loop, loop-guarded by `continuationActive` (adapter-tested G1-G9; **live proof pending**) | — |
 | **ledger append-only** — `write`/`edit` to `.trust/progress.txt` refused | the private history cannot be clobbered | `action-gate` | `action-gate` | `action-gate` | `tna-veto.ts` | `tna-veto.ts` | `tna-veto.mjs` | `action-gate` (`write` passthrough) | `action-gate` (`write_to_file`→`write`) | `action-gate` (`write_file`→`write`, `replace`→`edit`) |
 
-**Antigravity auth wall + version drift (measured 2026-12-15, Ruling).** agy 1.5.30 demands Google OAuth (print mode halts at the consent URL) or a real `GEMINI_API_KEY` — an OpenAI-completions-shaped proxy cannot substitute (wrong protocol family, no Gemini models); custom-provider env vars are not honored. Resolution on machines without Google auth: **wiring-proven-only** — the adapter contract is deterministic-verified at the boundary (two-sided veto, recorder, ledger, PreInvocation seam) and byte-identical to canonical, but live in-session behavior is unproven. Drift note: proofs of record are agy 1.5.14/1.5.16; 1.5.30 is contract-verified but not live-measured. Re-verify live if auth ever lands.
+**Antigravity auth wall + version drift (measured 2026-12-15, Ruling).** agy 1.5.30 demands Google OAuth (print mode halts at the consent URL) or a real `GEMINI_API_KEY` — an OpenAI-completions-shaped proxy cannot substitute (wrong protocol family, no Gemini models); custom-provider env vars are not honored on that build. **Update (measured 2026-12-25 on agy 1.6.4):** the CLI honors its model-gateway env seam — `AGY_LLM_GATEWAY_URL`, `AGY_LLM_GATEWAY_API_KEY`, `AGY_LLM_GATEWAY_WIRE_PROTOCOL=openai`, `AGY_LLM_GATEWAY_MODELS` — so an OpenAI-compatible provider profile whose base ends in `/v1` (for example a BYOK gateway profile with a compatible model) runs `agy -p` headless without Google OAuth, with the hooks (PreInvocation, PreToolUse, PostToolUse, Stop) firing normally; the floor and veto were observed live in that mode. Resolution on machines with neither Google auth nor a gateway profile: **wiring-proven-only** — the adapter contract is deterministic-verified at the boundary (two-sided veto, recorder, ledger, PreInvocation floor + prompt seam, Stop done-gate) and byte-identical to canonical, but live in-session behavior is unproven. Drift note: proofs of record are agy 1.5.14/1.5.16; 1.5.30 is contract-verified; 1.6.4 adds the gateway-seam live path.
 
-**Registry skill recommendations (v1.1.0).** The names-only, budgeted `<tna-skill-rec>` block is parity-checked at the prompt seam: opencode through its prompt hook; Claude/Codex/Devin through `gate-hook`; gemini through `BeforeAgent` → adapter `gate-hook`; omp/pi through `tna-discipline.ts` (`before_agent_start`); dsh through `tna-discipline.mjs` (`agent/pre-step`, opening step only). Behavioral pins live in `scripts/tna-parity-v2.test.mjs`, `scripts/onboarding-layers.test.mjs` (AC6i2 devin, AC8g-AC8j gemini), `scripts/pi-discipline.test.mjs` (V4-V6), `scripts/omp-fixlist.test.mjs` (O12), and `scripts/dsh-discipline.test.mjs` (Y5-Y7), and `scripts/gemini-hook.test.mjs` (G7). Gemini joined the parity set in v1.1.0 through `BeforeAgent`; agy joined through `PreInvocation` (flat lifecycle wiring, strict `injectSteps` output, invocationNum-0 debounce — pins in `scripts/antigravity-hook.test.mjs` G8 and `scripts/onboarding-layers.test.mjs` AC7h-AC7k). Every harness with any prompt surface now carries the recommendations at that seam; harnesses without one are named as audit-only above.
+**Registry skill recommendations (v1.1.0).** The names-only, budgeted `<tna-skill-rec>` block is parity-checked at the prompt seam: opencode through its prompt hook; Claude/Codex/Devin through `gate-hook`; gemini through `BeforeAgent` → adapter `gate-hook`; omp/pi through `tna-discipline.ts` (`before_agent_start`); dsh through `tna-discipline.mjs` (`agent/pre-step`, opening step only). Behavioral pins live in `scripts/tna-parity-v2.test.mjs`, `scripts/onboarding-layers.test.mjs` (AC6i2 devin, AC8g-AC8j gemini), `scripts/pi-discipline.test.mjs` (V4-V6), `scripts/omp-fixlist.test.mjs` (O12), and `scripts/dsh-discipline.test.mjs` (Y5-Y7), and `scripts/gemini-hook.test.mjs` (G7). Gemini joined the parity set in v1.1.0 through `BeforeAgent`; agy joined through `PreInvocation` (flat lifecycle wiring, strict `injectSteps` output, invocationNum-0 debounce; turn start also carries the canonical floor — pins in `scripts/antigravity-hook.test.mjs` G8-G9 and `scripts/onboarding-layers.test.mjs` AC7h-AC7k). Every harness with any prompt surface now carries the recommendations at that seam; harnesses without one are named as audit-only above.
 
 Live evidence for the layers added on 2026-10-25:
 
@@ -315,24 +317,87 @@ on the record as the date the run was owed by, not a still-open deadline.
 All rows above were verified against each harness's official documentation and repositories. Two verification waves: 2026-08-31 (OMO, Hermes Agent, omp/Senpi, OpenClaw) and a follow-up wave (Codex, [Claude Code] CLI, Gemini CLI, Zed). Items marked "unverified", "unknown", or "no evidence found" are stated as such — they were not assumed to be absent. A cross-tool note from the second wave: all Agent Skills standard tools converge on `~/.agents/skills/` + `.agents/skills/` as the shared path — that, alongside AGENTS.md, is the actual interoperability seam.
 
 Rows marked **live** were additionally executed end-to-end on that harness: OMO (this repo's daily driver; full eval battery in `evals/scenarios.md`), omp (install + smoke + task fan-out + /review, 2026-09-03), Codex (full 5-dimension audit on a repo copy, 2026-09-03), and ZCode (full 12-finding audit with 4 parallel dimension reviewers, 2026-09-03). These are receipts, not capability claims — a harness without a live row has been verified against docs only. The `evals/scenarios.md` scenario 13 self-trigger battery is the standing per-harness receipt; ZCode's 9-run run is pending there.
-## Tool-output compression (input axis of the context budget)
+## Tool-output compression (mandatory layer)
 
-`scripts/output-trim.mjs` compresses oversized tool results deterministically
-(scrub → elide with error salvage → per-session dedup; full output spills to
-`.trust/output-trim-spill/`). Wiring per hook contract:
+`output-trim` is one of the seven required readiness layers, on par with
+floor/veto/done-gate. `scripts/output-trim.mjs` compresses oversized tool
+results deterministically (scrub → elide with error salvage → per-session
+dedup; full output spills to `.trust/output-trim-spill/`). Onboarding installs
+and wires it by default for every harness with a supported seam and `--refresh`
+repairs it; doctor grades it per harness. Wiring per harness:
 
-- **Output rewritable** (Claude-family `updatedToolOutput`, Copilot
-  `modifiedResult`): run it as a PostToolUse hook on the stdin payload — it
-  emits the documented JSON shape for each.
-- **Output not rewritable** (Devin): PreToolUse `updatedInput` wraps the
-  command in a run-and-compress shell wrapper — compression moves to the
-  source; only trimmed text reaches the model.
-- **execute.after** (OpenCode): the vendored engine in the tna-gate plugin
-  (`output-trim/output-trim-compress.js` via `output-trim-hook.mjs`) mutates
-  `event.result` directly, with `/output-trim` on|off|status.
+- **Claude Code / Claude-family** (`updatedToolOutput`) and **Copilot**
+  (`modifiedResult`): PostToolUse hook on the stdin payload. The Claude
+  manifest's second PostToolUse group runs `output-trim.mjs` for
+  `Bash|PowerShell|Grep|Glob|WebFetch|WebSearch|Agent|Task`; the read/write/edit
+  family never reaches it.
+- **OpenCode**: the shared engine (`output-trim-runtime.mjs` +
+  `output-trim-core.mjs` via `output-trim-hook.mjs`) mutates `event.result` on
+  `tool.execute.after`, preserving OpenCode's flag/config mode and state-dir
+  semantics. The `/output-trim` slash command does not exist on stable 1.19.x;
+  the kill switches below do.
+- **OMP / Pi**: the installed veto adapter replaces oversized `tool_result`
+  content through the bundled trim engine, preserving non-text blocks; spill,
+  dedup, and stats stay under the project `.trust`.
+- **DSH**: the installed adapter's `tools/post-execute` hook returns
+  `{kind:'accept', content}` with the trimmed text, preserving non-text shape
+  and metadata.
+- **Devin**: the `PreToolUse` `output-trim` target in
+  `veto-hooks/devin/hook.mjs` returns `updatedInput` wrapping supported shell
+  commands in `output-trim.mjs --wrap --b64 …`; the wrapper runs the original
+  command, trims stdout/stderr at the source, and preserves the child exit
+  code (adapter-tested).
+- **Codex (0.180.0) and Droid (1.42.0)**: the plugin manifest's PreToolUse
+  output-trim group returns `hookSpecificOutput` with
+  `permissionDecision:"allow"` and `updatedInput.command` set to the same
+  wrapper. Live-probed 2026-12-28: `updatedInput` alone was ignored/rejected
+  on both binaries, with `permissionDecision:"allow"` it worked, and a gate
+  hook deny still won over allow in either order.
+- **Antigravity / Gemini**: no output-rewrite or `updatedInput` seam on the
+  binary → doctor reports `output-trim: unsupported`.
 
 Invariants, enforced rather than defaulted: the read/write/edit tool family
 is never compressed (its output feeds exact-match edits); error lines are
-salvaged verbatim from any elided middle; `OUTPUT_TRIM=0` and
-`.trust/output-trim.json {"enabled": false}` both kill it; every failure
-path is fail-open.
+salvaged verbatim from any elided middle; `OUTPUT_TRIM=0`,
+`.trust/output-trim.json {"enabled": false}`, and OpenCode's
+`.output-trim-active` `off` / config `defaultMode:"off"` kill it; every failure
+path is fail-open. A kill-switch-disabled layer is a blocking readiness state
+(doctor grades `partial`, matrix shows missing), not a silent `declined`;
+consent-declined hooks still grade `declined`.
+
+## Capability matrix — the 8 active harnesses
+
+Doctor grades seven required layers per harness (see `docs/installation.md`
+"Doctor runbook"); this matrix is the per-harness capability map behind that
+verdict. `—` = no supported surface on that harness (doctor prints
+`unsupported`, never a defect); everything else is implemented by the adapter
+named. Consent can still decline a layer (`hooks`, `evidenceGate`), which
+doctor reports as `declined` — a visible decision, never silence. Devin is
+wired through its user-level adapter for all seven layers (output-trim
+adapter-tested); Gemini supports five of the seven, with floor, done-gate, and
+output-trim `unsupported`.
+
+| Capability | Claude Code | Codex | Antigravity (agy) | DSH | OpenCode | Pi | Droid | OMP |
+|---|---|---|---|---|---|---|---|---|
+| **floor** — Iron Laws + MANDATORY injected each session/compaction | `SessionStart` gate-hook (re-fires `source:"compact"`) | `SessionStart` gate-hook | `PreInvocation` adapter → gate-hook `SessionStart` (invocationNum 0; adapter-tested, live proof pending) | `tna-discipline.mjs` `agent/pre-step` | `experimental.chat.system.transform` | `tna-discipline.ts` `before_agent_start` | `SessionStart` gate-hook | `tna-discipline.ts` `before_agent_start` |
+| **mandatory-gate** — prompt classified per MANDATORY domain | `UserPromptSubmit` gate-hook | `UserPromptSubmit` gate-hook | `PreInvocation` (wired; floor + prompt advisory) | `agent/pre-step` | `chat.message` decoration | `before_agent_start` | `UserPromptSubmit` gate-hook | `before_agent_start` |
+| **veto** — irreversible action needs fresh evidence | `PreToolUse` gate-hook | `PreToolUse` gate-hook | `PreToolUse` (wired) | `tools/pre-execute` | `tool.execute.before` (deny by throw) | `tool_call` | `PreToolUse` gate-hook | `tool_call` |
+| **evidence-recorder** — green test run recorded | `PostToolUse` gate-hook | `PostToolUse` (live-probed working on 0.180.0; explicit door on builds where it never spawns) | `PostToolUse` (wired) | `tools/result` | `tool.execute.after` (`metadata.exit`) | `tool_result` | `PostToolUse` gate-hook | `tool_result` |
+| **done-gate** — completion claim with no verifying call | `Stop` (`done-gate-claude.mjs`) | — | `Stop` (`done-gate-antigravity.mjs`, `{"decision":"continue"}`; adapter-tested, live proof pending) | `agent/pre-step` notice + `agent/turn-stopping` steer in block mode | flag-only (`session.idle` / `session.execution.succeeded`; no Stop seam on the stable line) | `agent_before_settle` | completion-claim gate via the Droid hook adapter | `session_stop` (`tna-receipts-gate.ts`) |
+| **ledger append-only** — `write`/`edit` to `.trust/progress.txt` refused | `PreToolUse` gate-hook | `PreToolUse` gate-hook | `PreToolUse` (wired) | `tools/pre-execute` | action-gate in the plugin | `tool_call` | `PreToolUse` gate-hook | `tool_call` |
+| **output-trim** — oversized tool output compressed deterministically | `PostToolUse` output-trim (`updatedToolOutput`) | `PreToolUse` wrapper (`updatedInput` + allow; live-probed 0.180.0) | — | `tools/post-execute` content replacement | `tool.execute.after` shared engine | `tool_result` content replacement | `PreToolUse` wrapper (`updatedInput` + allow; live-probed 1.42.0) | `tool_result` content replacement |
+| **liveness beacon** — `.trust/tna-enforcement-alive.json` on session start | gate-hook `SessionStart` | gate-hook `SessionStart` | gate-hook via adapter | first `agent/pre-step` per session | `session.created` event | `tna-discipline.ts` `session_start` | gate-hook `SessionStart` | `tna-discipline.ts` `session_start` |
+
+`node scripts/doctor.mjs` reports both dimensions separately: **installation
+readiness** (`full` / `partial` / `declined` / `unsupported`, from these seven
+layers per harness) and **live host proof** (`unattested` / `operator-attested` —
+an operator attestation after a real two-sided deny→allow session, never
+independent verification). Codex lacks a supported done-gate; Antigravity's
+Stop done-gate is adapter-tested with live proof pending; OpenCode's done-gate
+is a logged flag rather than a blocking Stop event. The T4 matrix records two
+documented capability exceptions (owner decision 2026-12-25): `codex/K10` (the
+done-gate case) carries verdict `UNSUPPORTED` because codex 0.180.0 exposes no
+turn-end hook seam, and `opencode/K10` carries `UNSUPPORTED` because stable
+opencode 1.19.6 exposes no blocking Stop or steer-prompt seam; every other
+K1–K13 cell must be PASS to attest. See the doctor runbook in
+`docs/installation.md`.

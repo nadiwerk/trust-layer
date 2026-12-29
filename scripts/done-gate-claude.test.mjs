@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // done-gate-claude.test.mjs — xwf-06 seam tests for the Claude Stop adapter.
-import { normalizeTranscript, stopVerdict } from './done-gate-claude.mjs';
+import { normalizeTranscript, settleVerdict, stopVerdict } from './done-gate-claude.mjs';
 import { doneGateVerdict } from './done-gate.mjs';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
@@ -88,7 +88,7 @@ const noise = JSON.stringify({ type: 'cost-state', foo: 1 });
   let decision = null;
   try { decision = JSON.parse((r.stdout || '').trim()); } catch {}
   check('C7 hook binary emits decision:block as stdout JSON, exit 0',
-    r.status === 0 && decision?.decision === 'block' && /verification/i.test(decision.reason ?? ''),
+    r.status === 0 && decision?.decision === 'block' && /verification|receipt/i.test(decision.reason ?? ''),
     `status=${r.status} stdout=${(r.stdout || '').slice(0, 120)}`);
   rmSync(d, { recursive: true, force: true });
 }
@@ -164,6 +164,58 @@ const droidText = (text) => [{ type: 'text', text }];
   ]);
   check('D4 canonical doneGateVerdict treats execute as evidence',
     v.claim !== null && v.evidence === true, JSON.stringify(v));
+}
+
+// R1: Stop now demands the receipt AND a fresh allowlisted gate, not just any
+// evidence tool. These two cases pin the strictness at the real seam.
+{
+  const msgs = [
+    { type: 'user', text: 'finish it' },
+    { type: 'assistant', content: [{ type: 'text', text: 'Done — all tests pass.' }] },
+  ];
+  const v = settleVerdict(msgs, { commandRuns: [{ command: 'node scripts/validate.mjs', ok: true }], cwd: process.cwd() });
+  check('S1 a claim with a green gate but no receipt is blocked', v.allow === false && /receipt/.test(v.reason), JSON.stringify(v));
+  const receipt = [
+    '**✅ DONE R1 — receipt**',
+    '**Evidence:** `node scripts/validate.mjs` → 0, this turn',
+    '**Open:** none',
+    '**Next:** none',
+  ].join('\n');
+  const ok = settleVerdict([
+    { type: 'user', text: 'finish it' },
+    { type: 'assistant', content: [{ type: 'text', text: receipt }] },
+  ], { commandRuns: [{ command: 'node scripts/validate.mjs', ok: true }], cwd: process.cwd() });
+  check('S2 a claim with the receipt and a fresh allowlisted gate is allowed', ok.allow === true, JSON.stringify(ok));
+}
+
+// R2: correction state and cap (parity with the devin adapter). One
+// correction per debt fingerprint, then allow (anti-loop); cap 4 per session.
+{
+  const state = { corrected: [], corrections: 0 };
+  const noReceipt = [
+    { type: 'user', text: 'finish it' },
+    { type: 'assistant', content: [{ type: 'text', text: 'Done — all tests pass.' }] },
+  ];
+  const opts = { commandRuns: [{ command: 'node scripts/validate.mjs', ok: true }], cwd: process.cwd(), state };
+  const first = settleVerdict(noReceipt, opts);
+  check('R2a first unmet settlement blocks and records a correction fingerprint',
+    first.allow === false && state.corrections === 1 && state.corrected.length === 1,
+    JSON.stringify({ first, state }));
+  const second = settleVerdict(noReceipt, opts);
+  check('R2b the same unmet claim is not blocked twice (fingerprint anti-loop)',
+    second.allow === true && /anti-loop|already/i.test(second.reason) && state.corrections === 1,
+    JSON.stringify({ second, state }));
+  const claims = ['fixed', 'shipped', 'complete', 'resolved', 'finished'];
+  let last = null;
+  for (const claim of claims) {
+    last = settleVerdict([
+      { type: 'user', text: 'finish it' },
+      { type: 'assistant', content: [{ type: 'text', text: `${claim} — all good.` }] },
+    ], opts);
+  }
+  check('R2c the correction cap stops further blocks at 4 per session',
+    last.allow === true && state.corrections <= 4,
+    JSON.stringify({ last, state }));
 }
 
 console.log(fail ? `${fail} FAILURE(S)` : 'ALL PASS');

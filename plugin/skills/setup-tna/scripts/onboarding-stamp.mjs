@@ -10,6 +10,7 @@
 
 const COMPONENTS = ['floor', 'hooks', 'overlays', 'evidenceGate'];
 export { COMPONENTS };
+export const WORKFLOW_CHOICES = Object.freeze(['tna-chain', 'bring-your-own', 'both']);
 
 const REPOSITORY_HOOK_STATES = new Set(['active', 'absent', 'unsupported', 'declined']);
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;

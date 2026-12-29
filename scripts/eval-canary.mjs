@@ -13,8 +13,7 @@
  * condition rather than a skill name.
  *
  * CLI: node scripts/eval-canary.mjs   — exit 1 with each problem named.
- * Skills with no scenario are printed as a NOTE (coverage, not breakage):
- * pr-flow and setup-tna legitimately have none today.
+ * Skills with no scenario are printed as a NOTE (coverage, not breakage).
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';

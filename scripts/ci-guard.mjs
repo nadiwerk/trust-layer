@@ -48,13 +48,88 @@
  *
  * Exit 0 = buildable shape; exit 1 = a workflow file that cannot run.
  *
- * Usage: node scripts/ci-guard.mjs [path]   (default: .github/workflows/ci.yml)
+ * Usage: node scripts/ci-guard.mjs [path]   (default: every file in .github/workflows/)
  */
-import { readFileSync, existsSync } from 'node:fs';
-import { join, dirname, resolve } from 'node:path';
+import { readFileSync, existsSync, readdirSync, lstatSync } from 'node:fs';
+import { join, dirname, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+/** Infer the workflow target from the file name. Only ci.yml is the CI target. */
+export function workflowTarget(filePath) {
+  const name = basename(filePath);
+  if (name === 'ci.yml' || name === 'ci.yaml') return 'ci';
+  if (name === 'release.yml' || name === 'release.yaml') return 'release';
+  if (name === 'deploy-pages.yml' || name === 'deploy-pages.yaml') return 'pages';
+  return 'other';
+}
+
+const PYYAML_SCRIPT = `
+import json, sys
+try:
+    import yaml
+except Exception as exc:
+    sys.stdout.write(json.dumps({"reachable": False, "error": str(exc)}))
+    sys.exit(0)
+text = sys.stdin.read()
+try:
+    data = yaml.safe_load(text)
+    sys.stdout.write(json.dumps({"reachable": True, "ok": True, "data": data}, default=str))
+except Exception as exc:
+    msg = " | ".join(line.strip() for line in str(exc).strip().splitlines()[:4])
+    sys.stdout.write(json.dumps({"reachable": True, "ok": False, "error": msg}))
+`;
+
+/**
+ * Parse YAML with a real parser: first reachable Node module (`yaml`/`js-yaml`),
+ * then python3 PyYAML. A parse exception from a loaded parser is a verdict
+ * (`valid:false`), never a reason to silently try the next parser.
+ */
+async function tryParseYaml(text) {
+  try {
+    const { createRequire } = await import('node:module');
+    const req = createRequire(import.meta.url);
+    for (const name of ['yaml', 'js-yaml']) {
+      let mod;
+      try {
+        mod = req(name);
+      } catch {
+        continue;
+      }
+      if (typeof mod.parse !== 'function') continue;
+      try {
+        const parsed = mod.parse(text);
+        return { parser: name, parsed, valid: parsed != null && typeof parsed === 'object' };
+      } catch (error) {
+        return { parser: name, parsed: null, valid: false, error: String(error?.message ?? error) };
+      }
+    }
+  } catch {
+    /* no module system here — try the next parser */
+  }
+  const probe = spawnSync('python3', ['-c', PYYAML_SCRIPT], {
+    input: text,
+    encoding: 'utf8',
+    timeout: 15000,
+  });
+  if (!probe.error && typeof probe.stdout === 'string' && probe.stdout.trim()) {
+    try {
+      const out = JSON.parse(probe.stdout);
+      if (out.reachable) {
+        if (out.ok) {
+          const parsed = out.data;
+          return { parser: 'pyyaml', parsed, valid: parsed != null && typeof parsed === 'object' };
+        }
+        return { parser: 'pyyaml', parsed: null, valid: false, error: out.error || 'parse failed' };
+      }
+    } catch {
+      /* malformed probe output — treat as unreachable */
+    }
+  }
+  return { parser: 'no YAML parser reachable', parsed: null, valid: null };
+}
 
 /** Parse `run: <script>` / `- run: <script>` commands into script paths to check. */
 function scriptsRunIn(command) {
@@ -65,46 +140,110 @@ function scriptsRunIn(command) {
   return out;
 }
 
+/** Strip a shell comment from one command line, respecting simple quotes. */
+function stripShellComment(line) {
+  let quote = null;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote) {
+      if (c === quote) quote = null;
+      continue;
+    }
+    if (c === "'" || c === '"') quote = c;
+    else if (c === '#' && (i === 0 || /\s/.test(line[i - 1]))) return line.slice(0, i);
+  }
+  return line;
+}
+
+/** Extract only executed `run:` bodies from a parsed workflow (or line fallback). */
+function extractExecutedRuns(text, parsed) {
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.jobs && typeof parsed.jobs === 'object') {
+    const runs = [];
+    for (const job of Object.values(parsed.jobs)) {
+      const steps = Array.isArray(job?.steps) ? job.steps : [];
+      for (const step of steps) {
+        if (typeof step?.run === 'string') runs.push(step.run);
+      }
+    }
+    return runs;
+  }
+  const lines = String(text).split(/\r?\n/);
+  const runs = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*#/.test(line)) continue;
+    if (/^\s*$/.test(line)) continue;
+    if (/^\s*-\s*#/.test(line)) continue;
+    const m = /^(\s*)(?:-\s*)?run:\s*(.*)$/.exec(line);
+    if (!m) continue;
+    const rest = m[2].trim();
+    const indent = line.length - line.trimStart().length;
+    if (/^[|>][+-]?\d*\s*$/.test(rest)) {
+      const body = [];
+      for (let j = i + 1; j < lines.length; j++) {
+        const l = lines[j];
+        if (!l.trim()) {
+          body.push('');
+          continue;
+        }
+        const lind = l.length - l.trimStart().length;
+        if (lind <= indent) break;
+        body.push(l);
+      }
+      runs.push(body.join('\n'));
+    } else if (rest) {
+      runs.push(rest);
+    }
+  }
+  return runs;
+}
+
+/** Suite files actually invoked by node in a run body. Comments/echo don't count. */
+function executedTestSuites(runBody) {
+  const active = String(runBody)
+    .split(/\r?\n/)
+    .map(stripShellComment)
+    .filter((line) => line.trim())
+    .join('\n');
+  const out = [];
+  for (const m of active.matchAll(/\bnode\s+(?:(?:--?[\w-]+(?:=\S+)?)\s+)*['"]?scripts\/([\w.-]+\.test\.mjs)/g)) {
+    out.push(m[1]);
+  }
+  return out;
+}
+
 /**
  * @param {string} text workflow file contents
- * @param {{resolveScript?: (p: string) => string | null}} [opts] resolver for M5
- * @returns {{valid: boolean|null, errors: string[], stats: {jobs: number, steps: {job: string, name: string}[], scriptRefs: string[]}}}
+ * @param {{resolveScript?: (p: string) => string | null, target?: string, root?: string}} [opts]
+ *   resolver for M5, target ('ci' gets M7/M8; release/pages don't), root for M8 discovery
+ * @returns {{valid: boolean|null, errors: string[], stats: {jobs: number, steps: {job: string, name: string}[], scriptRefs: string[], parser: string}}}
  */
 export async function checkWorkflow(text, opts = {}) {
   const errors = [];
   const lines = text.split(/\r?\n/);
-  const resolveScript = opts.resolveScript ?? ((p) => (existsSync(resolve(ROOT, p)) ? null : p));
+  const target = opts.target ?? 'ci';
+  const repoRoot = opts.root ?? ROOT;
+  const resolveScript = opts.resolveScript ?? ((p) => (existsSync(resolve(repoRoot, p)) ? null : p));
 
-  // ---- M1: does a YAML parser reach us at all, and does the file parse? ----
-  // One reachable parser is MEASURED against the file, not trusted by name: a
-  // bare `require('yaml')` can resolve in a sandbox where the module cannot
-  // actually load (seen 2026-09-30), so the module is imported and its `parse`
-  // called before its verdict is believed. When no parser answers, `valid`
-  // stays `null` and the structural walk below is the verdict.
+  // ---- M1: a real YAML parser validates the file ----
+  // One reachable parser is MEASURED against the file, not trusted by name.
+  // A parse exception is a verdict, not a reason to fall back silently. Only
+  // when no parser is reachable at all does the structural walk stand alone.
   let valid = null;
   let parserNote = 'no YAML parser reachable';
+  let parsedYaml = null;
   // Shapes that make the file unparseable on their own, caught without a parser.
   // Declared before the parser probe: M6 (below, and the duplicate-key walk)
   // both write it, and a `let` read before its declaration is a TDZ crash, not a
   // default (this cost one RED run, 2026-09-30).
   let unparseableShape = false;
-  try {
-    const { createRequire } = await import('node:module');
-    const req = createRequire(import.meta.url);
-    for (const name of ['yaml', 'js-yaml']) {
-      try {
-        const mod = req(name);
-        if (typeof mod.parse !== 'function') continue;
-        const parsed = mod.parse(text);
-        valid = parsed != null && typeof parsed === 'object';
-        parserNote = name;
-        break;
-      } catch {
-        /* try the next parser */
-      }
-    }
-  } catch {
-    /* no module system here — the structural walk stands alone */
+  const parsedInfo = await tryParseYaml(text);
+  parserNote = parsedInfo.parser;
+  parsedYaml = parsedInfo.parsed;
+  if (parsedInfo.valid !== null) valid = parsedInfo.valid;
+  if (parsedInfo.error) {
+    unparseableShape = true;
+    errors.push(`YAML parse error (${parsedInfo.parser}): ${parsedInfo.error}`);
   }
 
   // ---- M6: YAML forbids tabs as indentation ----
@@ -287,31 +426,34 @@ export async function checkWorkflow(text, opts = {}) {
   // A CI that silently drops a gate suite stays green while the boundary it
   // enforced goes unwatched — the v0.1.25/26 darkness in a new shape (there
   // the job never built; here the job builds but checks nothing). Each ref
-  // below is a suite whose absence must fail the file, by name.
-  for (const ref of [
-    'scripts/eval.mjs',
-    'scripts/action-gate.test.mjs',
-    'scripts/tna-gate.test.mjs',
-    'scripts/tna-gate-v2.test.mjs',
-    'scripts/tna-store.test.mjs',
-    'scripts/tna-portable.test.mjs',
-    'scripts/gate-hook.test.mjs',
-    'scripts/ledger-audit.test.mjs',
-    'scripts/plugin.test.mjs',
-    'scripts/eval-adapter.test.mjs',
-    'scripts/autonomy-ladder.test.mjs',
-    'scripts/stale-probe.test.mjs',
-    'scripts/local-judge.test.mjs',
-    'scripts/overlay-registry.test.mjs',
-    'scripts/spec-scrub.test.mjs',
-    'scripts/floor-composer.test.mjs',
-    'scripts/onboarding.test.mjs',
-    'scripts/receipt-enforcement.test.mjs',
-  ]) {
-    if (!scriptRefs.includes(ref))
-      errors.push(
-        `workflow never runs \`${ref}\` — a boundary gate missing from CI stays green while its boundary goes unwatched (same class as the 2026-09-30 darkness: the check that cannot fail is not a check)`,
-      );
+  // below is a suite whose absence must fail the file, by name. CI-target only:
+  // release/deploy workflows are not responsible for the CI gate list.
+  if (target === 'ci') {
+    for (const ref of [
+      'scripts/eval.mjs',
+      'scripts/action-gate.test.mjs',
+      'scripts/tna-gate.test.mjs',
+      'scripts/tna-gate-v2.test.mjs',
+      'scripts/tna-store.test.mjs',
+      'scripts/tna-portable.test.mjs',
+      'scripts/gate-hook.test.mjs',
+      'scripts/ledger-audit.test.mjs',
+      'scripts/plugin.test.mjs',
+      'scripts/eval-adapter.test.mjs',
+      'scripts/autonomy-ladder.test.mjs',
+      'scripts/stale-probe.test.mjs',
+      'scripts/local-judge.test.mjs',
+      'scripts/overlay-registry.test.mjs',
+      'scripts/spec-scrub.test.mjs',
+      'scripts/floor-composer.test.mjs',
+      'scripts/onboarding.test.mjs',
+      'scripts/receipt-enforcement.test.mjs',
+    ]) {
+      if (!scriptRefs.includes(ref))
+        errors.push(
+          `workflow never runs \`${ref}\` — a boundary gate missing from CI stays green while its boundary goes unwatched (same class as the 2026-09-30 darkness: the check that cannot fail is not a check)`,
+        );
+    }
   }
 
   // ---- M8: NO suite may be left out of CI (2026-11-03) ----
@@ -319,31 +461,31 @@ export async function checkWorkflow(text, opts = {}) {
   // could not notice the opposite problem — 19 of 48 `scripts/*.test.mjs` files
   // were never invoked by any job at all (measured: 29 refs in ci.yml, 48 suite
   // files on disk). A guard that lists what is already run pins the past; the
-  // check has to be derived from the filesystem and the workflow, so a NEW test
-  // file cannot be born unwired. Wired = the file path appears in any workflow.
-  {
-    const fs = await import('node:fs');
-    const path = await import('node:path');
-    const repoRoot = ROOT;
-    const scriptsDir = path.join(repoRoot, 'scripts');
-    const suiteFiles = fs.existsSync(scriptsDir)
-      ? fs.readdirSync(scriptsDir).filter((f) => f.endsWith('.test.mjs')).sort()
+  // check has to be derived from the filesystem and the executed `run:` steps of
+  // the workflows, so a NEW test file cannot be born unwired. Comments, step
+  // names and echo/arguments do not count as wired.
+  if (target === 'ci') {
+    const scriptsDir = join(repoRoot, 'scripts');
+    const suiteFiles = existsSync(scriptsDir)
+      ? readdirSync(scriptsDir).filter((f) => f.endsWith('.test.mjs')).sort()
       : [];
     const wired = new Set();
-    const walkYaml = (dir) => {
+    const walkYaml = async (dir) => {
       let names;
-      try { names = fs.readdirSync(dir); } catch { return; }
+      try { names = readdirSync(dir); } catch { return; }
       for (const name of names) {
-        const p = path.join(dir, name);
+        const p = join(dir, name);
         let st;
-        try { st = fs.lstatSync(p); } catch { continue; }
-        if (st.isDirectory()) { walkYaml(p); continue; }
+        try { st = lstatSync(p); } catch { continue; }
+        if (st.isDirectory()) { await walkYaml(p); continue; }
         if (!/\.ya?ml$/i.test(name)) continue;
-        const text = fs.readFileSync(p, 'utf8');
-        for (const m of text.matchAll(/scripts\/([\w.-]+\.test\.mjs)/g)) wired.add(m[1]);
+        const text = readFileSync(p, 'utf8');
+        const info = await tryParseYaml(text);
+        const runs = extractExecutedRuns(text, info.parsed);
+        for (const body of runs) for (const suite of executedTestSuites(body)) wired.add(suite);
       }
     };
-    walkYaml(path.join(repoRoot, '.github', 'workflows'));
+    await walkYaml(join(repoRoot, '.github', 'workflows'));
     const unwired = suiteFiles.filter((f) => !wired.has(f));
     if (unwired.length)
       errors.push(
@@ -373,25 +515,45 @@ export async function checkWorkflow(text, opts = {}) {
 // ---- CLI ----
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const target = resolve(ROOT, process.argv[2] ?? '.github/workflows/ci.yml');
-  if (!existsSync(target)) {
-    console.error(`FAIL: ${target} does not exist`);
+  let targets;
+  if (process.argv[2]) {
+    targets = [resolve(ROOT, process.argv[2])];
+  } else {
+    const dir = join(ROOT, '.github', 'workflows');
+    targets = existsSync(dir)
+      ? readdirSync(dir).filter((f) => /\.ya?ml$/i.test(f)).sort().map((f) => join(dir, f))
+      : [];
+  }
+  if (!targets.length) {
+    console.error(`FAIL: no workflow files found under ${join(ROOT, '.github', 'workflows')}`);
     process.exit(1);
   }
-  const { valid, errors, stats } = await checkWorkflow(readFileSync(target, 'utf8'));
-  if (errors.length) {
-    for (const e of errors) console.error(`ERROR ci: ${e}`);
-    console.error(
-      `\nFAIL: ${errors.length} workflow structural error(s) — ${stats.jobs} job(s), ${stats.steps.length} step(s)`,
+  let failed = 0;
+  for (const file of targets) {
+    if (!existsSync(file)) {
+      console.error(`FAIL: ${file} does not exist`);
+      failed++;
+      continue;
+    }
+    const target = workflowTarget(file);
+    const label = target === 'other' ? basename(file) : target;
+    const { valid, errors, stats } = await checkWorkflow(readFileSync(file, 'utf8'), { target });
+    if (errors.length) {
+      for (const e of errors) console.error(`ERROR ${label}: ${e}`);
+      console.error(
+        `\nFAIL: ${basename(file)} — ${errors.length} workflow structural error(s) — ${stats.jobs} job(s), ${stats.steps.length} step(s)`,
+      );
+      failed++;
+      continue;
+    }
+    if (valid === false) {
+      console.error(`FAIL: ${basename(file)} is not valid YAML — GitHub would not build any job`);
+      failed++;
+      continue;
+    }
+    console.log(
+      `OK: ${basename(file)} buildable (${stats.jobs} job(s), ${stats.steps.length} step(s), ${stats.scriptRefs.length} script reference(s) resolved; YAML: ${stats.parser})`,
     );
-    process.exit(1);
   }
-  if (valid === false) {
-    console.error('FAIL: the workflow file is not valid YAML — GitHub would not build any job');
-    process.exit(1);
-  }
-  console.log(
-    `OK: workflow buildable (${stats.jobs} job(s), ${stats.steps.length} step(s), ${stats.scriptRefs.length} script reference(s) resolved; YAML: ${stats.parser})`,
-  );
-  process.exit(0);
+  process.exit(failed ? 1 : 0);
 }

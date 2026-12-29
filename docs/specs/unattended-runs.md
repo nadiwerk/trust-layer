@@ -78,14 +78,14 @@ session-start wiring (or the run's own first step) injects the floor via
 A run that cannot inject the floor stays at `audit-only`: report-only is the
 only run that needs no trust.
 
-## Evidence composition (commit-signoff hardening, unreleased v1.1.1)
+## Evidence composition (automation authorization, unreleased v1.1.1)
 
-A run proof replaces **sign-off only — never fresh evidence**. Even a
+A run proof replaces **human authorization only — never fresh evidence**. Even a
 `trusted` run with `commit` listed is denied without a fresh test-pass
 artifact in the target directory, exactly like an interactive session; a
 self-assigned `TNA_AUTOMATION_RUN` grants nothing. And the composition holds
 only on the canonical gate surface: the OpenCode store path and the
-pi/omp/dsh veto adapters enforce sign-off **without** the automation
+pi/omp/dsh veto adapters enforce the evidence gate **without** the automation
 composition (no env-proof seam exists there), so an unattended run on those
 surfaces cannot pre-authorize irreversibles — a documented deviation pending
 an owner scope decision. The irreversible half of an unattended workflow

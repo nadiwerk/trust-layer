@@ -1,6 +1,6 @@
 ---
 name: roast-my-code
-description: "Use when the user wants a branch or PR reviewed — review changes since a fixed point on three axes: Standards, Spec, Security, as parallel subagents."
+description: "Use when a branch or PR is reviewed, review changes, broad improvement pass, make app faster, cut cost, remove slop, audit quality, slow/flaky tests."
 ---
 
 # Roast My Code
@@ -151,6 +151,80 @@ structure that justified three readers is gone.
 Close with a single summary line: how many findings each axis produced, and
 the severest open item _inside each axis separately_. No cross-axis winner —
 that comparison belongs to whoever reads the report, not to you.
+
+## Improvement audit (read-only default)
+
+A broad improvement request ("make this faster", "cut cost", "remove slop",
+"the tests are slow and flaky", "audit quality") is an **audit**, not an edit.
+Default is **read-only**: change nothing, run no destructive command, report
+findings with a baseline first; apply happens only through `make-it-so` after
+the user approves a finding. **No number, no theory**: a suspected win is a
+hypothesis until a repeatable measurement settles it.
+
+### Measure first
+
+Name the lens and its metric, then capture a baseline with a repeatable
+command — same command, data size, and environment before and after. Record
+the baseline in the private findings ledger `.trust/findings/<run-id>.md`
+before any edit. If no runnable command exists, put the gap under **Open**
+instead of guessing. Label every number **measured** (ran it), **inferred**
+(derived from a measured fact), or **guess** (neither).
+
+The four lenses — choose what the request names; ask when a broad request
+spans more than one:
+
+- **slop** — lines removed without behavior change; read files completely and
+  run **defend-before-cut** before calling code dead: check config,
+  dynamic loading, public export, template, build script, and git history.
+  Bugs found while reading are reported separately, never bundled into a
+  deletion.
+- **cost** — queries, rows, bytes, tokens, invocations, and storage
+  **cost per user action**; money only from a real bill or a stated price.
+  Test cache and index assumptions; never touch credentials or provider
+  billing.
+- **speed** — end-to-end wall-clock the user waits, **median of at least 3
+  runs** on real-size data; profile before optimizing and prefer fixing the
+  shape of the work over micro-optimization. A single fast run is noise.
+- **tests** — suite time, flake rate, and planted bugs caught; protect
+  bug-catching tests, fix flake at its root cause, never lower the caught
+  count (the test-quality lens in `expect-fail` owns the mechanics).
+
+Sensitive areas always wait for the user: authentication, billing, data
+migration, data deletion, public API changes, and paid plans. Deletion of
+code, tests, or dependencies is a proposal until the user signs off.
+
+### Audit-lite (static targets)
+
+When the target has no runnable speed or cost path (docs, config, generated
+mirrors, dead-code inventory), declare **audit-lite** in the findings ledger
+and skip timed benchmarks: record static counts instead (bytes, lines, pins,
+duplicate files) with the exact command, keep the same success condition and
+measured/inferred/guess labels, and never call a static count a speedup. The
+read-only default and the full three-reader review of any implementing diff
+still apply.
+
+### Findings ledger
+
+Keep findings, rejected candidates with reasons, folders read, baselines, and
+open measurements in the private working file `.trust/findings/<run-id>.md`.
+It is not a second memory system: summarize its decisions into the canonical
+`.trust/progress.txt` ledger when the unit closes (`receipts/ledger.md`),
+including held-back findings and why they were dropped.
+
+### Audit report and termination
+
+Declare the loop's exit before round 1: a categorical **Success condition**
+(every surviving finding has a baseline → after pair or a rejection reason),
+a **hard cap of 2 rounds** for the same target (raising it is a human
+`Ruling:`), and a **Terminal action** — report what survived, what was held
+back, and the next decision to the user; never silently continue.
+
+Main report ≤ 300 words: lenses run, baseline → after per survivor
+(measured/inferred/guess, allowlisted command, run count, risk), rejected
+candidates, **held-back findings always reported in one line each**, what was
+not measured under Open, and next action. Hand approved survivors to
+`make-it-so` for apply; a later implementation diff still gets a fresh
+`roast-my-code` review.
 
 ## Review-loop contract
 

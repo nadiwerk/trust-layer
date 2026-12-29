@@ -21,12 +21,13 @@
  *
  * Zero dependencies. Run: node scripts/pi-discipline.test.mjs
  */
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { installTrustedHome } from './test-support/trusted-home.mjs';
 import { probeTypeScriptSupport, exitSuiteInconclusive } from './test-fixtures/ts-capability.mjs';
+import { commandRunsFromMessages } from './settlement.mjs';
 
 // Whole-suite TypeScript-adapter dependency (v1.1.3 T05): every check here
 // keys off the pi/omp .ts adapters, so an incapable runtime is inconclusive
@@ -131,8 +132,10 @@ check('U1 the extension exports a default factory', typeof mod.default === 'func
     prompt: 'hello',
   }, { cwd: dir });
 
-  const injected = String(result?.systemPrompt ?? '');
-  check('U3 the system prompt is extended, not replaced', injected.startsWith('BASE SYSTEM PROMPT'), injected.slice(0, 80));
+  const injected = String(result?.message?.content ?? '');
+  check('U3 the floor is delivered as a hidden custom message, independent of systemPrompt',
+    result?.message?.customType === 'tna-floor' && result?.message?.display === false && result?.systemPrompt === undefined,
+    JSON.stringify(result ?? {}).slice(0, 200));
   check('U4 the floor carries the Iron Laws', /Iron Law/i.test(injected), injected.slice(0, 200));
   check('U5 the floor names the MANDATORY skills', /expect-fail/i.test(injected));
   check('U6 the floor is quoted from the project router (source = the fixture, laws verbatim)',
@@ -154,14 +157,14 @@ check('U1 the extension exports a default factory', typeof mod.default === 'func
     systemPrompt: 'BASE',
     prompt: 'fix this failing test, it is broken',
   }, { cwd: dir });
-  const testText = String(testPrompt?.systemPrompt ?? '');
+  const testText = String(testPrompt?.message?.content ?? '');
   check('V1 a bug/test prompt gets a LOAD directive', /expect-fail|root-cause/i.test(testText), testText.slice(-400));
 
   const [donePrompt] = await h.fire('before_agent_start', {
     systemPrompt: 'BASE',
     prompt: 'ship it, mark it done',
   }, { cwd: dir });
-  const doneText = String(donePrompt?.systemPrompt ?? '');
+  const doneText = String(donePrompt?.message?.content ?? '');
   check('V2 a completion prompt gets the receipts directive', /receipts/i.test(doneText), doneText.slice(-400));
 
   const h2 = makeHarness();
@@ -170,7 +173,7 @@ check('U1 the extension exports a default factory', typeof mod.default === 'func
     systemPrompt: 'BASE',
     prompt: 'what is the weather like today',
   }, { cwd: dir });
-  const neutralText = String(neutral?.systemPrompt ?? '');
+  const neutralText = String(neutral?.message?.content ?? '');
   check('V3 a neutral prompt gets no domain directive',
     !/MANDATORY DOMAIN DETECTED/i.test(neutralText), neutralText.slice(-300));
   rmSync(dir, { recursive: true, force: true });
@@ -207,6 +210,19 @@ check('U1 the extension exports a default factory', typeof mod.default === 'func
   }, { cwd: dir });
   check('W3 an evidenced turn is not flagged', clean?.continue !== true, JSON.stringify(clean ?? {}).slice(0, 200));
 
+  const normalized = mod.settlementMessages([
+    { role: 'assistant', content: [{ type: 'toolCall', id: 'a', name: 'bash', input: { command: 'node scripts/validate.mjs' } }] },
+    { role: 'toolResult', toolCallId: 'a', output: 'ALL PASS', isError: false },
+  ]);
+  const runs = commandRunsFromMessages(normalized);
+  check('W4 a role:"toolResult" entry pairs with its call as a green run',
+    runs.length === 1 && runs[0].ok === true && runs[0].command === 'node scripts/validate.mjs', JSON.stringify(runs));
+  const red = commandRunsFromMessages(mod.settlementMessages([
+    { role: 'assistant', content: [{ type: 'toolCall', id: 'b', name: 'bash', input: { command: 'node scripts/validate.mjs' } }] },
+    { role: 'toolResult', toolCallId: 'b', output: 'FAIL', isError: true },
+  ]));
+  check('W5 a role:"toolResult" error does not settle the claim', red.length === 1 && red[0].ok === false, JSON.stringify(red));
+
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -220,7 +236,7 @@ check('U1 the extension exports a default factory', typeof mod.default === 'func
     systemPrompt: 'BASE',
     prompt: 'buat branch dan worktree untuk fitur ini',
   }, { cwd: dir });
-  const text = String(result?.systemPrompt ?? '');
+  const text = String(result?.message?.content ?? '');
   check('V4 pi surfaces the registry recommendation for a branch/worktree prompt',
     /<tna-skill-rec>/.test(text) && /`slice-it`/.test(text), text.slice(-700));
   check('V5 pi recommendation is names-only and budgeted',
@@ -234,9 +250,42 @@ check('U1 the extension exports a default factory', typeof mod.default === 'func
     systemPrompt: 'BASE',
     prompt: 'what is the weather like today',
   }, { cwd: dir });
+  const neutralText = String(neutral?.message?.content ?? '');
   check('V6 pi neutral prompt carries no registry recommendation',
-    !/<tna-skill-rec>/.test(String(neutral?.systemPrompt ?? '')), String(neutral?.systemPrompt ?? '').slice(-300));
+    !/<tna-skill-rec>/.test(neutralText), neutralText.slice(-300));
   rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- X. Enforcement-liveness beacon at session_start ----
+// Origin 2026-12-22: the pi adapter never wrote .trust/tna-enforcement-alive.json
+// — only gate-hook writes it on SessionStart, and pi resolves its floor inside
+// tna-discipline instead of spawning gate-hook. The C4b beacon therefore stayed
+// stale on every real pi session while test-spawned gate-hook runs kept
+// refreshing the repo copy. Write the same artifact here on session_start
+// (fail-open: observability never breaks the session).
+{
+  const dir = makeRepo();
+  const h = makeHarness();
+  mod.default(h.pi);
+  check('X1 registers a session_start handler', h.count('session_start') > 0);
+  await h.fire('session_start', { type: 'session_start', reason: 'startup' }, { cwd: dir });
+  const beaconPath = join(dir, '.trust', 'tna-enforcement-alive.json');
+  let beacon = null;
+  try { beacon = JSON.parse(readFileSync(beaconPath, 'utf8')); } catch { /* reported below */ }
+  check('X2 session_start writes the enforcement-liveness beacon',
+    beacon !== null && beacon.event === 'SessionStart' && typeof beacon.ts === 'string' &&
+    Number.isFinite(Date.parse(beacon.ts)) && Math.abs(Date.now() - Date.parse(beacon.ts)) < 60000,
+    JSON.stringify(beacon));
+  check('X3 the beacon records the session_start reason as its source',
+    beacon?.source === 'startup', JSON.stringify(beacon));
+  // Fail-open: an unwritable beacon path must never throw out of the handler.
+  const blocked = mkdtempSync(join(tmpdir(), 'tna-pi-disc-blocked-'));
+  writeFileSync(join(blocked, '.trust'), 'not a directory');
+  let threw = false;
+  try { await h.fire('session_start', { type: 'session_start', reason: 'resume' }, { cwd: blocked }); } catch { threw = true; }
+  check('X4 an unwritable beacon path never throws (fail-open)', threw === false);
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(blocked, { recursive: true, force: true });
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);

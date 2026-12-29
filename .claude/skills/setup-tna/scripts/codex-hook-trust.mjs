@@ -8,9 +8,8 @@
  */
 import { lstatSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { homedir } from 'node:os';
 import { join, relative, sep } from 'node:path';
-import { codexCommandHookHash } from './codex-readiness.mjs';
+import { codexCommandHookHash, codexConfigPath } from './codex-readiness.mjs';
 
 const CODEX_PLUGIN_ID = 'trust-no-agent@trust-no-agent';
 const CODEX_HOOK_SOURCE = 'hooks/codex.hooks.json';
@@ -120,7 +119,7 @@ export function codexPluginIdFromCachePath(p) {
  * sections are appended, and foreign config content is never touched.
  */
 export function writeCodexHookTrust({ installPath, pluginId = CODEX_PLUGIN_ID, configFile } = {}) {
-  const file = configFile ?? join(homedir(), '.codex', 'config.toml');
+  const file = configFile ?? codexConfigPath();
   const entries = codexTrustEntries(installPath, pluginId);
   if (!entries.length) return { written: 0, updated: 0, entries: [], file, reason: 'no command hooks declared in the install payload' };
   let text = '';

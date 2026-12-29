@@ -90,7 +90,7 @@ check('B2 different filesets differ', fingerprint(['a.ts']) !== fingerprint(['b.
   const first = JSON.parse(combined().stdout || '{}').hookSpecificOutput;
   check('Droid keeps the review denial', first?.permissionDecision === 'deny' && /roast-first: this commit touches measured churn sources/.test(first.permissionDecisionReason));
   const retry = JSON.parse(combined().stdout || '{}').hookSpecificOutput;
-  check('Droid still requires approval on retry', retry?.permissionDecision === 'deny' && /sign-off/.test(retry.permissionDecisionReason));
+  check('Droid retry passes roast-first and reaches the evidence gate', retry?.permissionDecision === 'deny' && /evidence/.test(retry.permissionDecisionReason) && !/roast-first:/.test(retry.permissionDecisionReason), JSON.stringify(retry));
   writeFileSync(join(dir, '.trust', 'roast-first-state.json'), '{}');
 
   const run = () => spawnSync('node', [join(process.cwd(), 'scripts', 'roast-first.mjs')], {

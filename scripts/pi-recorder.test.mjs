@@ -39,7 +39,6 @@ import { mkdtempSync, rmSync, readFileSync, existsSync, mkdirSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { makeGitRepo, seedApproval } from './test-fixtures/approval-fixture.mjs';
 import { probeTypeScriptSupport, exitSuiteInconclusive } from './test-fixtures/ts-capability.mjs';
 
 // Whole-suite TypeScript-adapter dependency (v1.1.3 T05): every check here
@@ -89,6 +88,7 @@ for (const name of ADAPTERS) {
 
   const MUST_RECORD = [
     ['node x.test.mjs', 'bare'],
+    ['node --test x.test.mjs', 'node --test form'],
     ['cd repo && node x.test.mjs', 'cd prefix (the defect)'],
     ['cd repo; node x.test.mjs', 'semicolon prefix'],
     ['cd a/b && node deep/x.test.mjs', 'nested path'],
@@ -98,6 +98,19 @@ for (const name of ADAPTERS) {
   ];
   for (const [cmd, label] of MUST_RECORD) {
     check(`${name} P1 records: ${label}`, recorded(cmd) === true, cmd);
+  }
+
+  // Exit attribution contract (item 12): light decoration that preserves the
+  // shell's test exit status is accepted; masked statuses are not.
+  const LIGHT_DECORATION = [
+    ['CI=1 node x.test.mjs', 'env prefix'],
+    ['node x.test.mjs > out.log', 'stdout redirect'],
+    ['node x.test.mjs 2>&1', 'stderr redirect'],
+    ['timeout 30 node x.test.mjs', 'timeout wrapper'],
+    ['node x.test.mjs && echo done', 'trailing &&'],
+  ];
+  for (const [cmd, label] of LIGHT_DECORATION) {
+    check(`${name} P2 records light decoration: ${label}`, recorded(cmd) === true, cmd);
   }
 }
 
@@ -111,6 +124,11 @@ for (const name of ADAPTERS) {
     ['cat notes.md', 'unrelated'],
     ['npm run build', 'a non-test npm script'],
     ['git push origin master', 'unrelated irreversible action'],
+    ['node x.test.mjs | tee out.log', 'piped test run'],
+    ['node x.test.mjs | tee out.log && git commit -m x', 'piped test before a commit'],
+    ['node x.test.mjs; echo done', 'semicolon decoration masks status'],
+    ['node x.test.mjs || true', '|| masks failure'],
+    ['node x.test.mjs &', 'background returns immediately'],
   ];
   for (const [cmd, label] of MUST_NOT) {
     check(`${name} Q1 does not record: ${label}`, mod.recordedTestRun(cmd) === false, cmd);
@@ -192,11 +210,6 @@ for (const name of ADAPTERS) {
 for (const name of ADAPTERS) {
   const mod = await loadAdapter(name);
   const dir = mkdtempSync(join(tmpdir(), `tna-rec-${name}-`));
-  // Ticket 05: sign-off AND evidence (spec §6.4) — a real git repo with a
-  // valid one-shot approval; the test still grades the recorder's prefix
-  // handling, not the approval dimension.
-  makeGitRepo(dir);
-  const recSeed = seedApproval(dir);
   if (name === 'dsh') {
     const listeners = new Map();
     const ctx = {
@@ -218,7 +231,7 @@ for (const name of ADAPTERS) {
       { isError: false, content: [{ type: 'text', text: 'ALL PASS\n' }] });
     check(`${name} V1 a prefixed green run writes the evidence file`, existsSync(join(dir, STATE_REL)));
     const gate = await fire('tools/pre-execute', { name: 'bash', agent, arguments: { command: 'git commit -m x' } });
-    check(`${name} V2 the gate OPENS after a prefixed green run with valid sign-off (seed ok=${recSeed.ok})`, gate?.kind === 'allow', JSON.stringify(gate));
+    check(`${name} V2 the gate OPENS after a prefixed green run with fresh evidence`, gate?.kind === 'allow', JSON.stringify(gate));
   } else {
     const h = makePiHarness();
     mod.default(h.pi);
@@ -227,7 +240,7 @@ for (const name of ADAPTERS) {
     }, { cwd: dir });
     check(`${name} V1 a prefixed green run writes the evidence file`, existsSync(join(dir, STATE_REL)));
     const gate = await h.call('tool_call', { toolName: 'bash', input: { command: 'git commit -m x' } }, { cwd: dir });
-    check(`${name} V2 the gate OPENS after a prefixed green run with valid sign-off (seed ok=${recSeed.ok})`, gate === undefined, JSON.stringify(gate));
+    check(`${name} V2 the gate OPENS after a prefixed green run with fresh evidence`, gate === undefined, JSON.stringify(gate));
   }
   rmSync(dir, { recursive: true, force: true });
 }

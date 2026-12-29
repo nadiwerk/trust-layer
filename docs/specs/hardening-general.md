@@ -14,7 +14,7 @@ Change the enforcement layer from advisory text to mechanical at the action boun
 
 ## User Stories
 
-1. As an adopter on opencode V2, I want irreversible tool calls (git commit/push, publish, delete, destructive migration) blocked without sign-off + fresh evidence, so unverified work cannot reach shared systems.
+1. As an adopter on opencode V2, I want irreversible tool calls (git commit/push, publish, delete, destructive migration) blocked without fresh evidence, so unverified work cannot reach shared systems.
 2. As an adopter on Claude Code, I want the same guarantee via the Claude hook surface, so the promise holds outside opencode.
 3. As an adopter on Codex, I want the same via codex.hooks.json, so the promise holds there too.
 4. As an adopter on OMO, I want the delegation contract to use load_skills where it exists and the inline+veto fallback elsewhere, so enforcement never depends on one dead API.
@@ -82,7 +82,7 @@ Change the enforcement layer from advisory text to mechanical at the action boun
 - Final state-file schema (field names, veto-fire log rotation).
 - Bulk vs flat threshold for fake-compliance findings in doctor (follow the BULK_THRESHOLD pattern or flat).
 
-**Update (commit-signoff hardening, unreleased v1.1.1):** fresh evidence is necessary but no longer sufficient for covered actions — a one-shot approval artifact is now the second half of the boundary. This spec's evidence-home rule still governs the evidence half exactly as written; the sign-off mechanism lives in docs/commit-signoff.md.
+**Update (2026-12-28):** the action-approval experiment was removed. Fresh test evidence is the mechanical boundary for covered actions again; there is no approval artifact, `PENDING APPROVAL` offer, natural-reply capture, or release surface. This spec's evidence-home rule governs exactly as written.
 
 ## Evidence-home rule (v1.1.0, ticket 8 / G5)
 

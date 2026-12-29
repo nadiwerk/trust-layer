@@ -110,3 +110,36 @@ Fail-first pins: scripts/mandatory-gate.test.mjs section P (the three
 verbatim session false positives, action-request retention, cross-domain
 safety, negation/invocation parity, audit-seam recall preservation, and the
 behavioral consumer pin at decoratePrompt).
+
+## Addendum 2026-12-27 — multi-domain contract and one instruction table
+
+The prompt-time adapters previously disagreed on a multi-domain prompt:
+`scripts/gate-prompt.mjs` (Claude) injected every flagged domain including
+`pr-flow`, while `scripts/prompt-gate.mjs` (OpenCode) picked exactly one with
+a fixed priority (`receipts > root-cause > expect-fail`) and had its own
+long-form instruction copy. A prompt such as "write tests for login and fix
+the bug" therefore guarded root-cause only on OpenCode, and "siapkan pull
+request lalu commit" dropped pr-flow.
+
+Contract:
+
+- `classifyPrompt` returns one boolean per domain; the prompt adapters inject
+  **all** true domains in canonical order — `expect-fail`, `root-cause`,
+  `receipts`, `pr-flow`, `roast-my-code`. `pr-flow` and `roast-my-code`
+  remain RECOMMENDED (not Iron-Law domains), but they are injected in the
+  same list as the MANDATORY domains. `roast-my-code` is recommended for a
+  broad improvement pass (speed/cost/slop/tests); the audit is read-only and
+  apply goes through `make-it-so` after approval.
+- `DOMAIN_INSTRUCTION` lives once in `scripts/mandatory-gate.mjs` and is
+  re-exported/consumed by both `scripts/prompt-gate.mjs` and
+  `scripts/gate-prompt.mjs`; adapter-local copies that can drift are removed.
+  The strings stay short because the flag is a per-turn token tax (budget
+  pinned by `gate-hook.test.mjs` section S).
+- `promptGateVerdict()` returns `{ domains, instruction }` (both adapters
+  expose the same domain list for the same prompt; the decoration renders one
+  line per domain).
+
+Fail-first pins: `scripts/tna-parity-v2.test.mjs` section A (single-domain
+classification, two-domain prompts, pr-flow alongside receipts, a three-domain
+prompt, canonical-table identity, and OpenCode↔Claude domain-list parity on
+the shared corpus).

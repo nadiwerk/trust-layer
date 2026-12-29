@@ -76,13 +76,47 @@ export function lintAutomation(configText, { now = new Date(), goalsText = null 
   return { ok: findings.length === 0, findings, runs };
 }
 
+export function parseCliArgs(args) {
+  const out = { positional: [], goals: null, now: null, json: false, error: null };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--json') {
+      out.json = true;
+      continue;
+    }
+    if (a === '--now' || a === '--goals') {
+      const value = args[++i];
+      if (value === undefined || value.startsWith('--')) {
+        out.error = `${a} requires a value`;
+        return out;
+      }
+      if (a === '--now') out.now = value;
+      else out.goals = value;
+      continue;
+    }
+    if (a.startsWith('--')) {
+      out.error = `unknown flag: ${a}`;
+      return out;
+    }
+    out.positional.push(a);
+  }
+  return out;
+}
+
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'))) {
-  const args = process.argv.slice(2);
-  const json = args.includes('--json');
-  const positional = args.filter((a) => !a.startsWith('--') && a !== args[args.indexOf('--now') + 1] && a !== args[args.indexOf('--goals') + 1]);
-  const file = positional[0] ?? join(process.env.DEVIN_PROJECT_DIR || process.cwd(), '.trust', 'automation.json');
-  const goalsFile = args.includes('--goals') ? args[args.indexOf('--goals') + 1] : join(process.env.DEVIN_PROJECT_DIR || process.cwd(), '.trust', 'goals.md');
-  const now = args.includes('--now') ? new Date(`${args[args.indexOf('--now') + 1]}T12:00:00`) : new Date();
+  const args = parseCliArgs(process.argv.slice(2));
+  if (args.error) {
+    console.error(`FAIL: ${args.error}`);
+    process.exit(2);
+  }
+  const json = args.json;
+  const file = args.positional[0] ?? join(process.env.DEVIN_PROJECT_DIR || process.cwd(), '.trust', 'automation.json');
+  const goalsFile = args.goals ?? join(process.env.DEVIN_PROJECT_DIR || process.cwd(), '.trust', 'goals.md');
+  const now = args.now ? new Date(`${args.now}T12:00:00`) : new Date();
+  if (args.now && Number.isNaN(now.getTime())) {
+    console.error(`FAIL: --now must be YYYY-MM-DD (got: ${args.now})`);
+    process.exit(2);
+  }
 
   if (!existsSync(file)) {
     if (json) console.log(JSON.stringify({ ok: true, runs: 0, findings: [] }));

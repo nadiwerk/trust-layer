@@ -141,8 +141,13 @@ function record(command, response = { stdout: 'passed', exitCode: 0 }) {
     rmSync(dir, { recursive: true, force: true });
   }
 
+  // Exit attribution contract (item 12): a trailing `&&` command preserves
+  // exit-0 attribution — the shell cannot reach the trailing command unless
+  // the test itself succeeded. The old positional-purity rule rejected this
+  // reasonable decoration and forced a rerun.
   const CHAIN = record('npx vitest run && git commit -m x');
-  check('R5c a trailing commit records nothing', CHAIN.out === null, String(CHAIN.out));
+  check('R5c a trailing && command still attributes exit 0 to the test',
+    CHAIN.out !== null && CHAIN.state?.testPassFresh === true, `out=${JSON.stringify(CHAIN.out)} state=${JSON.stringify(CHAIN.state)}`);
 }
 
 // ---- R6. The sample-app scenario end to end ----
@@ -248,6 +253,57 @@ function record(command, response = { stdout: 'passed', exitCode: 0 }) {
     const { out, state } = record(command);
     check(`R8 records nothing: ${command}`, out === null && state === null,
       `out=${out} state=${JSON.stringify(state)}`);
+  }
+}
+
+// ---- R9. Exit-attribution contract (item 12; K2) ----
+// "Light decoration" never changes whose exit status the shell reports:
+// env/wrapper prefixes, redirections, and trailing `&&` commands are
+// attributable; trailing `;`, pipelines, `||`, background, and skip flags
+// mask the runner's status and certify NOTHING. A run with no exit signal is
+// never recorded, and a red run is never recorded green.
+{
+  const LIGHT_GREEN = [
+    ['CI=1 npx vitest run', 'env prefix'],
+    ['npx vitest run > out.log', 'stdout redirect'],
+    ['npx vitest run 2>&1', 'stderr redirect'],
+    ['timeout 30 npx vitest run', 'timeout wrapper'],
+    ['npx vitest run && echo done', 'trailing &&'],
+  ];
+  for (const [command, label] of LIGHT_GREEN) {
+    const { out, state } = record(command, { stdout: 'passed', exitCode: 0 });
+    check(`R9a records green with light decoration: ${label}`,
+      out !== null && state?.testPassFresh === true,
+      `out=${JSON.stringify(out)} state=${JSON.stringify(state)}`);
+  }
+
+  for (const [command, label] of [
+    ['npx vitest run > out.log', 'redirected'],
+    ['npx vitest run && echo done', 'chained'],
+  ]) {
+    const { state } = record(command, { stdout: 'FAIL 1', exitCode: 1 });
+    check(`R9b a red decorated run never records green: ${label}`,
+      state?.testPassFresh === false, JSON.stringify(state));
+  }
+
+  {
+    const { out, state } = record('npx vitest run > out.log', { stdout: 'passed' });
+    check('R9c a decorated run with no exit signal records NOTHING',
+      out === null && state === null, `out=${JSON.stringify(out)} state=${JSON.stringify(state)}`);
+  }
+
+  const MANIPULATED = [
+    ['npx vitest run; echo done', 'semicolon decoration masks status'],
+    ['npx vitest run || true', '|| masks failure'],
+    ['npx vitest run | tee out.log', 'pipe reports tee status'],
+    ['npx vitest run &', 'background returns immediately'],
+    ['npx vitest run; exit 0', 'forced exit 0'],
+    ['mvn -DskipTests test && echo done', 'skip laundering'],
+  ];
+  for (const [command, label] of MANIPULATED) {
+    const { out, state } = record(command, { stdout: 'passed', exitCode: 0 });
+    check(`R9d manipulated run is rejected: ${label}`,
+      out === null && state === null, `out=${JSON.stringify(out)} state=${JSON.stringify(state)}`);
   }
 }
 

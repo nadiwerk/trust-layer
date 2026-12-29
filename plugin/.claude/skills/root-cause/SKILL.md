@@ -1,6 +1,6 @@
 ---
 name: root-cause
-description: "Debugging — find the root cause before proposing any fix. Use when the user reports a bug, error, or failure: broken, 500, sometimes fails, why is this happening."
+description: "Debugging — find the root cause before proposing any fix. Use when the user reports a bug, error, or failure: broken, error 500, sometimes fails, gagal deploy, kenapa gagal, why is this happening."
 ---
 
 # Root Cause
@@ -51,6 +51,14 @@ Count failed attempts. On the third, stop. Check whether local fixes break
 other components or move the failure. Present the common assumption, the
 evidence and a redesign that removes the class to the user. Do not attempt
 fix #4 within the same assumptions.
+
+## Improvement work
+
+A broad improvement pass routes through `roast-my-code` (read-only audit) and
+`make-it-so` (approved apply), not a new skill. When an improvement hunt turns
+up a bug or a performance/cost anomaly, root-cause owns the mechanism before
+any fix: a suspected hotspot is a hypothesis until reproduced and measured, and
+an improvement claim needs a measured baseline → after (`receipts`).
 
 ## Stop-phrases — hearing these means return to step 1
 

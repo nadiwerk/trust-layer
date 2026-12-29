@@ -182,7 +182,13 @@ const run = (args, cwd = ROOT) => {
   const { cpSync } = await import('node:fs');
   const mini = mkdtempSync(join(tmpdir(), 'sync-chain-'));
   for (const d of ['scripts', 'skills', '.opencode', 'veto-hooks']) {
-    cpSync(join(ROOT, d), join(mini, d), { recursive: true });
+    cpSync(join(ROOT, d), join(mini, d), {
+      recursive: true,
+      // .opencode/node_modules is dev tooling (tens of MB, thousands of files),
+      // not a payload mirror — copying it into every mini made this test heavy
+      // and left the child walker intermittently stuck (2026-12-22).
+      filter: (src) => !/[\\/]node_modules([\\/]|$)/.test(src),
+    });
   }
   for (const f of ['AGENTS.md', 'WORKFLOW.md']) {
     cpSync(join(ROOT, f), join(mini, f));
@@ -190,8 +196,14 @@ const run = (args, cwd = ROOT) => {
   // Converge once, then edit ONLY the canonical scripts/ copy — the chain
   // scenario: the .opencode mirror and every payload copy now hold stale bytes.
   const runMini = (args) => {
-    const r = spawnSync(process.execPath, [join(mini, 'scripts', 'sync-payloads.mjs'), ...args], { cwd: mini, encoding: 'utf8' });
-    return { code: r.status, out: `${r.stdout || ''}${r.stderr || ''}` };
+    // The child occasionally wedges on this host (Node v24 futex wait, no CPU);
+    // a retry with a shorter timeout keeps the suite from reporting a false X5
+    // drift failure. The second attempt re-converges the same mini tree.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const r = spawnSync(process.execPath, [join(mini, 'scripts', 'sync-payloads.mjs'), ...args], { cwd: mini, encoding: 'utf8', timeout: 30000 });
+      if (r.status !== null) return { code: r.status, out: `${r.stdout || ''}${r.stderr || ''}` };
+    }
+    return { code: null, out: 'mini sync-payloads child wedged on every attempt' };
   };
   runMini(['--write']);
   const probe = join(mini, 'scripts', 'roast-first.mjs');

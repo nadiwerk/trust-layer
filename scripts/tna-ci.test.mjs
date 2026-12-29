@@ -7,8 +7,8 @@
  * class bug this kills is "green locally, red on CI" — the parity must be
  * mechanical, not aspirational.
  */
-import { mkdtempSync, writeFileSync, rmSync, mkdirSync, readFileSync, copyFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, rmSync, mkdirSync, readFileSync, copyFileSync, readdirSync, existsSync } from 'node:fs';
+import { spawnSync, spawn } from 'node:child_process';
 import { gitSpawn } from './test-fixtures/hermetic-git.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -31,7 +31,7 @@ jobs:
         run: node scripts/eval.mjs
       - name: Broken step
         run: node scripts/does-not-exist.mjs
-  other-job:
+  validate-other:
     steps:
       - name: Other step
         run: echo should-not-appear
@@ -47,18 +47,47 @@ jobs:
     steps.every((s) => s.name !== 'Other step'), JSON.stringify(steps));
 }
 
-// ---- B. Concurrent runners are serialized per repository ----
+// ---- B. Concurrent runners serialize through a lock file that is released ----
+const lockFilesFor = (home) => {
+  const dir = join(home, '.cache', 'trust-no-agent');
+  return existsSync(dir) ? readdirSync(dir).filter((f) => /^ci-.*\.lock$/.test(f)) : [];
+};
 {
-  const source = readFileSync(join(process.cwd(), 'scripts', 'tna-ci.mjs'), 'utf8');
-  check('B0 runner has a repository-scoped concurrency lock',
-    source.includes('acquireCiLock') && source.includes('releaseCiLock') && source.includes('TNA_CI_LOCK_WAIT_MS'));
+  const root = mkdtempSync(join(tmpdir(), 'tna-ci-lock-'));
+  const home = join(root, 'home');
+  mkdirSync(join(root, 'scripts'));
+  mkdirSync(join(root, '.github/workflows'), { recursive: true });
+  copyFileSync(new URL('./tna-ci.mjs', import.meta.url), join(root, 'scripts', 'tna-ci.mjs'));
+  writeFileSync(join(root, '.github/workflows/ci.yml'),
+    'name: CI\njobs:\n  validate:\n    steps:\n      - name: Slow\n        run: node -e "setTimeout(()=>{}, 400)"\n');
+  const child = spawn(process.execPath, ['scripts/tna-ci.mjs', '--compact'], {
+    cwd: root,
+    env: { ...process.env, HOME: home, TMPDIR: root, TMP: root, TEMP: root },
+    stdio: 'ignore',
+  });
+  let seenDuring = false;
+  const deadline = Date.now() + 3000;
+  while (Date.now() < deadline) {
+    if (lockFilesFor(home).length === 1) { seenDuring = true; break; }
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  const code = await new Promise((res) => child.on('exit', (c) => res(c)));
+  check('B1 a repository-scoped lock file exists while the runner is active', seenDuring);
+  check('B2 the lock file is removed after a successful run',
+    code === 0 && lockFilesFor(home).length === 0,
+    `code=${code} locks=${JSON.stringify(lockFilesFor(home))}`);
+  rmSync(root, { recursive: true, force: true });
 }
 
 // ---- C. The real ci.yml parses and contains the new gates ----
 {
   const { readFileSync } = await import('node:fs');
-  const real = parseSteps(readFileSync(join(process.cwd(), '.github', 'workflows', 'ci.yml'), 'utf8'));
+  const realText = readFileSync(join(process.cwd(), '.github', 'workflows', 'ci.yml'), 'utf8');
+  const real = parseSteps(realText);
+  const shard1 = parseSteps(realText, 'validate');
+  const shard2 = parseSteps(realText, 'validate-shard-2');
   check('B1 real ci.yml yields run steps', real.length > 50, `found ${real.length}`);
+  check('B3 validate shards partition the local mirror', shard1.length > 0 && shard2.length > 0 && shard1.length + shard2.length === real.length && shard2[0].name === 'Site acceptance contract', `shard1=${shard1.length} shard2=${shard2.length} all=${real.length}`);
   check('B2 coverage + secrets steps present',
     real.some((s) => s.run === 'node scripts/coverage.mjs')
     && real.some((s) => s.run === 'node scripts/secrets-scan.mjs --tree'));
@@ -67,8 +96,9 @@ jobs:
 {
   const root = mkdtempSync(join(tmpdir(), 'tna-ci-'));
   const put = (file, data) => writeFileSync(join(root, file), data);
+  const home = join(root, 'home');
   const run = (...args) => spawnSync(process.execPath, ['scripts/tna-ci.mjs', ...args], {
-    cwd: root, encoding: 'utf8', env: { ...process.env, TMPDIR: root, TMP: root, TEMP: root },
+    cwd: root, encoding: 'utf8', env: { ...process.env, HOME: home, TMPDIR: root, TMP: root, TEMP: root },
   });
   const git = (...args) => {
     const r = gitSpawn(args, { cwd: root });
@@ -87,6 +117,8 @@ jobs:
   const log = /Log: (.+)/.exec(failed.stdout)?.[1];
   check('compact failure preserves status, name and diagnostics', failed.status === 1 &&
     failed.stderr.includes('Broken step') && failed.stderr.includes('failure detail') && failed.stdout.length < 500);
+  check('the lock file is removed after a failed run',
+    lockFilesFor(home).length === 0, JSON.stringify(lockFilesFor(home)));
   check('complete output is available locally', log && readFileSync(log, 'utf8').includes('verbose'.repeat(2000)));
   git('init', '-q');
   put('.gitignore', 'tna-ci-*/\n');
@@ -96,6 +128,8 @@ jobs:
   const affected = (...args) => run('--affected', '--base', base, ...args);
   const selected = affected('--compact');
   check('affected runs gates and related tests only', selected.status === 0 && selected.stdout.includes('2/3') && selected.stdout.length < 500);
+  check('the lock file is removed after a selected run',
+    lockFilesFor(home).length === 0, JSON.stringify(lockFilesFor(home)));
   git('add', 'scripts/a.mjs');
   check('staged changes included', !affected('--list').stdout.includes('Broken step'));
   put('scripts/a.mjs', '');
@@ -110,6 +144,8 @@ jobs:
   put('unknown.txt', '');
   check('unknown untracked changes restore full suite', affected('--list').stdout.includes('Broken step'));
   check('default still runs full suite', run().status === 1);
+  check('no lock file remains after the full-suite failure',
+    lockFilesFor(home).length === 0, JSON.stringify(lockFilesFor(home)));
   rmSync(root, { recursive: true, force: true });
 }
 

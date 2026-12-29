@@ -24,6 +24,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { zeroCheckError } from './vacuous-success-guard.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.trust', '.omo', '.omx', '.codegraph']);
@@ -108,14 +109,19 @@ function discoverSkillsDirs(root) {
   return out;
 }
 
-/** Quoted names inside a `const X = { ... };` / `[ ... ];` block. */
+/** Quoted names inside a `const X = { ... };` / `[ ... ];` block; null when marker is missing. */
 function namesInBlock(text, marker) {
   const i = text.indexOf(marker);
   if (i < 0) return null;
   const tail = text.slice(i);
   const end = tail.search(/^};/m) >= 0 ? tail.search(/^};/m) : tail.indexOf('];');
   const block = tail.slice(0, end < 0 ? tail.length : end + 2);
-  return [...block.matchAll(/'([a-z][a-z-]*)'/g)].map((m) => m[1]);
+  const matches = [...block.matchAll(/'([a-z][a-z-]*)'/g)];
+  if (!matches.length) {
+    // vacuous: marker present but zero names parsed
+    return [];
+  }
+  return matches.map((m) => m[1]);
 }
 
 export function checkCoverage(root, { registries = true } = {}) {
@@ -124,6 +130,8 @@ export function checkCoverage(root, { registries = true } = {}) {
   const canon = canonicalSkills(root);
   const canonNames = new Set(canon.keys());
   const rel = (p) => relative(root, p);
+  const canonVacuous = zeroCheckError(canonNames.size, 'coverage canonical skills');
+  if (canonVacuous) errors.push(canonVacuous);
 
   // ---- (a) registries must name every canonical skill ----
   if (registries) {
@@ -131,28 +139,48 @@ export function checkCoverage(root, { registries = true } = {}) {
       { file: join(root, 'scripts', 'trigger-eval.mjs'), marker: 'const TRIGGERS', label: 'TRIGGERS' },
       { file: join(root, 'scripts', 'doctor.mjs'), marker: 'const FALLBACK_SKILLS', label: 'FALLBACK_SKILLS' },
     ];
+    let inspected = 0;
     for (const { file, marker, label } of registryChecks) {
-      if (!existsSync(file)) continue;
+      if (!existsSync(file)) {
+        errors.push(`${label} registry file missing: ${rel(file)}`);
+        continue;
+      }
       const names = namesInBlock(readFileSync(file, 'utf8'), marker);
-      if (!names) continue;
+      if (names === null) {
+        errors.push(`${label} marker \`${marker}\` not found in ${rel(file)}`);
+        continue;
+      }
+      if (!names.length) {
+        errors.push(`${label} marker \`${marker}\` parsed zero skill names (vacuous)`);
+        continue;
+      }
+      inspected++;
       for (const skill of canonNames)
         if (!names.includes(skill)) errors.push(`${label} missing canonical skill: ${skill}`);
     }
     const lock = join(root, 'skills-lock.json');
-    if (existsSync(lock)) {
+    if (!existsSync(lock)) errors.push('skills-lock.json missing');
+    else {
       try {
         const locked = Object.keys(JSON.parse(readFileSync(lock, 'utf8')).skills ?? {});
+        inspected++;
         for (const skill of canonNames)
           if (!locked.includes(skill)) errors.push(`skills-lock.json missing canonical skill: ${skill}`);
-      } catch { warns.push('skills-lock.json unreadable'); }
+      } catch { errors.push('skills-lock.json unreadable'); }
     }
     for (const doc of ['README.md', join('docs', 'skills', 'README.md')]) {
       const p = join(root, doc);
-      if (!existsSync(p)) continue;
+      if (!existsSync(p)) {
+        errors.push(`${doc} missing`);
+        continue;
+      }
       const text = readFileSync(p, 'utf8');
+      inspected++;
       for (const skill of canonNames)
         if (!text.includes(`\`${skill}\``)) errors.push(`${doc} missing skill row: ${skill}`);
     }
+    const regVacuous = zeroCheckError(inspected, 'coverage registry/marker checks');
+    if (regVacuous) errors.push(regVacuous);
   }
 
   // ---- (b) mirror roots: presence of any canonical skill obligates all ----

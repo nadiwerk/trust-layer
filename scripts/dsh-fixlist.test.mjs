@@ -26,8 +26,8 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { makeGitRepo, seedApproval } from './test-fixtures/approval-fixture.mjs';
 import { spawnSync } from 'node:child_process';
+import { bindingFields } from './evidence-binding.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
@@ -140,13 +140,9 @@ const resultText = (text) => ({ isError: false, content: [{ type: 'text', text }
     resultText('ALL PASS\n'));
   const state = existsSync(join(dir, STATE)) ? JSON.parse(readFileSync(join(dir, STATE), 'utf8')) : null;
   check('F2c a green run records testPassFresh=true', state?.testPassFresh === true, JSON.stringify(state));
-  // Ticket 05: sign-off AND evidence (spec §6.4) — the approval is the
-  // constant; the test still grades the recorder, not the approval dimension.
-  makeGitRepo(dir);
-  const f2Seed = seedApproval(dir);
   const gate = await h.waterfall('tools/pre-execute',
     { name: 'bash', agent: AGENT, arguments: { command: 'git commit -m x' } });
-  check(`F2d the commit after a green run with valid sign-off is ALLOWED (seed ok=${f2Seed.ok})`, gate?.kind === 'allow', JSON.stringify(gate));
+  check(`F2d the commit after a green run with fresh evidence is ALLOWED`, gate?.kind === 'allow', JSON.stringify(gate));
   cleanup();
 }
 
@@ -170,7 +166,37 @@ const resultText = (text) => ({ isError: false, content: [{ type: 'text', text }
   second.cleanup();
 }
 
-// ---- F2g. Only the LAST command's exit status counts ----
+// ---- F2i. Mechanical exit status from the payload (item 12) ----
+// Explicit numeric exitCode is the strongest signal: it works even when the
+// text is empty, and it outranks a contradictory isError:false. A result with
+// NO exit signal at all (absent isError, absent exitCode, no text marker)
+// records nothing — clean-looking text is not an exit status.
+{
+  const { dir, h, cleanup } = await freshVeto();
+  await h.emit('tools/result',
+    { name: 'bash', agent: AGENT, arguments: { command: 'node x.test.mjs' } },
+    { exitCode: 0, content: [] });
+  check('F2i explicit exitCode 0 records green even with empty text',
+    JSON.parse(readFileSync(join(dir, STATE), 'utf8')).testPassFresh === true);
+
+  await h.emit('tools/result',
+    { name: 'bash', agent: AGENT, arguments: { command: 'node x.test.mjs' } },
+    { exitCode: 1, isError: false, content: [{ type: 'text', text: 'ALL PASS' }] });
+  check('F2i explicit exitCode 1 never records green',
+    JSON.parse(readFileSync(join(dir, STATE), 'utf8')).testPassFresh === false);
+  cleanup();
+
+  const noSignal = await freshVeto();
+  await noSignal.h.emit('tools/result',
+    { name: 'bash', agent: AGENT, arguments: { command: 'node x.test.mjs' } },
+    { content: [{ type: 'text', text: 'ALL PASS' }] });
+  const st = existsSync(join(noSignal.dir, STATE)) ? JSON.parse(readFileSync(join(noSignal.dir, STATE), 'utf8')) : null;
+  check('F2i a result with no exit signal records NOTHING', st === null, JSON.stringify(st));
+  noSignal.cleanup();
+}
+
+// ---- F2g. Exit attribution: masked trailing commands record nothing; light
+// decoration that preserves exit-0 attribution records green (item 12) ----
 // A shell reports the status of the last command in the line. Measured live
 // 2026-10-25: `node y.test.mjs; "exit=$LASTEXITCODE"` on a RED suite left no
 // non-zero marker (the echo exited 0), so "no marker = clean" certified it and
@@ -180,7 +206,7 @@ const resultText = (text) => ({ isError: false, content: [{ type: 'text', text }
   // NOT evidence: something other than the test determines the exit status.
   for (const command of [
     'node y.test.mjs; "exit=$LASTEXITCODE"',
-    'node y.test.mjs && git commit -m x',
+    'node y.test.mjs || true',
     'cd . && node y.test.mjs; echo done',
   ]) {
     await h.emit('tools/result',
@@ -192,15 +218,16 @@ const resultText = (text) => ({ isError: false, content: [{ type: 'text', text }
     if (existsSync(join(dir, STATE))) rmSync(join(dir, STATE), { force: true });
   }
 
-  // IS evidence: the test is the last command, so its status IS the line's.
-  // The BB-thread shape (`cd <repo> && node x.test.mjs`) must stay accepted —
-  // but since roast r1 evidence binds to the RESOLVED dir: `cd . &&` records
-  // here, `cd repo &&` records INSIDE repo (the dest must exist to be
-  // provable), and `cd repo;` is unprovable — the next segment runs whether
-  // the cd succeeded or not, so nothing may be recorded anywhere.
+  // IS evidence: the test's exit status is attributable — pure, behind a
+  // provable `cd &&`, or in a trailing `&&` chain where exit 0 requires the
+  // test itself to have succeeded. Evidence binds to the RESOLVED dir:
+  // `cd . &&` records here, `cd repo &&` records INSIDE repo (the dest must
+  // exist to be provable), and `cd repo;` is unprovable — the next segment
+  // runs whether the cd succeeded or not, so nothing may be recorded anywhere.
   mkdirSync(join(dir, 'repo'));
   for (const [command, rel] of [
     ['cd . && node y.test.mjs', ''],
+    ['cd . && node y.test.mjs && echo done', ''],
     ['cd repo && node deep/x.test.mjs', 'repo'],
   ]) {
     const statePath = join(dir, rel, STATE);
@@ -233,14 +260,10 @@ const resultText = (text) => ({ isError: false, content: [{ type: 'text', text }
   check('F3 stale evidence (2020) does NOT open the gate', gate?.kind === 'deny', JSON.stringify(gate));
 
   writeFileSync(join(dir, STATE),
-    JSON.stringify({ testPassFresh: true, command: 'node x.test.mjs', updatedAt: new Date().toISOString() }));
-  // Ticket 05: sign-off AND evidence — the freshness comparison still grades
-  // the evidence dimension; the approval is the constant.
-  makeGitRepo(dir);
-  const f3Seed = seedApproval(dir);
+    JSON.stringify({ testPassFresh: true, command: 'node x.test.mjs', ...bindingFields(dir), updatedAt: new Date().toISOString() }));
   const fresh = await h.waterfall('tools/pre-execute',
     { name: 'bash', agent: AGENT, arguments: { command: 'git commit -m x' } });
-  check(`F3b fresh evidence with valid sign-off opens it (seed ok=${f3Seed.ok})`, fresh?.kind === 'allow', JSON.stringify(fresh));
+  check(`F3b fresh evidence opens it`, fresh?.kind === 'allow', JSON.stringify(fresh));
   cleanup();
 }
 
@@ -426,7 +449,7 @@ const resultText = (text) => ({ isError: false, content: [{ type: 'text', text }
   writeFileSync(join(repo, 'AGENTS.md'), '# project router\n');
   writeFileSync(join(repo, '.gitignore'), '.trust/\n');
 
-  const answers = JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, mapSkills: [] });
+  const answers = JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] });
   const r = spawnSync(process.execPath, [join(payload, 'scripts', 'onboarding.mjs'), '--from-chat', answers], {
     cwd: repo, input: '', encoding: 'utf8', timeout: 120000,
     env: { ...process.env, HOME: join(sandbox, 'home'), USERPROFILE: join(sandbox, 'home') },

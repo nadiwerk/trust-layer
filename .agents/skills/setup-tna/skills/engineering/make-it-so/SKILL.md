@@ -1,6 +1,6 @@
 ---
 name: make-it-so
-description: Use when tickets are approved and it is time to build — test-first at agreed seams, layered verification, closed with roast-my-code and the receipts ledger close.
+description: Use when tickets are approved and it is time to build — test-first at agreed seams, approved improvement apply with baseline→after proof, closed with roast-my-code and receipts.
 disable-model-invocation: true
 ---
 
@@ -44,6 +44,37 @@ Every loop you enter — repair rounds, verification retries, research passes �
 3. **Terminal action** — what you MUST emit on the final round no matter what: report the evidence + remaining gaps to the user truthfully (stop), or ask the human a specific question (escalate). There is no "one more retry" on the final round.
 
 Declaring all three before starting is what separates a bounded loop from a stall. Reaching the cap is a STOP with a report, never a silent continue. If the loop you are in was not declared up front, declare it now — in the next message — then honor it.
+
+## Improvement apply (approved findings only)
+
+`make-it-so` is user-invoked; it never starts an improvement pass on its own.
+Apply begins only after the user approves a finding from a `roast-my-code`
+improvement audit (`.trust/findings/<run-id>.md`) — one win per change, still
+bound by Iron Law 4 for commit, push, delete, install, or config change.
+
+- **Baseline → after proof.** Re-run the audit's same allowlisted command and
+  conditions before and after; record both numbers, run count, risk, and a
+  measured/inferred/guess label. For speed use the median of at least 3 runs.
+  A single run or a green suite alone is not an improvement claim.
+- **Respect noise.** Drop any change whose gain lands inside measurement noise
+  or whose after run is not better; revert it instead of keeping a theory.
+- **Behavior changes stay fail-first.** A behavior change starts with a failing
+  test; a behavior-preserving refactor uses the existing suite or a
+  characterization test written first. Never lower the test caught count to
+  buy speed (`expect-fail` test-quality lens).
+- **Sensitive areas need sign-off.** Authentication, billing, data migration,
+  data deletion, public API changes, and paid plans wait for explicit user
+  approval before any edit; deletion of code, tests, or dependencies is a
+  proposal until signed off.
+- **Fresh reviewer.** Before presenting a survivor, a fresh reviewer sees the
+  diff and evidence (never the author's conclusion) and tries to break it;
+  the implementation diff still goes through `roast-my-code` review with its
+  cap 3 rounds.
+- **Cap 2 rounds.** The improvement apply loop declares its **Success
+  condition** (survivor has a measured baseline → after pair and all checks
+  green), a **hard cap of 2 rounds** for the same target, and a **Terminal
+  action** (report what shipped, what was reverted and why; stop and hand the
+  next decision to the user). Raising the cap is a human `Ruling:`.
 
 ## Delegation discipline (subagents)
 

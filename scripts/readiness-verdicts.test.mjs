@@ -30,12 +30,35 @@ const rowsForCompleteInstall = [
   { key: 'evidenceRecorder', label: 'evidence-recorder', state: 'active' },
   { key: 'doneGate', label: 'done-gate', state: 'unsupported' },
   { key: 'ledgerAppendOnly', label: 'ledger-append-only', state: 'active' },
+  { key: 'outputTrim', label: 'output-trim', state: 'active' },
 ];
 
 const isolatedEnv = (dir) => {
   const home = join(dir, 'home');
   mkdirSync(home, { recursive: true });
   return { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home, CLAUDE_PLUGIN_ROOT: '' };
+};
+
+// Attestation requires the hashed T4 matrix (T10). A fixture that stops at the
+// evidence file would only prove the refusal path, so every attestation case
+// below gets a complete 8xK1-K13 matrix built by the real builder.
+const { buildT4Matrix, writeT4Matrix, T4_HARNESSES, T4_CASES } = await import('./t4-matrix.mjs');
+const writeMatrixFixture = (dir, overrides = {}) => {
+  mkdirSync(join(dir, '.trust', 't4'), { recursive: true });
+  const rows = [];
+  for (const harness of T4_HARNESSES) {
+    for (const testCase of T4_CASES) {
+      const evidence = `.trust/t4/${harness}-${testCase}.txt`;
+      writeFileSync(join(dir, evidence), `${harness} ${testCase} PASS — deny observed, allow observed, receipt settled\n`);
+      rows.push({
+        harness, case: testCase,
+        verdict: overrides[`${harness}/${testCase}`] ?? 'PASS',
+        command: `probe ${harness} ${testCase}`,
+        evidence,
+      });
+    }
+  }
+  writeT4Matrix(dir, buildT4Matrix({ root: dir, rows }), 'live-t4-matrix.json');
 };
 
 // ---- RV1. Installation readiness is a separate verdict from live-host proof ----
@@ -78,7 +101,8 @@ const isolatedEnv = (dir) => {
   const dir = mkdtempSync(join(tmpdir(), 'tna-rv4-attest-'));
   mkdirSync(join(dir, '.trust'), { recursive: true });
   writeFileSync(join(dir, '.trust', 'live-proof.md'), '# two-sided proof\ndeny observed, green run recorded, allow observed\n');
-  const attest = spawnSync(process.execPath, [join(HERE, 'onboarding.mjs'), '--attest-live-host', '--harness', 'pi', '--evidence', '.trust/live-proof.md'], {
+  writeMatrixFixture(dir);
+  const attest = spawnSync(process.execPath, [join(HERE, 'onboarding.mjs'), '--attest-live-host', '--harness', 'pi', '--evidence', '.trust/live-proof.md', '--matrix', 'live-t4-matrix.json'], {
     cwd: dir, input: '', encoding: 'utf8', timeout: 30000, env: isolatedEnv(dir),
   });
   const proofPath = join(dir, '.trust', 'live-host-proof.json');
@@ -95,6 +119,21 @@ const isolatedEnv = (dir) => {
     existsSync(proofPath) ? readFileSync(proofPath, 'utf8') : 'missing');
   check('RV4d the proof reader labels it operator-attested, never independent verification',
     typeof readLiveHostProof === 'function' && readLiveHostProof(dir, { harness: 'pi', expectedVersion: JSON.parse(readFileSync(proofPath, 'utf8')).attestations?.pi?.routerVersion }).state === 'operator-attested');
+  rmSync(dir, { recursive: true, force: true });
+}
+{
+  // T10 honesty seam at the CLI: a matrix carrying one FAIL cell refuses the
+  // whole attestation by name — the operator cannot attest around a red cell.
+  const dir = mkdtempSync(join(tmpdir(), 'tna-rv4-nonpass-'));
+  mkdirSync(join(dir, '.trust'), { recursive: true });
+  writeFileSync(join(dir, '.trust', 'live-proof.md'), 'deny then allow\n');
+  writeMatrixFixture(dir, { 'opencode/K4': 'FAIL' });
+  const attest = spawnSync(process.execPath, [join(HERE, 'onboarding.mjs'), '--attest-live-host', '--harness', 'pi', '--evidence', '.trust/live-proof.md', '--matrix', 'live-t4-matrix.json'], {
+    cwd: dir, input: '', encoding: 'utf8', timeout: 30000, env: isolatedEnv(dir),
+  });
+  const out = `${attest.stdout ?? ''}${attest.stderr ?? ''}`;
+  check('RV4g a matrix with a FAIL cell refuses attestation and names the cell',
+    attest.status !== 0 && /not PASS opencode\/K4/.test(out) && !existsSync(join(dir, '.trust', 'live-host-proof.json')), out.slice(0, 300));
   rmSync(dir, { recursive: true, force: true });
 }
 {
@@ -140,6 +179,12 @@ const isolatedEnv = (dir) => {
   check('RV6c active consented layers still allow full installation readiness when other choices are explicit',
     /installation readiness:\s*full/.test(text), text);
 }
+{
+  const rows = rowsForCompleteInstall.map((row) => row.key === 'outputTrim' ? { ...row, state: 'missing' } : row);
+  const text = formatLayerReadiness(rows, { adapterSelfTest: 'fixture probe' }).join('\n');
+  check('RV6d a kill-switch-disabled output-trim makes installation readiness partial, never a silent pass',
+    /installation readiness:\s*partial — output-trim=missing/.test(text), text);
+}
 
 
 // ---- RV8. Proof/readiness output is a terminal boundary, not a raw artifact echo ----
@@ -147,7 +192,7 @@ const isolatedEnv = (dir) => {
   const dir = mkdtempSync(join(tmpdir(), 'tna-rv8-control-evidence-'));
   mkdirSync(join(dir, '.trust'), { recursive: true });
   const evilName = '.trust/evil\u001bproof.md';
-  writeFileSync(join(dir, evilName), 'deny then allow\n');
+  try { writeFileSync(join(dir, evilName), 'deny then allow\n'); } catch { /* Windows forbids control chars in filenames; the refusal runs first */ }
   const attest = spawnSync(process.execPath, [join(HERE, 'onboarding.mjs'), '--attest-live-host', '--harness', 'pi', '--evidence', evilName], {
     cwd: dir, input: '', encoding: 'utf8', timeout: 30000, env: isolatedEnv(dir),
   });
@@ -160,7 +205,7 @@ const isolatedEnv = (dir) => {
   const dir = mkdtempSync(join(tmpdir(), 'tna-rv8-forged-proof-'));
   mkdirSync(join(dir, '.trust'), { recursive: true });
   writeFileSync(join(dir, '.trust', 'proof.md'), 'deny then allow\n');
-  writeFileSync(join(dir, '.trust', 'proof\u001b.md'), 'deny then allow\n');
+  try { writeFileSync(join(dir, '.trust', 'proof\u001b.md'), 'deny then allow\n'); } catch { /* Windows forbids control chars in filenames; the artifact check still runs */ }
   writeFileSync(join(dir, '.trust', 'live-host-proof.json'), JSON.stringify({
     schema: 1,
     type: 'operator-attestation',
@@ -211,7 +256,8 @@ const isolatedEnv = (dir) => {
   }
   mkdirSync(join(dir, '.trust'), { recursive: true });
   writeFileSync(join(dir, '.trust', 'live-proof.md'), 'deny then allow\n');
-  const attest = spawnSync(process.execPath, [join(payloadScripts, 'onboarding.mjs'), '--attest-live-host', '--harness', 'pi', '--evidence', '.trust/live-proof.md'], {
+  writeMatrixFixture(dir);
+  const attest = spawnSync(process.execPath, [join(payloadScripts, 'onboarding.mjs'), '--attest-live-host', '--harness', 'pi', '--evidence', '.trust/live-proof.md', '--matrix', 'live-t4-matrix.json'], {
     cwd: dir, input: '', encoding: 'utf8', timeout: 30000, env: isolatedEnv(dir),
   });
   check('RV10a a versionless inspector refuses to write an unbound live-proof artifact',

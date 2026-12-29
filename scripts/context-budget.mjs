@@ -52,8 +52,19 @@ function skillLabel(text) {
  */
 export function measureContextBudget(root) {
   if (typeof root !== 'string' || root.trim() === '') throw new Error('root is required');
-  const agents = read(join(root, 'AGENTS.md'));
-  const workflow = read(join(root, 'WORKFLOW.md'));
+  const readRouter = (name) => {
+    const path = join(root, name);
+    if (!existsSync(path)) {
+      throw new Error(`${name} is missing under ${root} — router surface is required for a non-vacuous budget`);
+    }
+    const text = read(path);
+    if (!text.trim()) {
+      throw new Error(`${name} is blank under ${root} — router surface is required for a non-vacuous budget`);
+    }
+    return text;
+  };
+  const agents = readRouter('AGENTS.md');
+  const workflow = readRouter('WORKFLOW.md');
   const routerChars = agents.length + workflow.length;
   const floorChars = buildReinject(`${agents}\n\n${workflow}`).length;
 
@@ -164,10 +175,6 @@ if (process.argv[1] && process.argv[1].endsWith('context-budget.mjs')) {
   }
 
   const verdict = compareBudget(measured, baseline);
-  if (args.includes('--report')) {
-    console.log(formatBudget(measured, verdict));
-    process.exit(0);
-  }
   console.log(formatBudget(measured, verdict));
   process.exit(verdict.ok ? 0 : 1);
 }

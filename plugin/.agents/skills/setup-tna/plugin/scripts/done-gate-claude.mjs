@@ -25,8 +25,17 @@
  * the model's accountability problem after the first block — the hook blocks
  * once per stop, the transcript records whether it complied.
  */
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { findClaim, lastAssistantText, evidenceToolsThisTurn } from './done-gate.mjs';
+import { commandRunsFromTranscript, evaluateSettlement } from './settlement.mjs';
+
+export const MAX_SETTLEMENT_CORRECTIONS = 4;
+
+function fingerprint(text) {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36);
+}
 
 export const CLAUDE_CORRECTION =
   'TNA done-gate: this turn claimed completion WITHOUT a verifying tool call in the same turn. ' +
@@ -66,7 +75,13 @@ export function normalizeTranscript(text) {
       type: 'assistant',
       content: blocks.map((b) => {
         if (b?.type === 'text') return { type: 'text', text: b.text ?? '' };
-        if (b?.type === 'tool_use') return { type: 'tool', name: String(b.name ?? '').toLowerCase() };
+        if (b?.type === 'tool_use') {
+          return {
+            type: 'tool',
+            name: String(b.name ?? '').toLowerCase(),
+            ...(b.input && typeof b.input === 'object' ? { input: b.input } : {}),
+          };
+        }
         return { type: b?.type ?? 'other' };
       }),
     });
@@ -86,17 +101,53 @@ export function stopVerdict(messages, { stopHookActive = false } = {}) {
   return { allow: false, reason: `${CLAUDE_CORRECTION} (claim seen: "${claim}")` };
 }
 
+/**
+ * R1 Stop verdict: a completion claim needs the 4-block receipt AND a fresh
+ * allowlisted gate run in the same turn. This is stricter than `stopVerdict`
+ * (the legacy any-evidence check) and is what the Stop hook now uses.
+ */
+export function settleVerdict(messages, { stopHookActive = false, commandRuns, cwd = process.cwd(), state } = {}) {
+  if (stopHookActive) return { allow: true, reason: 'correction already in flight (stop_hook_active)' };
+  const text = lastAssistantText(messages);
+  if (!text) return { allow: true, reason: 'no assistant text — nothing to grade' };
+  const v = evaluateSettlement({ text, messages, commandRuns, cwd, mode: 'block' });
+  if (v.allow) return { allow: true, reason: v.reason };
+  // Anti-loop parity with the devin adapter: one correction per debt
+  // fingerprint, cap 4 per session. A repeated block for the same unmet claim
+  // would only teach the session that the gate cannot be satisfied.
+  if (state && typeof state === 'object') {
+    const corrected = Array.isArray(state.corrected) ? state.corrected : (state.corrected = []);
+    const corrections = Number(state.corrections ?? 0);
+    const fp = fingerprint(`${v.claim ?? ''}\n${v.reason}`);
+    if (corrected.includes(fp)) return { allow: true, reason: 'anti-loop: the correction for this claim was already issued' };
+    if (corrections >= MAX_SETTLEMENT_CORRECTIONS) return { allow: true, reason: 'anti-loop: correction cap reached for this session' };
+    corrected.push(fp);
+    state.corrections = corrections + 1;
+  }
+  return { allow: false, reason: v.reason };
+}
+
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'))) {
   let input = '';
   process.stdin.on('data', (c) => { input += c; });
-  process.stdin.on('end', () => {
+  process.stdin.on('end', async () => {
     try {
       const payload = JSON.parse(input || '{}');
       const tp = payload.transcript_path;
       if (!tp || !existsSync(tp)) process.exit(0); // fail-open
-      const messages = normalizeTranscript(readFileSync(tp, 'utf8'));
-      const v = stopVerdict(messages, { stopHookActive: payload.stop_hook_active === true });
+      const raw = readFileSync(tp, 'utf8');
+      const messages = normalizeTranscript(raw);
+      const statePath = process.env.TNA_DONE_GATE_STATE || `${tp}.tna-done-gate.json`;
+      let state = { corrected: [], corrections: 0 };
+      try { if (existsSync(statePath)) state = { ...state, ...JSON.parse(readFileSync(statePath, 'utf8')) }; } catch { /* fail-open */ }
+      const v = settleVerdict(messages, {
+        stopHookActive: payload.stop_hook_active === true,
+        commandRuns: commandRunsFromTranscript(raw),
+        cwd: typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd(),
+        state,
+      });
       if (!v.allow) {
+        try { writeFileSync(statePath, JSON.stringify(state)); } catch { /* state persistence is best-effort */ }
         process.stdout.write(JSON.stringify({ decision: 'block', reason: v.reason }) + '\n');
       }
       process.exit(0);

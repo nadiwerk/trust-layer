@@ -65,6 +65,32 @@ Slowness, simplicity or manual checks never qualify. Load
   intent, never copied observations. Report contradictions before the run.
 - **Horizontal slicing**: don't prewrite all tests; learn from each vertical slice.
 
+## Test-quality lens
+
+When improving tests (audit via `roast-my-code`, apply via `make-it-so`), treat
+test protection as measurable:
+
+- **Protect bug-catching tests.** Any test that caught a real bug is protected
+  by default; classify remaining tests keep, trim, or delete.
+- **Plant 10–20 realistic bugs.** Plant 10-20 realistic bugs in a scratch copy
+  (inverted condition, off-by-one, dropped await, wrong column, missing
+  validation), run the suite, and record which test caught each. Do not commit
+  planted changes; report missed bugs and propose tests for the gaps.
+- **Caught count never drops.** Suite time, flake rate, and planted bugs caught
+  are reported before → after; never lower the caught count to buy speed.
+- **Flake root cause.** Fix flake at the root cause — shared state, real
+  clocks, order dependence, network access, fixed ports; retries and sleeps
+  hide it.
+- **Break-code check and sign-off.** Before deleting a test, break the behavior
+  locally and confirm another test fails; deleting tests or test
+  infrastructure requires explicit user sign-off. In audit mode report the
+  classification instead of deleting.
+
+**Behavior-preserving refactor clarification.** Bug fixes and behavior changes
+stay fail-first. A behavior-preserving refactor uses the existing suite or a
+characterization test written first; `fail-first proven — n/a` is valid only
+when behavior truly does not change.
+
 ## Rules of the cycle
 
 - **Fail before pass.** If green immediately, check for existing behavior or

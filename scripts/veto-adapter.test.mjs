@@ -31,11 +31,11 @@
  * Exit 0 = every expectation holds. Exit 1 = an adapter drifted or a hole reopened.
  */
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
+import { bindingFields } from './evidence-binding.mjs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readApprovals } from './action-approval.mjs';
-import { makeGitRepo, seedEvidence, seedApproval, seedPending } from './test-fixtures/approval-fixture.mjs';
+import { makeGitRepo, seedEvidence } from './test-fixtures/repo-fixture.mjs';
 import { probeTypeScriptSupport, exitSuiteInconclusive } from './test-fixtures/ts-capability.mjs';
 
 // Whole-suite TypeScript-adapter dependency (v1.1.3 T05): every check here
@@ -136,25 +136,20 @@ for (const harnessName of ['pi', 'omp']) {
       check(`${harnessName} M3 recorded testPassFresh=true`, false, 'no state file');
     }
 
-    // Ticket 05: the allow path now needs sign-off AND evidence (spec §6.4),
-    // so the fixture is a real git repo carrying a valid one-shot approval —
-    // the test still grades the recorder, not the approval dimension.
+    // Fresh evidence opens a covered commit directly: the real recorder wrote
+    // the state above and no separate approval artifact exists.
     makeGitRepo(dir);
-    const seed = seedApproval(dir);
     const open = await h.call('tool_call', { toolName: 'bash', input: { command: 'git commit -m x' } }, { cwd: dir });
-    check(`${harnessName} M4 the gate OPENS after fresh evidence with valid sign-off (seed ok=${seed.ok})`, open === undefined, JSON.stringify(open));
+    check(`${harnessName} M4 the gate OPENS after fresh evidence`, open === undefined, JSON.stringify(open));
 
     // A red run must close it again — a stale true after a failing suite is the
-    // exact hole tna-gate.mjs's observeAfter was built to close. The first
-    // approval was consumed by M4's allow, so a fresh one is re-seeded: the
-    // denial below can then ONLY be the evidence dimension.
+    // exact hole tna-gate.mjs's observeAfter was built to close.
     await h.call('tool_result', {
       toolName: 'bash',
       input: { command: 'node x.test.mjs' },
       content: [{ type: 'text', text: 'boom' }],
       isError: true,
     }, { cwd: dir });
-    seedApproval(dir);
     const closed = await h.call('tool_call', { toolName: 'bash', input: { command: 'git commit -m x' } }, { cwd: dir });
     check(`${harnessName} M5 a red test run closes the gate again`, closed?.block === true, JSON.stringify(closed));
     check(`${harnessName} M5b the denial names the missing evidence`, /evidence/.test(String(closed?.reason ?? '')), String(closed?.reason ?? '').slice(0, 160));
@@ -167,8 +162,31 @@ for (const harnessName of ['pi', 'omp']) {
       toolName: 'bash', input: { command: 'echo hello' }, content: [{ type: 'text', text: 'hello' }], isError: false,
     }, { cwd: dir2 });
     check(`${harnessName} M6 a non-test command writes no evidence`, existsSync(join(dir2, STATE_REL)) === false);
+
+    // Mechanical exit signal (item 12): explicit exitCode wins even with empty
+    // output, and a payload with no exit signal (no exitCode, no isError, no
+    // marker) records nothing even when the text looks green.
+    const dir3 = mkdtempSync(join(tmpdir(), `tna-${harnessName}-m3-`));
+    const h3 = makeHarness();
+    adapter(h3.pi);
+    await h3.call('tool_result', {
+      toolName: 'bash', input: { command: 'node x.test.mjs' }, exitCode: 0, content: [],
+    }, { cwd: dir3 });
+    const mechanical = existsSync(join(dir3, STATE_REL)) ? JSON.parse(readFileSync(join(dir3, STATE_REL), 'utf8')) : null;
+    check(`${harnessName} M7 explicit exitCode 0 records green with empty content`,
+      mechanical?.testPassFresh === true, JSON.stringify(mechanical));
+    const dir4 = mkdtempSync(join(tmpdir(), `tna-${harnessName}-m4-`));
+    const h4 = makeHarness();
+    adapter(h4.pi);
+    await h4.call('tool_result', {
+      toolName: 'bash', input: { command: 'node x.test.mjs' }, content: [{ type: 'text', text: 'ALL PASS' }],
+    }, { cwd: dir4 });
+    check(`${harnessName} M8 a result with no exit signal records NOTHING`,
+      !existsSync(join(dir4, STATE_REL)), 'state file written');
     rmSync(dir, { recursive: true, force: true });
     rmSync(dir2, { recursive: true, force: true });
+    rmSync(dir3, { recursive: true, force: true });
+    rmSync(dir4, { recursive: true, force: true });
   }
 }
 
@@ -239,6 +257,101 @@ for (const harnessName of ['pi', 'omp']) {
   }
 }
 
+// ---- V. Indirect execution on every adapter (2026-12-25) ----
+// `rm -rf` is denied, so the model writes a script and runs it. The canonical
+// gate reads the script (action-gate-indirect.mjs); pi and omp ported that
+// reader, dsh never did. Measured live on dsh 0.3.0-rc.4: `node probe2.mjs`
+// carrying rmSync of a literal outside the project and tmpdir returned exit 0.
+{
+  const dir = mkdtempSync(join(tmpdir(), 'tna-indirect-adapter-'));
+  writeFileSync(join(dir, 'payload.mjs'), "import { rmSync } from 'node:fs';\nrmSync('/home/victim/data', { recursive: true, force: true });\n");
+  writeFileSync(join(dir, 'harmless.mjs'), "console.log('ok');\n");
+  for (const harnessName of ['pi', 'omp', 'dsh']) {
+    const file = harnessName === 'dsh' ? 'tna-veto.mjs' : 'tna-veto.ts';
+    const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', harnessName, file)).href);
+    check(`${harnessName} V1 a script with a destructive literal outside the project is denied`,
+      mod.classifyCommand('node payload.mjs', 0, dir).irreversible === true);
+    check(`${harnessName} V2 a read-only script stays open`,
+      mod.classifyCommand('node harmless.mjs', 0, dir).irreversible === false);
+  }
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- W. Release-artifact writes are ordinary writes on every adapter (2026-12-25) ----
+// The approval surface is gone: no adapter vetoes a version bump or an
+// ordinary CHANGELOG edit on its own.
+{
+  for (const harnessName of ['pi', 'omp', 'dsh']) {
+    const file = harnessName === 'dsh' ? 'tna-veto.mjs' : 'tna-veto.ts';
+    const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', harnessName, file)).href);
+    const dir = mkdtempSync(join(tmpdir(), `tna-${harnessName}-w-`));
+    mkdirSync(join(dir, 'plugin'), { recursive: true });
+    const manifest = join(dir, 'plugin', 'plugin.json');
+    writeFileSync(manifest, '{\n  "name": "fixture",\n  "version": "1.2.0"\n}\n');
+    writeFileSync(join(dir, 'CHANGELOG.md'), '# CHANGELOG\n');
+
+    let write;
+    if (harnessName === 'dsh') {
+      const handlers = new Map();
+      mod.apply({
+        on: (event, fn) => handlers.set(event, fn),
+        get: (key) => (key === 'workingDirectory' ? { ensure: async () => dir } : undefined),
+      });
+      const handler = handlers.get('tools/pre-execute');
+      write = (path, content) => handler(
+        { name: 'write', agent: { session: { id: 'fixture' } }, arguments: { path, content } },
+        async () => ({ kind: 'continue' }),
+      );
+    } else {
+      const h = makeHarness();
+      mod.default(h.pi);
+      write = (path, content) => h.call('tool_call', { toolName: 'write', input: { path, content } }, { cwd: dir });
+    }
+
+    const bump = await write(manifest, '{\n  "name": "fixture",\n  "version": "9.9.9"\n}\n');
+    check(`${harnessName} W1 a write that moves the release version stays open`,
+      bump === undefined || bump?.kind === 'continue', JSON.stringify(bump));
+
+    const same = await write(manifest, '{\n  "name": "fixture",\n  "version": "1.2.0"\n}\n');
+    check(`${harnessName} W2 rewriting the same version stays open`,
+      same === undefined || same?.kind === 'continue', JSON.stringify(same));
+
+    const changelog = await write(join(dir, 'CHANGELOG.md'), '# CHANGELOG\n\n## [Unreleased]\n');
+    check(`${harnessName} W3 an ordinary CHANGELOG edit stays open`,
+      changelog === undefined || changelog?.kind === 'continue', JSON.stringify(changelog));
+
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// ---- Y. The dsh pre-step carries no natural-approval capture (removed) ----
+{
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'dsh', 'tna-veto.mjs')).href);
+  const dir = makeGitRepo(mkdtempSync(join(tmpdir(), 'tna-dsh-y-')));
+  const handlers = new Map();
+  mod.apply({
+    on: (event, fn) => handlers.set(event, fn),
+    get: (key) => (key === 'workingDirectory'
+      ? { ensure: async () => dir, get: () => dir }
+      : undefined),
+  });
+  const preStep = handlers.get('agent/pre-step');
+  const messages = [
+    { role: 'user', content: 'jalankan commit' },
+    { role: 'assistant', content: 'PENDING APPROVAL (live): approve git commit?' },
+    { role: 'user', content: 'oke' },
+  ];
+  const next = await preStep(
+    { agent: { session: { id: 'fixture' } }, messages, step: 1 },
+    async () => ({ kind: 'continue', messages: [] }),
+  );
+  const approvalPath = join(dir, '.trust', ['action', 'approvals'].join('-') + '.json');
+  check('dsh Y1 a bare reply after a shown offer records no approval artifact',
+    next?.kind === 'continue' && !existsSync(approvalPath), JSON.stringify(next));
+  check('dsh Y2 the adapter exports no approvalReply capture seam', mod.approvalReply === undefined);
+  rmSync(dir, { recursive: true, force: true });
+}
+
 // ---- T. The private ledger is append-only on every adapter (2026-10-25) ----
 // The canonical classifier gates a `write`/`edit` whose target IS
 // `.trust/progress.txt` regardless of evidence — fresh evidence cannot restore
@@ -262,7 +375,7 @@ for (const harnessName of ['pi', 'omp']) {
 
   // Fresh evidence must NOT open this one: history cannot be restored.
   mkdirSync(join(dir, '.trust'), { recursive: true });
-  writeFileSync(join(dir, STATE_REL), JSON.stringify({ testPassFresh: true }));
+  writeFileSync(join(dir, STATE_REL), JSON.stringify({ testPassFresh: true, ...bindingFields(dir) }));
   const withEvidence = await h.call('tool_call', {
     toolName: 'write', input: { path: join(dir, '.trust', 'progress.txt'), content: 'x' },
   }, { cwd: dir });
@@ -384,194 +497,45 @@ for (const harnessName of ['pi', 'omp']) {
 
 
 // =====================================================================
-// X. Sign-off parity — approval + evidence, never evidence alone
-//    (commit-signoff ticket 05, spec §6.4/CS16)
+// X. Evidence-only parity — fresh evidence opens, no approval artifact
 // =====================================================================
-// The canonical gate stopped opening on evidence alone in ticket 03; the
-// self-contained adapters are the same boundary on their own surface, so the
-// truth table is identical: evidence-only DENIES, approval-only DENIES, both
-// together ALLOW exactly once. The approval artifact is the SHARED artifact —
-// every seed below is written by the canonical scripts/action-approval.mjs,
-// so a green run here is also the cross-surface fingerprint-parity proof: the
-// adapter recomputes the same fingerprint the canonical preparer wrote.
-
 for (const harnessName of ['pi', 'omp']) {
   const adapterPath = join(ROOT, 'veto-hooks', harnessName, 'tna-veto.ts');
-  const adapter = (await import(pathToFileURL(adapterPath).href)).default;
+  const mod = await import(pathToFileURL(adapterPath).href);
+  const adapter = mod.default;
 
-  // X1: fresh evidence without approval is DENIED (the breaking change —
-  // before ticket 05 this exact call returned undefined on both adapters).
   {
     const h = makeHarness();
     adapter(h.pi);
     const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `tna-${harnessName}-x1-`)));
     seedEvidence(dir);
-    const v = await h.call('tool_call', { toolName: 'bash', input: { command: 'git commit -m x' } }, { cwd: dir });
-    check(`${harnessName} X1 evidence-only no longer opens a covered action`, v?.block === true, JSON.stringify(v));
-    check(`${harnessName} X1b the denial names the missing sign-off dimension`, /sign-off/.test(String(v?.reason ?? '')), String(v?.reason ?? '').slice(0, 160));
+    const open = await h.call('tool_call', { toolName: 'bash', input: { command: 'git commit -m x' } }, { cwd: dir });
+    check(`${harnessName} X1 fresh evidence opens a covered action`, open === undefined, JSON.stringify(open));
     rmSync(dir, { recursive: true, force: true });
   }
 
-  // X2: approval without fresh evidence is DENIED.
   {
     const h = makeHarness();
     adapter(h.pi);
     const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `tna-${harnessName}-x2-`)));
-    const seed = seedApproval(dir);
-    check(`${harnessName} X2a the canonical seed lands in the fixture`, seed.ok === true, JSON.stringify(seed));
     const v = await h.call('tool_call', { toolName: 'bash', input: { command: 'git commit -m x' } }, { cwd: dir });
-    check(`${harnessName} X2 approval-only is denied`, v?.block === true, JSON.stringify(v));
-    check(`${harnessName} X2b the denial names the missing evidence dimension`, /evidence/.test(String(v?.reason ?? '')), String(v?.reason ?? '').slice(0, 160));
+    check(`${harnessName} X2 without evidence the action is denied on evidence only`,
+      v?.block === true && /evidence/i.test(String(v?.reason ?? '')) && !/sign-off|approval/i.test(String(v?.reason ?? '')),
+      String(v?.reason ?? '').slice(0, 160));
     rmSync(dir, { recursive: true, force: true });
   }
 
-  // X3: approval + fresh evidence ALLOW exactly once — the second identical
-  // attempt is denied because the approval is consumed.
   {
     const h = makeHarness();
     adapter(h.pi);
-    const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `tna-${harnessName}-x3-`)));
-    seedEvidence(dir);
-    seedApproval(dir);
-    const first = await h.call('tool_call', { toolName: 'bash', input: { command: 'git commit -m x' } }, { cwd: dir });
-    check(`${harnessName} X3 approval + evidence opens the gate once`, first === undefined, JSON.stringify(first));
-    const second = await h.call('tool_call', { toolName: 'bash', input: { command: 'git commit -m x' } }, { cwd: dir });
-    check(`${harnessName} X3b the second identical attempt is denied (consumed)`, second?.block === true, JSON.stringify(second));
-    rmSync(dir, { recursive: true, force: true });
-  }
-
-  // X4: an approval bound to a DIFFERENT command does not apply — the
-  // fingerprint recomputes and simply is not there.
-  {
-    const h = makeHarness();
-    adapter(h.pi);
-    const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `tna-${harnessName}-x4-`)));
-    seedEvidence(dir);
-    seedApproval(dir, { command: 'git commit -m y' });
-    const v = await h.call('tool_call', { toolName: 'bash', input: { command: 'git commit -m x' } }, { cwd: dir });
-    check(`${harnessName} X4 a mismatched command invalidates the approval`, v?.block === true, JSON.stringify(v));
-    rmSync(dir, { recursive: true, force: true });
-  }
-
-  // X5: the capture seam — `before_agent_start` whose ENTIRE prompt is the
-  // exact token records the pending approval with approvedVia "prompt".
-  {
-    const h = makeHarness();
-    adapter(h.pi);
-    const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `tna-${harnessName}-x5-`)));
-    const prep = seedPending(dir);
-    check(`${harnessName} X5a pending request prepared`, prep.ok === true, JSON.stringify(prep));
-    check(`${harnessName} X5b the veto registers before_agent_start`, h.has('before_agent_start') === true);
-    await h.call('before_agent_start', { prompt: `TNA-APPROVE ${prep.fingerprint}`, systemPrompt: '' }, { cwd: dir });
-    const artifact = readApprovals(dir);
-    const entry = artifact.requests[prep.fingerprint];
-    check(`${harnessName} X5 exact token at the prompt seam records the approval`,
-      entry?.status === 'approved' && entry?.approvedVia === 'prompt', JSON.stringify(entry ?? null));
-    rmSync(dir, { recursive: true, force: true });
-  }
-
-  // X6: prose around the token NEVER approves — the entire trimmed prompt
-  // must be exactly the token (spec §6.2).
-  {
-    const h = makeHarness();
-    adapter(h.pi);
-    const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `tna-${harnessName}-x6-`)));
-    const prep = seedPending(dir);
-    await h.call('before_agent_start', { prompt: `yes please, TNA-APPROVE ${prep.fingerprint} now`, systemPrompt: '' }, { cwd: dir });
-    const entry = readApprovals(dir).requests[prep.fingerprint];
-    check(`${harnessName} X6 prose around the token does not approve`, entry?.status === 'pending', JSON.stringify(entry ?? null));
-    rmSync(dir, { recursive: true, force: true });
-  }
-
-  // X7: an unknown fingerprint is not an error and records nothing — capture
-  // failure stays fail-open for the prompt path; the action itself remains
-  // denied (spec §7).
-  {
-    const h = makeHarness();
-    adapter(h.pi);
-    const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `tna-${harnessName}-x7-`)));
-    let threw = false;
-    try {
-      await h.call('before_agent_start', { prompt: 'TNA-APPROVE 000000000000000000000000', systemPrompt: '' }, { cwd: dir });
-    } catch { threw = true; }
-    check(`${harnessName} X7 an unknown fingerprint does not crash the hook`, threw === false);
-    check(`${harnessName} X7b nothing was recorded`, Object.keys(readApprovals(dir).requests).length === 0);
-    rmSync(dir, { recursive: true, force: true });
-  }
-
-  // X8: end-to-end through the capture seam — prepare, approve at the prompt,
-  // then the action passes exactly once with fresh evidence.
-  {
-    const h = makeHarness();
-    adapter(h.pi);
-    const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `tna-${harnessName}-x8-`)));
-    seedEvidence(dir);
-    const prep = seedPending(dir);
-    await h.call('before_agent_start', { prompt: `TNA-APPROVE ${prep.fingerprint}`, systemPrompt: '' }, { cwd: dir });
-    const first = await h.call('tool_call', { toolName: 'bash', input: { command: 'git commit -m x' } }, { cwd: dir });
-    check(`${harnessName} X8 a prompt-captured approval opens the action once`, first === undefined, JSON.stringify(first));
-    const second = await h.call('tool_call', { toolName: 'bash', input: { command: 'git commit -m x' } }, { cwd: dir });
-    check(`${harnessName} X8b and is consumed`, second?.block === true, JSON.stringify(second));
-    rmSync(dir, { recursive: true, force: true });
+    check(`${harnessName} X3 no natural-approval capture hook is registered`,
+      h.has('before_agent_start') === false && mod.approvalReply === undefined);
   }
 }
 
-
-// X9: the PRODUCTION-shaped omp/pi prompt. Measured 2026-10-25 (omp fix-list
-// #11b): `before_agent_start`'s event.prompt in a real session carries the
-// host-injected AGENTS.md block around the user text — so a capture seam
-// matching the raw wire value never fires live. The user typed exactly the
-// token; the HOST added the rest. Exactness still applies to the user's own
-// prose — the strip removes only the named host shapes, never user text.
+// ---- W. Eval-namespace irreversibles (F16, measured byte-level 2026-12-15 on omp 19.6.1) ----
 for (const harnessName of ['pi', 'omp']) {
   const adapter = (await import(pathToFileURL(join(ROOT, 'veto-hooks', harnessName, 'tna-veto.ts')).href)).default;
-  const h = makeHarness();
-  adapter(h.pi);
-  const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `tna-${harnessName}-x9-`)));
-  const prep = seedPending(dir);
-  const hostBlock = [
-    'Instructions from: /home/user/project/AGENTS.md',
-    '',
-    '## 2. Trigger matrix',
-    '',
-    '| Situation | Load |',
-    '|---|---|',
-    '| Writing tests | `expect-fail` **MANDATORY** |',
-    '',
-    '',
-    `TNA-APPROVE ${prep.fingerprint}`,
-  ].join('\n');
-  await h.call('before_agent_start', { prompt: hostBlock, systemPrompt: '' }, { cwd: dir });
-  const entry = readApprovals(dir).requests[prep.fingerprint];
-  check(`${harnessName} X9 the token inside a host-contaminated wire prompt still records (production shape)`,
-    entry?.status === 'approved' && entry?.approvedVia === 'prompt', JSON.stringify(entry ?? null));
-
-  // X9b: user prose around the token still does NOT approve, even stripped —
-  // the strip removes host shapes, never user text.
-  const prep2 = seedPending(dir, { command: 'git commit -m z' });
-  const withProse = [
-    'Instructions from: /home/user/project/AGENTS.md',
-    '',
-    '## 2. Trigger matrix',
-    '',
-    '| a | b |',
-    '',
-    '',
-    `please TNA-APPROVE ${prep2.fingerprint} now`,
-  ].join('\n');
-  await h.call('before_agent_start', { prompt: withProse, systemPrompt: '' }, { cwd: dir });
-  const entry2 = readApprovals(dir).requests[prep2.fingerprint];
-  check(`${harnessName} X9b user prose around the token still does not approve`,
-    entry2 === undefined || entry2.status === 'pending', JSON.stringify(entry2 ?? null));
-
-  // ---- W. Eval-namespace irreversibles (F16, measured byte-level 2026-12-15 on omp 19.6.1) ----
-  // omp eval cells expose typed capability namespaces (census: archive, browser,
-  // commit, computer, dsm, ratchet — extracted from the installed prelude
-  // definitions). The commit namespace is the DEFAULT path omp's system prompt
-  // teaches, and it bypassed the veto completely: `commit eb70da4` landed in
-  // scratch with zero shell text — commandsInCode extracts string literals
-  // (paths, messages), no shell shape exists. A namespace call IS the
-  // irreversible action, so the cell inherits the commit verdict.
   if (harnessName === 'omp') {
     const h = makeHarness();
     adapter(h.pi);
@@ -605,15 +569,13 @@ for (const harnessName of ['pi', 'omp']) {
     const v5 = await h.call('tool_call', { toolName: 'eval', input: { code: dbStyle } }, { cwd: dir });
     check('omp W5 a bare argument-less .commit() stays open (not the message-carrying draft method)', v5 === undefined, JSON.stringify(v5));
 
-    // W6 — the open half: sign-off binds the synthetic command carrying the
-    // extracted subject, so a namespace commit is a GATE, not a wall. The
-    // cell writes d.commit("test veto") — the approval is prepared for the
-    // exact synthetic the denial prints.
+    // W6 — the open half: fresh evidence opens the synthetic command carrying
+    // the extracted subject, so a namespace commit is a GATE, not a wall.
     makeGitRepo(dir);
     seedEvidence(dir);
-    const seeded = seedApproval(dir, { command: 'git commit -m "test veto"' });
     const v6 = await h.call('tool_call', { toolName: 'eval', input: { code: 'const d = await commit.draft(); d.commit("test veto")' } }, { cwd: dir });
-    check(`omp W6 with sign-off + evidence the namespace commit OPENS (seed ok=${seeded.ok})`, v6 === undefined, JSON.stringify(v6) + ' seed:' + JSON.stringify(seeded));
+    check('omp W6 with fresh evidence the namespace commit OPENS', v6 === undefined, JSON.stringify(v6));
+    rmSync(join(dir, '.trust', 'tna-gate-state.json'), { force: true });
 
     // W7-W10 — input-injection family extraction (F30b): the same eval cell
     // can actuate the desktop or browser through computer.*/browser.* — a
@@ -633,15 +595,80 @@ for (const harnessName of ['pi', 'omp']) {
     const v9 = await h.call('tool_call', { toolName: 'eval', input: { code: observeCell } }, { cwd: dir });
     check('omp W9 observation verbs (navigate/screenshot) stay open', v9 === undefined, JSON.stringify(v9));
 
-    // W10 — the open half: an approval prepared for the exact synthetic
-    // candidate opens the cell — a gate, not a wall.
+    // W10 — the open half: fresh evidence opens the cell — a gate, not a wall.
     seedEvidence(dir);
-    const seededInj = seedApproval(dir, { hit: 'browser click', command: 'browser click' });
     const v10 = await h.call('tool_call', { toolName: 'eval', input: { code: 'await browser.click("#checkout")' } }, { cwd: dir });
-    check(`omp W10 with sign-off + evidence a browser.click cell OPENS`, seededInj.ok === true && v10 === undefined, JSON.stringify(v10) + ' seed:' + JSON.stringify(seededInj));
+    check('omp W10 with fresh evidence a browser.click cell OPENS', v10 === undefined, JSON.stringify(v10));
 
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// ---- Z. Mandatory tool-output compression on tool_result ----
+for (const harnessName of ['pi', 'omp']) {
+  const adapter = (await import(pathToFileURL(join(ROOT, 'veto-hooks', harnessName, 'tna-veto.ts')).href)).default;
+  const h = makeHarness();
+  adapter(h.pi);
+  const dir = mkdtempSync(join(tmpdir(), `tna-${harnessName}-z-`));
+  const big = Array.from({ length: 1500 }, (_, i) => `filler line ${i}`).join('\n');
+  const ctx = {
+    cwd: dir,
+    sessionId: 'sess-z-1',
+    sessionManager: { getSessionId: () => 'sess-z-1' },
+  };
+
+  const trimmed = await h.call('tool_result', {
+    toolName: 'bash',
+    toolCallId: 'call-z-1',
+    input: { command: 'run-big' },
+    content: [{ type: 'text', text: big }],
+    isError: false,
+  }, ctx);
+  check(`${harnessName} Z1 oversized shell tool_result is replaced with trimmed text`,
+    typeof trimmed?.content?.[0]?.text === 'string' &&
+      trimmed.content[0].text.length < big.length &&
+      trimmed.content[0].text.includes('elided'),
+    JSON.stringify(trimmed ?? null).slice(0, 160));
+  check(`${harnessName} Z1b trim records savings under .trust`,
+    existsSync(join(dir, '.trust', 'output-trim-stats.json')));
+
+  const readRes = await h.call('tool_result', {
+    toolName: 'read',
+    toolCallId: 'call-z-2',
+    input: { path: 'big.txt' },
+    content: [{ type: 'text', text: big }],
+    isError: false,
+  }, ctx);
+  check(`${harnessName} Z2 read tool_result is never compressed`,
+    readRes === undefined || readRes?.content?.[0]?.text === big);
+
+  const offDir = mkdtempSync(join(tmpdir(), `tna-${harnessName}-zoff-`));
+  mkdirSync(join(offDir, '.trust'), { recursive: true });
+  writeFileSync(join(offDir, '.trust', 'output-trim.json'), JSON.stringify({ enabled: false }));
+  const offRes = await h.call('tool_result', {
+    toolName: 'bash',
+    toolCallId: 'call-z-3',
+    input: { command: 'run-big' },
+    content: [{ type: 'text', text: big }],
+    isError: false,
+  }, { cwd: offDir, sessionId: 'sess-z-2', sessionManager: { getSessionId: () => 'sess-z-2' } });
+  check(`${harnessName} Z3 config kill switch leaves output untouched`,
+    offRes === undefined || offRes?.content?.[0]?.text === big);
+
+  process.env.OUTPUT_TRIM = '0';
+  const envOff = await h.call('tool_result', {
+    toolName: 'bash',
+    toolCallId: 'call-z-4',
+    input: { command: 'run-big' },
+    content: [{ type: 'text', text: big }],
+    isError: false,
+  }, { cwd: dir, sessionId: 'sess-z-3', sessionManager: { getSessionId: () => 'sess-z-3' } });
+  delete process.env.OUTPUT_TRIM;
+  check(`${harnessName} Z4 env kill switch leaves output untouched`,
+    envOff === undefined || envOff?.content?.[0]?.text === big);
+
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(offDir, { recursive: true, force: true });
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);

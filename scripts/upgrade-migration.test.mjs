@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serializeStamp } from './onboarding-stamp.mjs';
-import { normalizeOwnershipPath } from './upgrade-migration.mjs';
+import { normalizeOwnershipPath, adapterRefreshDecision } from './upgrade-migration.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
@@ -142,6 +142,57 @@ check('M9 release notes state when v1.1.0 local hardening can be removed',
   'CHANGELOG.md lacks the v1.1.0 hardening removal rule');
 
 rmSync(dir, { recursive: true, force: true });
+
+// ---- P0-4: a stale project stamp must not outvote the shared ownership registry ----
+// Live v1.2.0: the project stamp recorded an older release's hash, so refresh
+// called installer-written adapters "customized" and preserved stale bytes
+// forever even though ~/.tna/ownership.json still knew them as installer-owned.
+{
+  const dir2 = mkdtempSync(join(tmpdir(), 'tna-owned-refresh-'));
+  const home2 = join(dir2, 'home');
+  const ext2 = join(dir2, '.pi', 'extensions');
+  mkdirSync(ext2, { recursive: true });
+  mkdirSync(home2, { recursive: true });
+  mkdirSync(join(dir2, '.trust'), { recursive: true });
+  writeFileSync(join(dir2, 'AGENTS.md'), '# router\n');
+  writeFileSync(join(dir2, '.gitignore'), '.trust/\n');
+  const veto2 = join(ext2, 'tna-veto.ts');
+  const discipline2 = join(ext2, 'tna-discipline.ts');
+  const installedVeto = '// v1.2.0 installer-written veto bytes\n';
+  const ownerDiscipline = '// OWNER PATCH: deliberate discipline customization\n';
+  writeFileSync(veto2, installedVeto);
+  writeFileSync(discipline2, ownerDiscipline);
+  const fileKey = (p) => `file:${resolve(p).replace(/\\/g, '/')}`;
+  const reg2 = join(home2, '.tna', 'ownership.json');
+  mkdirSync(dirname(reg2), { recursive: true });
+  writeFileSync(reg2, JSON.stringify({
+    schema: 1,
+    resources: {
+      [fileKey(veto2)]: { kind: 'file', owners: [resolve(dir2).replace(/\\/g, '/')], hash: sha(installedVeto) },
+      [fileKey(discipline2)]: { kind: 'file', owners: [resolve(dir2).replace(/\\/g, '/')], hash: sha('// an older release record\n') },
+    },
+  }, null, 2) + '\n');
+  const stale = sha('// a previous release the project stamp still names\n');
+  writeFileSync(join(dir2, '.trust', 'onboarding.json'), serializeStamp({
+    components: { floor: true, hooks: true, overlays: false, evidenceGate: true },
+    harness: 'pi',
+    routerVersion: '1.1.5',
+    consentedAt: '2026-12-10T00:00:00.000Z',
+    did: { adapterHashes: { [veto2]: stale, [discipline2]: stale }, skillsCopied: [] },
+  }));
+  writeFileSync(join(dir2, '.trust', 'tna-version'), '1.1.5\n');
+  const r2 = runRefresh(dir2, home2);
+  const shippedVeto = readFileSync(join(ROOT, 'veto-hooks', 'pi', 'tna-veto.ts'));
+  check('P4a stale stamp + matching ownership record refreshes the adapter',
+    r2.status === 0 && readFileSync(veto2).equals(shippedVeto), r2.out.slice(-900));
+  check('P4b bytes differing from both stamp and ownership stay customized',
+    readFileSync(discipline2, 'utf8') === ownerDiscipline, r2.out.slice(-900));
+  const decisionCustom = adapterRefreshDecision({ label: 't', dest: '/nonexistent/x.ts', installed: sha('installed'), shipped: sha('shipped'), recorded: sha('stale'), owned: sha('different') });
+  check('P4c decision compares ownership before the stale stamp',
+    decisionCustom.action === 'customized' && adapterRefreshDecision({ label: 't', dest: '/nonexistent/x.ts', installed: sha('installed'), shipped: sha('shipped'), recorded: sha('stale'), owned: sha('installed') }).action === 'refresh',
+    JSON.stringify(decisionCustom));
+  rmSync(dir2, { recursive: true, force: true });
+}
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);

@@ -23,21 +23,21 @@
   ],
   "PreToolUse": [
     {
-      "matcher": "Agent|Task|TaskCreate|Subagent",
+      "matcher": "",
       "hooks": [
         {
           "type": "command",
-          "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/orchestrator-brief.mjs\" --pretool",
+          "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/gate-hook.mjs\"",
           "timeout": 15
         }
       ]
     },
     {
-      "matcher": "",
+      "matcher": "Execute",
       "hooks": [
         {
           "type": "command",
-          "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/gate-hook.mjs\" --roast-first",
+          "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/output-trim.mjs\"",
           "timeout": 15
         }
       ]

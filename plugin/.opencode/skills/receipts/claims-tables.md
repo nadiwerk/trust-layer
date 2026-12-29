@@ -33,6 +33,30 @@ Class rules:
 - **Post-deploy is its own receipt.** For changes to UI or public routes, the receipt is not complete at merge — it closes on the production probe. If deploy verification is deferred to a later turn, `Open:` names it explicitly; the unit is not "done", it is "shipped, awaiting production probe".
 - **Pre-push parity (conditional, not every push).** A push whose diff touches CI-facing surfaces — `ci.yml`, `scripts/*.mjs` the workflow calls, skill registries, mirror/payload copies — first runs `node scripts/tna-ci.mjs` (the validate job's `run:` steps verbatim, `--from` to resume). Environment diffs the local suite cannot see — untracked→tracked files, shallow clones, registry drift — are exactly the class that burns public CI; a push of docs or skill prose skips it.
 
+## Improvement claims
+
+An improvement claim compares a measured baseline to an after run under the
+same conditions. A green suite proves correctness, not improvement; a single
+run or a gain inside noise is not proof.
+
+| Claim | Proof required (baseline → after) | Not sufficient |
+|---|---|---|
+| Faster | Median of at least 3 runs of the same allowlisted command before → after, real-size data, run count, risk | One fast run, best-of-N, micro-benchmark only |
+| Cheaper | Cost per user action (queries, rows, bytes, tokens, storage) before → after, measured or inferred with stated price | Cheaper function alone, no per-action count |
+| Fewer lines | Line count before → after with behavior-preserving check green and defend-before-cut evidence | Deleted code nobody checked for callers |
+| Fewer queries | Query/invocation count per user action before → after with the same operation | Cached in a dev-only run, unmeasured estimate |
+| More bugs caught | Planted-bug caught count before → after (10–20 planted bugs), flake rate, suite time | More assertions, passing suite without protection |
+
+Class rules:
+
+- Every number carries a label: **measured** (ran it), **inferred** (derived
+  from a measured fact), or **guess** (neither — never a proof).
+- Record the allowlisted command, run count, and risk for each claim.
+- Speed uses the median of at least 3 runs with the same command and
+  conditions; cost is per user action; a single run or noise is not proof.
+- The working baseline and findings live in `.trust/findings/<run-id>.md`,
+  summarized into `.trust/progress.txt` at close.
+
 ## Proof Command Template
 
 Each repo declares its own proof commands in its own AGENTS.md. The table shape:

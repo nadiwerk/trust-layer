@@ -466,11 +466,23 @@ const skills = canonicalSkills();
 {
   const doc = JSON.parse(readFileSync(join(PLUGIN, 'hooks', 'droid.hooks.json'), 'utf8'));
   const pre = Array.isArray(doc.PreToolUse) ? doc.PreToolUse : [];
-  const hit = pre.find((g) => g?.matcher === 'Agent|Task|TaskCreate|Subagent');
+  const hit = pre.find((g) => {
+    const m = g?.matcher;
+    if (m === undefined || m === null || m === '' || m === '*') return true;
+    try { return new RegExp(`^(?:${m})$`).test('Agent'); } catch { return false; }
+  });
   const commands = (hit?.hooks ?? []).map((h) => String(h?.command ?? ''));
-  check('M1 droid.hooks.json wires orchestrator-brief --pretool for delegation tools',
-    commands.some((c) => c.includes('orchestrator-brief.mjs') && c.includes('--pretool') && c.includes('${CLAUDE_PLUGIN_ROOT}')),
-    JSON.stringify({ hit, commands }).slice(0, 300));
+  const agentGroups = pre.filter((g) => {
+    const m = g?.matcher;
+    if (m === undefined || m === null || m === '' || m === '*') return true;
+    try { return new RegExp(`^(?:${m})$`).test('Agent'); } catch { return false; }
+  });
+  check('M1 droid.hooks.json routes delegation through the single gate-hook dispatcher',
+    agentGroups.length === 1 && commands.length === 1 &&
+    commands[0].includes('gate-hook.mjs') &&
+    commands.some((c) => c.includes('${CLAUDE_PLUGIN_ROOT}')) &&
+    !JSON.stringify(pre).includes('orchestrator-brief'),
+    JSON.stringify({ agentGroups, hit, commands }).slice(0, 300));
 }
 
 

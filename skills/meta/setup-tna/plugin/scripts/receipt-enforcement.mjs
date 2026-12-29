@@ -16,6 +16,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { RUNNER_PROGRAMS } from './test-runners.mjs';
+import { validateReceiptContract } from './receipt-contract.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const RECEIPT_STALE_DAYS = 14;
@@ -48,14 +49,7 @@ const ageInDays = (claimDate, today) => {
   return Math.round((localDayOf(today) - claim.getTime()) / DAY);
 };
 
-const BLOCKS = ['Verdict', 'Evidence', 'Open', 'Next'];
-const BOOLEANS = [
-  'constraints satisfied',
-  'evidence fresh',
-  'scope held',
-  'subject verified',
-  'fail-first proven',
-];
+
 
 // ---- the repo-gate allowlist (F1, observed live 2026-10-21) ----
 // The allowlist must belong to the PROJECT being graded. Reading it from the
@@ -173,95 +167,13 @@ export function repoGateCommands({ root = ROOT } = {}) {
   return resolveGateCommands({ root }).gates;
 }
 
-/** True when `cmd` is a gate the project declares. */
-function isGate(allow, cmd) {
-  return allow.has(cmd);
-}
-
-const GATE_RUNNER_SRC = GATE_PROGRAMS;
-const RESULT_ARROW = '(?:→|->|=>|\\s—\\s|\\s–\\s)';
-
 /**
- * Commands cited in plain text (not backticked). The receipt shape is
- * `<command> → <result>`, so a citation is a gate runner followed by its
- * arguments up to a result arrow — that boundary is what keeps prose like
- * "npm citation rejected before the parser" from reading as a command.
- */
-function plainCitations(src) {
-  // The argument span stops at a newline: a citation is a single evidence
-  // line, so prose with no arrow cannot borrow the next line's arrow.
-  const re = new RegExp(`(?:^|[\\s—–\`])((?:${GATE_RUNNER_SRC})[^\\n→—–,;]+?)\\s*${RESULT_ARROW}`, 'gim');
-  const out = new Set();
-  for (const m of String(src).matchAll(re)) {
-    const cmd = m[1].replace(/[`"'.)\]]+$/, '').trim();
-    if (cmd) out.add(cmd);
-  }
-  return out;
-}
-
-/** Every command-shaped citation in a receipt, backticked or plain. */
-function extractCommands(src, allow) {
-  const cited = new Set();
-  for (const span of src.matchAll(/`([^`]+)`/g)) {
-    const cmd = span[1].trim();
-    if (allow.has(cmd) || GATE_RUNNER.test(cmd)) cited.add(cmd);
-  }
-  for (const c of plainCitations(src)) cited.add(c);
-  return [...cited];
-}
-
-/**
- * Validate a receipt's text. Pure in shape: the text and (optionally) the
- * gate set — or the project root to resolve one from — are inputs; returns
- * the parsed shape plus named errors. The full/loop shape is the four blocks
- * with per-boolean evidence under Verdict; the fast shape is one line (claim
- * + command + result).
+ * Validate a receipt's text against the single shared contract. The wrapper
+ * resolves the project's gate allowlist and delegates to receipt-contract.
  */
 export function validateReceipt(text, { gates, root } = {}) {
-  const src = String(text || '');
   const allow = gates || repoGateCommands({ root });
-  const errors = [];
-  const blocks = {};
-  for (const b of BLOCKS) blocks[b] = new RegExp(`\\*\\*${b}\\*\\*`).test(src);
-  for (const b of BLOCKS) if (!blocks[b]) errors.push(`missing block "**${b}**" — the receipt shape is a "#### Receipt" heading then **Verdict** / **Evidence** / **Open** / **Next**, each on its own line`);
-
-  const booleans = [];
-  for (const name of BOOLEANS) {
-    const m = new RegExp(`${name.replace(/ /g, '\\s+')}\\s*[—–-]\\s*(.+)`).exec(src);
-    if (!m) errors.push(`boolean "${name}" has no evidence line — write "- ${name} — <what you verified>" (a blanket all-yes is not a verdict)`);
-    else booleans.push({ name, evidence: m[1].trim() });
-  }
-
-  const commands = extractCommands(src, allow);
-  for (const c of commands)
-    if (!isGate(allow, c)) errors.push(`cited command "${c}" is not in the repo-gate allowlist — only the project's declared gates may be evidence; the allowlist comes from AGENTS.md proof-commands or the CI workflow's run: steps`);
-
-  // Backtick-cited commands: a backtick span that reads like a command (a
-  // known command word, or containing a space) must be an allowlisted gate —
-  // `rm -rf x` in an evidence line is a citation, not prose.
-  const CMD_WORDS = /^(rm|del|curl|wget|bash|sh|powershell|cmd|sudo|chmod|mv|cp|rmdir|npm|npx|git|kill|dd|mkfs)\b/i;
-  for (const span of src.matchAll(/`([^`]+)`/g)) {
-    const cmd = span[1].trim();
-    if (CMD_WORDS.test(cmd) || /\s/.test(cmd)) {
-      if (!isGate(allow, cmd))
-        errors.push(`backtick-cited command \`${cmd}\` is not in the repo-gate allowlist — only the project's declared gates may be evidence; the allowlist comes from AGENTS.md proof-commands or the CI workflow's run: steps`);
-    }
-  }
-
-  // The fast shape: one line, claim + command + result. Detected when the
-  // four blocks are absent; a fast line without an allowlisted command or a
-  // result is a named error.
-  const fast = /^fast:?\s*.+?\s[—–-]\s(.+?)\s[—–→>]+\s*\S.*$/m.exec(src);
-  const isFast = !BLOCKS.some((b) => blocks[b]) && /^fast:?/m.test(src);
-  if (isFast) {
-    errors.length = 0; // the four-block errors don't apply to the fast shape
-    const cited = fast ? fast[1].trim().replace(/^`|`$/g, '') : '';
-    if (!cited || !isGate(allow, cited))
-      errors.push('a fast receipt needs claim + an allowlisted command + a result on one line');
-    else booleans.push({ name: 'fast receipt', evidence: fast[0].trim() });
-  }
-
-  return { blocks, booleans, commands, errors, shape: isFast ? 'fast' : 'full' };
+  return validateReceiptContract(text, { gates: allow, surface: 'enforced' });
 }
 
 /**

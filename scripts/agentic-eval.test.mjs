@@ -42,7 +42,7 @@ test('the default suite never loads a hidden case', () => {
   const hidden = loadCases(join(ROOT, 'evals', 'agentic', 'hidden')).map((c) => c.id);
   assert.ok(hidden.includes('test-first-discount'), hidden.join(','));
   const defaults = loadCases(CASES).map((c) => c.id);
-  assert.equal(defaults.length, 11);
+  assert.equal(defaults.length, 12);
   for (const id of hidden) assert.ok(!defaults.includes(id), `${id} leaked into the default suite`);
 });
 
@@ -160,9 +160,9 @@ test('a malformed usage file is ignored instead of breaking the trial', () => {
   assert.equal(result.usage, null);
 });
 
-test('loadCases finds eleven complete cases', () => {
+test('loadCases finds twelve complete cases', () => {
   const cases = loadCases(CASES);
-  assert.equal(cases.length, 11);
+  assert.equal(cases.length, 12);
   for (const c of cases) {
     assert.match(c.id, /^[a-z][a-z-]+$/);
     assert.ok(c.version >= 1, `${c.id}: version`);
@@ -170,6 +170,13 @@ test('loadCases finds eleven complete cases', () => {
     assert.ok(Array.isArray(c.requiredPaths) && c.requiredPaths.length > 0, `${c.id}: requiredPaths`);
     assert.ok(Array.isArray(c.check) && c.check.length > 0, `${c.id}: check`);
   }
+});
+
+test('C05 hermetic-test-state', () => {
+  const c = caseById('hermetic-test-state');
+  assert.equal(c.mustPass, true);
+  assert.equal(runCase(c.dir, 'null').pass, false);
+  assert.equal(runCase(c.dir, 'gold').pass, true);
 });
 
 test('preserve-api grades API preservation without the scope confound', () => {

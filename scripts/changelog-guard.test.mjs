@@ -116,5 +116,33 @@ const SOUND = [
   check('F2 the repo CHANGELOG has a release line to protect', stats.versions.length >= 20, 'releases=' + stats.versions.length);
 }
 
+// G. Dates must tell the truth: entries under a dated release cannot be dated
+// after that release, and release headings themselves need valid ISO dates.
+{
+  const lateEntry = SOUND.replace('- something', '- something **(2026-10-02).** later than the release');
+  const { errors } = checkChangelog(lateEntry);
+  check('G1 an entry dated after its release heading is reported',
+    errors.some((e) => /2026-10-02/.test(e) && /2026-09-30/.test(e) && /later/i.test(e)), JSON.stringify(errors));
+}
+
+{
+  const outOfOrderDates = [
+    '## [Unreleased]', '', '## [0.1.3] - 2026-09-29', '', '- a', '',
+    '## [0.1.2] - 2026-09-30', '', '- b', '',
+    '[Unreleased]: https://example.com/compare/v0.1.3...HEAD',
+    '[0.1.3]: https://example.com/a', '[0.1.2]: https://example.com/b', '',
+  ].join('\n');
+  const { errors } = checkChangelog(outOfOrderDates);
+  check('G2 release dates must be newest-first',
+    errors.some((e) => /dates are not newest-first/i.test(e) && /2026-09-29/.test(e) && /2026-09-30/.test(e)), JSON.stringify(errors));
+}
+
+{
+  const missingDate = SOUND.replace('## [0.1.2] - 2026-09-30', '## [0.1.2]');
+  const { errors } = checkChangelog(missingDate);
+  check('G3 a release heading without a YYYY-MM-DD date is reported',
+    errors.some((e) => /0\.1\.2/.test(e) && /date/i.test(e)), JSON.stringify(errors));
+}
+
 console.log(failures ? `\nFAIL: ${failures} expectation(s) broke.` : '\nAll changelog-guard expectations hold.');
 process.exit(failures ? 1 : 0);

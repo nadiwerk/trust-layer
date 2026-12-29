@@ -60,7 +60,7 @@ State each ticket's **execution mode in plain language** under the table ("ticke
 
 Write the table to `.trust/<slug>/plan.md` — the proposal is a pause-state artifact: a resume reads the file, never memory. Then ask the user: **approve, override, or skip**. A skip or an override is recorded in the receipt, not argued with — this skill proposes; it never gates. Execution past this point without an answer is the Iron-Law-1 violation this skill exists to prevent.
 
-**Approval batching (lightweight-tna L6).** The approval carries a scope. A plain approval covers the proposal itself; a **batch approval** (the user says the split may run end-to-end) additionally covers the stage transitions *inside the approved rows*: the agent reports each completed stage and continues to the next without waiting — the per-stage offer is still made (the chain never dead-ends), but the wait is waived. Batching never covers what the rows did not name: destructive operations, scope changes, deviations discovered mid-flight, and every Open-block item still stop for the user. **Batch approval never covers Iron-Law-4 actions** — every commit, push, merge, publish, delete, or install-refresh still needs its own exact sign-off, even inside an approved batch; the batch scope waives the stage-transition wait, never the per-action authorization (commit-signoff hardening CS21 — a batch scope read as covering one irreversible commit is the incident this sentence exists to prevent). The scope is recorded in `plan.md` and in the closing receipt.
+**Approval batching (lightweight-tna L6).** The approval carries a scope. A plain approval covers the proposal itself; a **batch approval** (the user says the split may run end-to-end) additionally covers the stage transitions *inside the approved rows*: the agent reports each completed stage and continues to the next without waiting — the per-stage offer is still made (the chain never dead-ends), but the wait is waived. Batching never covers what the rows did not name: destructive operations, scope changes, deviations discovered mid-flight, and every Open-block item still stop for the user. **Batch approval never covers Iron-Law-4 actions** — every commit, push, merge, publish, delete, or install-refresh still needs its own exact sign-off, even inside an approved batch; the batch scope waives the stage-transition wait, never the per-action authorization (Iron Law 4 — a batch scope read as covering one irreversible commit is the incident this sentence exists to prevent). The scope is recorded in `plan.md` and in the closing receipt.
 
 ### 4. Run the tickets
 
@@ -79,6 +79,15 @@ Plan-time approval names the rows; it is not a blank cheque for deletions — ev
 5. The ticket is marked landed in `.trust/<slug>/issues/` (or the tracker) and the ledger gets its entry — per ticket, not per feature.
 
 A `git worktree list` showing a stale `.trust/wt/` entry, or `git branch` showing a merged `slice/` branch, is a teardown debt — report it, don't silently inherit it.
+
+## Improvement work
+
+An approved improvement finding slices like any other work: one win per slice,
+with the exact allowlisted measurement command as Verify and baseline → after
+proof required before close (median of at least 3 runs for speed). Refactor and
+behavior change never share a slice; deletion and sensitive areas keep their
+sign-off in the ticket. An audit-only pass produces findings in the private
+`.trust/findings/<run-id>.md` ledger, not tickets until the user approves.
 
 ## Rationalization table
 

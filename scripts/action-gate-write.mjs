@@ -30,8 +30,8 @@ const RSYNC_VALUE_FLAGS = new Set([
   '--password-file', '--exclude-from', '--include-from', '--filter-file', '--chmod', '--chown',
 ]);
 
-export function copyMoveSharedDestAt(prog, words, start, cwd) {
-  if (!COPY_MOVE_PROGRAMS.has(prog)) return false;
+export function copyMoveDest(prog, words, start) {
+  if (!COPY_MOVE_PROGRAMS.has(prog)) return null;
   const positional = [];
   let targetDir = null;
   for (let j = start + 1; j < words.length; j++) {
@@ -50,9 +50,12 @@ export function copyMoveSharedDestAt(prog, words, start, cwd) {
     }
     positional.push(w);
   }
-  const dest = targetDir ?? positional[positional.length - 1];
-  if (!dest) return false;
-  return sharedRootHit(dest, cwd);
+  return targetDir ?? positional[positional.length - 1] ?? null;
+}
+
+export function copyMoveSharedDestAt(prog, words, start, cwd) {
+  const dest = copyMoveDest(prog, words, start);
+  return Boolean(dest && sharedRootHit(dest, cwd));
 }
 
 /**
@@ -110,13 +113,13 @@ function splitShellTokens(segment) {
 }
 
 /**
- * The first shell-spelling write target inside a shared root, or null.
- * `tokens` is the operator-aware row, `words`/`i`/`prog` the program position
- * the matcher loop already computed, `cwd` the resolution base. Read
- * redirections never write; fd duplications (`2>&1`) write no file; process
- * substitutions (`>(cmd)`) create pipes, not filesystem entries.
+ * Every shell-spelling write target in a segment (redirection targets plus
+ * program-specific destinations), in execution order. Read redirections never
+ * write; fd duplications (`2>&1`) write no file; process substitutions
+ * (`>(cmd)`) create pipes, not filesystem entries.
  */
-export function shellWriteTargetAt(prog, words, i, segment, cwd) {
+export function shellWriteTargets(prog, words, start, segment) {
+  const targets = [];
   const tokens = splitShellTokens(segment);
   for (let j = 0; j < tokens.length; j++) {
     const t = tokens[j];
@@ -124,20 +127,31 @@ export function shellWriteTargetAt(prog, words, i, segment, cwd) {
     const target = tokens[j + 1];
     if (!target) continue;
     if (target.startsWith('&') || target.startsWith('(')) continue;
-    if (sharedRootHit(target, cwd)) return target;
+    targets.push(target);
   }
-  const args = words.slice(i + 1);
+  const args = words.slice(start + 1);
   const positionals = [];
   const valueFlags = new Set();
   if (prog === 'sed') {
     const inPlace = args.some((a) => a === '--in-place' || a.startsWith('--in-place=') || /^-i/.test(a) || (/^-[a-z]+$/.test(a) && a.includes('i')));
-    if (!inPlace) return null;
+    if (!inPlace) return targets;
     const scriptFlagged = args.some((a) => a === '-e' || a === '--expression' || a === '-f' || a === '--file' || a.startsWith('--expression=') || a.startsWith('--file='));
     let skippedScript = false;
     for (const a of args) {
       if (a.startsWith('-')) { if (a === '-e' || a === '--expression' || a === '-f' || a === '--file') valueFlags.add('next'); continue; }
       if (valueFlags.has('next')) { valueFlags.delete('next'); continue; }
       if (!scriptFlagged && !skippedScript) { skippedScript = true; continue; }
+      positionals.push(a);
+    }
+  } else if (prog === 'perl') {
+    const inPlace = args.some((a) => /^-[A-Za-z]*i/.test(a) || a === '--in-place');
+    if (!inPlace) return targets;
+    for (let k = 0; k < args.length; k++) {
+      const a = args[k];
+      if (a.startsWith('-')) {
+        if (a === '-e' || a === '-E' || a === '-I' || a === '-M' || a === '-m') k++;
+        continue;
+      }
       positionals.push(a);
     }
   } else if (prog === 'ed') {
@@ -163,21 +177,27 @@ export function shellWriteTargetAt(prog, words, i, segment, cwd) {
       if (a.startsWith('-')) continue;
       positionals.push(a);
     }
-    if (tDir && sharedRootHit(tDir, cwd)) return tDir;
+    if (tDir) targets.push(tDir);
     if (dashD) { /* -d positionals ARE the directories created */ } else positionals.splice(0, Math.max(0, positionals.length - 1));
   } else if (prog === 'patch') {
-    if (args.some((a) => a === '--dry-run')) return null;
+    if (args.some((a) => a === '--dry-run')) return targets;
     for (let k = 0; k < args.length; k++) {
       const a = args[k];
-      if (a === '-d' || a === '--directory') { const v = args[k + 1]; if (v && sharedRootHit(v, cwd)) return v; k++; continue; }
-      if (a.startsWith('--directory=')) { const v = a.slice('--directory='.length); if (sharedRootHit(v, cwd)) return v; continue; }
+      if (a === '-d' || a === '--directory') { const v = args[k + 1]; if (v) targets.push(v); k++; continue; }
+      if (a.startsWith('--directory=')) { targets.push(a.slice('--directory='.length)); continue; }
     }
-    return null; // patch positional forms name the diff source, and the targets live inside the diff — documented residual
+    return targets; // patch positional forms name the diff source, and the targets live inside the diff — documented residual
   } else {
-    return null;
+    return targets;
   }
-  for (const p of positionals) {
-    if (sharedRootHit(p, cwd)) return p;
+  for (const p of positionals) targets.push(p);
+  return targets;
+}
+
+/** The first shell-spelling write target inside a shared root, or null. */
+export function shellWriteTargetAt(prog, words, i, segment, cwd) {
+  for (const target of shellWriteTargets(prog, words, i, segment)) {
+    if (sharedRootHit(target, cwd)) return target;
   }
   return null;
 }

@@ -92,15 +92,17 @@ export const IRREVERSIBLE_PATTERNS = [
 export const SHELL_TOOLS = new Set(['bash', 'shell', 'exec_command', 'execute', 'pwsh', 'powershell']);
 
 /**
- * The private ledger is append-only by contract (`.trust/progress.txt`).
- * A write/edit targeting it is gated REGARDLESS of evidence: fresh test
- * evidence cannot restore lost history. State files and everything else
- * stay fail-open (the framework itself writes tna-gate-state.json and
- * onboarding.json via non-ledger paths). Matched on a path suffix after
- * backslash normalization, so absolute and relative forms both hit — and
- * a cultivated `notes-on-progress.txt`-style sibling never matches.
+ * The private ledger is append-only by contract (`.trust/progress.txt`) and
+ * the evidence state file is written only by the recorder. A write/edit
+ * targeting either is gated REGARDLESS of evidence: fresh test evidence
+ * cannot restore lost history or stand in for a content-bound run. Other
+ * state files stay fail-open (the framework itself writes onboarding.json
+ * via non-gated paths). Matched on a path suffix after backslash
+ * normalization, so absolute and relative forms both hit — and a cultivated
+ * `notes-on-progress.txt`-style sibling never matches.
  */
 export const LEDGER_PATH = '.trust/progress.txt';
+export const GATE_STATE_PATH = '.trust/tna-gate-state.json';
 
 /**
  * Tools that write a file wholesale, so the ledger guard must see all of them.
@@ -109,7 +111,7 @@ export const LEDGER_PATH = '.trust/progress.txt';
  * Measured 2026-11-03: the guard keyed on `write`/`edit` only, so `multiedit`,
  * `notebookedit`, and `str_replace_editor` could replace the ledger.
  */
-export const LEDGER_WRITE_TOOLS = new Set(['write', 'edit', 'multiedit', 'notebookedit', 'str_replace_editor', 'apply_patch']);
+export const LEDGER_WRITE_TOOLS = new Set(['write', 'edit', 'multiedit', 'multi_edit', 'notebookedit', 'str_replace_editor', 'apply_patch']);
 
 /** Every path a Codex `apply_patch` payload touches, in order. */
 export function patchTargets(patch) {
@@ -156,6 +158,40 @@ export const LEDGER_OVERWRITE_PATTERNS = [
 export function isLedgerPath(p) {
   const norm = String(p ?? '').replace(/\\/g, '/').toLowerCase();
   return norm === '.trust/progress.txt' || norm.endsWith('/.trust/progress.txt');
+}
+
+/**
+ * Shell write forms targeting the evidence state file. Unlike the ledger
+ * there is no safe append form — the recorder owns every write — so both
+ * truncate and append redirections are vetoed. Read-only commands naming the
+ * path stay open.
+ *
+ * Depth-1 defense-in-depth: the outer gate only scans commands that mention
+ * the literal path, and the interpreter patterns require both the path and a
+ * write primitive (or an in-place edit flag). Obfuscated/variable-computed
+ * paths in arbitrary code remain outside a text scanner; the JSON state is a
+ * discipline record, not a sandbox boundary against a process with filesystem
+ * access — the gate protects its literal write forms and the recorder bounds
+ * what legitimately writes it.
+ */
+export const GATE_STATE_OVERWRITE_PATTERNS = [
+  /\b(?:set-content|add-content|clear-content|out-file)\b[^|]*\.trust[\\/]tna-gate-state\.json/i,
+  /(^|\s)>>?\s*(?:"[^"]*\.trust[\\/]tna-gate-state\.json"|'[^']*\.trust[\\/]tna-gate-state\.json'|[^\s"'|;&]*\.trust[\\/]tna-gate-state\.json)/i,
+  /\btee\b[^|]*\.trust[\\/]tna-gate-state\.json/i,
+  /\b(?:cp|mv|install|ln)\s+[^|;&]*\s(?:"[^"]*\.trust[\\/]tna-gate-state\.json"|'[^']*\.trust[\\/]tna-gate-state\.json'|\.trust[\\/]tna-gate-state\.json)\s*(?:$|[|;&])/i,
+  /\bdd\b[^|;&]*\bof=["']?[^"'\s]*\.trust[\\/]tna-gate-state\.json/i,
+  /\bsed\b[^|;&]*\s-i\S*(?:\s|$)[^|;&]*\.trust[\\/]tna-gate-state\.json/i,
+  /\bperl\b[^|;&]*\s-[a-z]*i[a-z]*\b[^|;&]*\.trust[\\/]tna-gate-state\.json/i,
+  /\bnode(?:\.exe)?\s+-e\b(?=[\s\S]*\.trust[\\/]tna-gate-state\.json)(?=[\s\S]*\b(?:writeFileSync|writeFile|createWriteStream|appendFileSync)\s*\()/i,
+  /\bpython3?\s+-c\b(?=[\s\S]*\.trust[\\/]tna-gate-state\.json)(?=[\s\S]*\b(?:open\s*\([^)]*['"][rw+x]*w[xbt+]*['"]|(?:write_text|write_bytes)\s*\())/i,
+  /\bruby\s+-e\b(?=[\s\S]*\.trust[\\/]tna-gate-state\.json)(?=[\s\S]*\b(?:File\.(?:write|open)|FileUtils\.|IO\.write)\b)/i,
+  /\bperl\s+-e\b(?=[\s\S]*\.trust[\\/]tna-gate-state\.json)(?=[\s\S]*\bopen\s*\([^)]*['"]\s*>)/i,
+  /\bphp\s+-r\b(?=[\s\S]*\.trust[\\/]tna-gate-state\.json)(?=[\s\S]*\bfile_put_contents\s*\()/i,
+];
+
+export function isGateStatePath(p) {
+  const norm = String(p ?? '').replace(/\\/g, '/').toLowerCase();
+  return norm === '.trust/tna-gate-state.json' || norm.endsWith('/.trust/tna-gate-state.json');
 }
 
 /**

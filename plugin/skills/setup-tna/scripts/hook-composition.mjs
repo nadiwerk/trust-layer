@@ -6,12 +6,12 @@
  * WHY (measured twice — upstream, and on the reference machine's own
  * ~/.config/devin/config.json): a canonical user-level TNA hook and a
  * compatibility/overlay adapter can both be wired for the same lifecycle
- * event. Approvals are one-shot: the first hook consumes, the second denies,
- * and the operator experiences a broken approval despite having signed off.
+ * event. Competing gate hooks fire twice for one event, emitting duplicate
+ * verdicts and log entries without one clear owner.
  *
  * WHAT this module does — detection, classification, repair reporting:
  *   exact-duplicate        the identical command registered twice for one event
- *   canonical-overlay      two DIFFERENT consuming registrations for one event
+ *   canonical-overlay      two DIFFERENT gate-consuming registrations for one event
  *                          (canonical .tna plus a compatibility copy, or two
  *                          copies on disk the harness autoloads together)
  *   intentional-composition  PostToolUse/recording-surface overlap — composing
@@ -27,7 +27,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-/** Events whose gate-hook registration consumes a one-shot approval. */
+/** Events whose gate-hook registration owns a gate verdict. */
 const CONSUMING_EVENTS = new Set(['PreToolUse', 'UserPromptSubmit']);
 /** Events where layered composition is supported (recording/translation). */
 const COMPOSABLE_EVENTS = new Set(['PostToolUse', 'Stop', 'SessionStart', 'PostCompaction']);
@@ -181,7 +181,7 @@ export function scanCopyHarnessComposition({ cwd, home = homedir() } = {}) {
       consuming: CONSUMING_EVENTS.has(event),
       consumers: [user, project],
       owner: project,
-      repair: `${harness} autoloads BOTH the user-wide and the project copy, so this event fires twice and the second firing finds the approval already consumed. Keep exactly one consuming owner: either remove ${user} (the project copy stays owner here; other projects lose the user-wide layer) or delete ${project} (the user-wide copy owns every project). Editing is yours: onboarding never rewrites or disables user wiring.`,
+      repair: `${harness} autoloads BOTH the user-wide and the project copy, so this event fires twice with two gate verdicts for one action. Keep exactly one consuming owner: either remove ${user} (the project copy stays owner here; other projects lose the user-wide layer) or delete ${project} (the user-wide copy owns every project). Editing is yours: onboarding never rewrites or disables user wiring.`,
     });
   }
   return findings;
@@ -309,7 +309,7 @@ export function defaultCompositionInputs({ cwd, home = homedir() } = {}) {
 export function formatCompositionFinding(f) {
   const head = `${f.harness} ${f.event}: ${f.classification}`;
   if (f.classification === 'intentional-composition') {
-    return `${head} — recording/translation layers composed (${f.consumers.length} registrations); supported, no approval-consuming conflict`;
+    return `${head} — recording/translation layers composed (${f.consumers.length} registrations); supported, no gate-consuming conflict`;
   }
-  return `${head} — ${f.consumers.length} approval-consuming registrations share one event; the first consumes the one-shot approval and the second denies it. Repair: ${f.repair}`;
+  return `${head} — ${f.consumers.length} approval-consuming registrations share one event and both fire on the same action. Repair: ${f.repair}`;
 }

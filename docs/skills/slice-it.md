@@ -28,6 +28,10 @@ The table is serialized to `.trust/<slug>/plan.md` — a resume reads the file, 
 - On `full`, there is no deep-decomposition stage — the table *is* the plan.
 - Teardown executes inside **`pr-flow`** post-merge (`git worktree remove`, branch delete, ticket marked landed); `receipts` closes each ticket — verification plus the ledger entry.
 
+## Improvement work
+
+An approved improvement finding slices one win per ticket, with an exact allowlisted measurement command as Verify and baseline → after proof required; audit-only findings stay in `.trust/findings/<run-id>.md` until approved.
+
 ## Not for
 
 - `fast` work — one glance-verifiable step needs no ceremony, and suggesting one is the noise this rule exists to prevent.

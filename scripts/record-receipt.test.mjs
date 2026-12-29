@@ -149,5 +149,46 @@ function run(args, cwd) {
   rmSync(dir, { recursive: true, force: true });
 }
 
+// ---- B8. One-command closure: --loaded records the session skills ----
+{
+  const dir = fixtureProject();
+  const r = run(['--claim', 'closed the unit', '--run', 'node x.test.mjs', '--loaded', 'expect-fail, receipts'], dir);
+  const text = existsSync(join(dir, '.trust', 'progress.txt')) ? readFileSync(join(dir, '.trust', 'progress.txt'), 'utf8') : '';
+  check('B8 --loaded records the Loaded line in the ledger entry',
+    r.code === 0 && /- Loaded: expect-fail, receipts/.test(text), `exit=${r.code} text=${text.slice(0, 180)}`);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- B8b. Omitted --loaded never claims a skill that was not recorded ----
+{
+  const dir = fixtureProject();
+  const r = run(['--claim', 'closed without loaded', '--run', 'node x.test.mjs'], dir);
+  const text = existsSync(join(dir, '.trust', 'progress.txt')) ? readFileSync(join(dir, '.trust', 'progress.txt'), 'utf8') : '';
+  check('B8b omitted --loaded records no skill as loaded',
+    r.code === 0 && /- Loaded: \(not recorded\)/.test(text) && !/- Loaded: receipts/.test(text),
+    `exit=${r.code} text=${text.slice(0, 200)}`);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- B9. One-command closure: --doctor gates the append, never after it ----
+{
+  const dir = fixtureProject();
+  mkdirSync(join(dir, 'scripts'), { recursive: true });
+  writeFileSync(join(dir, 'scripts', 'doctor.mjs'), "console.log('doctor green');\n");
+  const r = run(['--claim', 'closed with doctor', '--run', 'node x.test.mjs', '--doctor'], dir);
+  const text = existsSync(join(dir, '.trust', 'progress.txt')) ? readFileSync(join(dir, '.trust', 'progress.txt'), 'utf8') : '';
+  check('B9 --doctor runs the project doctor before append and exits 0',
+    r.code === 0 && /doctor green/.test(r.out) && /closed with doctor/.test(text),
+    `exit=${r.code} out=${r.out.slice(-220)} ledger=${text.slice(0, 120)}`);
+  const beforeBad = existsSync(join(dir, '.trust', 'progress.txt')) ? readFileSync(join(dir, '.trust', 'progress.txt'), 'utf8') : '';
+  writeFileSync(join(dir, 'scripts', 'doctor.mjs'), "console.log('doctor found drift'); process.exit(1);\n");
+  const bad = run(['--claim', 'closed with broken doctor', '--run', 'node x.test.mjs', '--doctor'], dir);
+  const badLedger = existsSync(join(dir, '.trust', 'progress.txt')) ? readFileSync(join(dir, '.trust', 'progress.txt'), 'utf8') : '';
+  check('B10 --doctor failure makes the closure command exit non-zero without appending an entry',
+    bad.code !== 0 && /doctor exited|doctor found drift/.test(bad.out) && badLedger === beforeBad,
+    `exit=${bad.code} out=${bad.out.slice(-220)}`);
+  rmSync(dir, { recursive: true, force: true });
+}
+
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);

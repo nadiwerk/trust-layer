@@ -1302,4 +1302,101 @@ const lesson = (rc, date = '2026-09-08') =>
     JSON.stringify(res.findings));
 }
 
+// ---- T. Doctor/ledger triage (item 18) ----
+// The doctor used to print 70 findings and 11 stale claims as one undifferentiated
+// wall — historical data from before the consolidated plan indistinguishable
+// from evidence that needs action now. Triage must: sort by category, mark old
+// entries grandfathered WITH an explicit per-entry reason, archive old stale
+// claims with the same reason, and keep every new finding actionable. No
+// finding may disappear without a reason and a count that reconciles.
+{
+  const fsT = await import('node:fs');
+  const osT = await import('node:os');
+  const pathT = await import('node:path');
+  const mod = await import('./ledger-audit.mjs');
+  const { triageFindings, triageStaleClaims, formatGrandfatheredByEntry, sortFindingsByKind, readTriagePolicy } = mod;
+  check('T1 triage API is exported',
+    [triageFindings, triageStaleClaims, formatGrandfatheredByEntry, sortFindingsByKind, readTriagePolicy].every((f) => typeof f === 'function'),
+    [triageFindings, triageStaleClaims, formatGrandfatheredByEntry, sortFindingsByKind, readTriagePolicy].map((f) => typeof f).join(','));
+
+  const todayT = new Date('2026-12-27T00:00:00Z');
+  const ledgerT = [
+    '## 2026-12-24 — old historical work',
+    '- Committed abc1234, pushed',
+    '',
+    '## 2026-12-27 — current work',
+    '- did something ordinary',
+    '',
+  ].join('\n');
+  const policyT = {
+    grandfatherThrough: '2026-12-26',
+    reason: 'historical entries written before the 2026-12-27 plan',
+  };
+  const dirT = fsT.mkdtempSync(pathT.join(osT.tmpdir(), 'tna-triage-'));
+  fsT.mkdirSync(pathT.join(dirT, '.trust'), { recursive: true });
+  fsT.writeFileSync(pathT.join(dirT, '.trust', 'progress.txt'), ledgerT);
+
+  const fullT = mod.auditLedger({ ledgerText: ledgerT, today: todayT, root: dirT, triage: null });
+  const oldFullT = fullT.findings.filter((f) => f.date === '2026-12-24');
+  const newFullT = fullT.findings.filter((f) => f.date === '2026-12-27');
+  const triT = mod.auditLedger({ ledgerText: ledgerT, today: todayT, root: dirT, triage: policyT });
+  check('T2 old-entry fixture is grandfathered with its reason while new entries stay actionable',
+    oldFullT.length >= 2 &&
+    triT.findings.length === newFullT.length &&
+    triT.findings.every((f) => f.date === '2026-12-27') &&
+    triT.triage.active === true &&
+    triT.triage.grandfathered.length === oldFullT.length &&
+    triT.triage.grandfathered.every((f) => f.date === '2026-12-24' && f.reason === policyT.reason),
+    JSON.stringify({ old: oldFullT.length, new: newFullT.length, tri: triT.triage, findings: triT.findings }));
+  check('T3 no finding is hidden without a reason (actionable + grandfathered reconciles with the full audit)',
+    fullT.findings.length === triT.findings.length + triT.triage.grandfathered.length &&
+    triT.triage.grandfathered.every((f) => typeof f.reason === 'string' && f.reason.trim().length > 0 && f.kind),
+    JSON.stringify({ full: fullT.findings.length, actionable: triT.findings.length, grandfathered: triT.triage.grandfathered.length }));
+  check('T4 a policy without a reason cannot hide findings',
+    (() => {
+      const r = mod.auditLedger({ ledgerText: ledgerT, today: todayT, root: dirT, triage: { grandfatherThrough: '2026-12-26', reason: '  ' } });
+      return r.findings.length === fullT.findings.length && (!r.triage || r.triage.grandfathered.length === 0);
+    })(),
+    JSON.stringify(triT.triage));
+  const formattedT = formatGrandfatheredByEntry(triT.triage.grandfathered);
+  check('T5 the formatter lists each grandfathered entry with its kinds and reason',
+    formattedT.join('\n').includes('2026-12-24') &&
+    formattedT.join('\n').includes(policyT.reason) &&
+    formattedT.join('\n').includes('loaded-gap'),
+    JSON.stringify(formattedT));
+
+  const staleT = triageStaleClaims([
+    { date: '2026-12-24', status: 'unverifiable' },
+    { date: '2026-12-27', status: 'stale' },
+  ], policyT);
+  check('T6 stale claims: old ones archived with the reason, new ones remain actionable',
+    staleT.active === true &&
+    staleT.archived.length === 1 && staleT.archived[0].date === '2026-12-24' &&
+    staleT.archived[0].reason === policyT.reason &&
+    staleT.actionable.length === 1 && staleT.actionable[0].date === '2026-12-27' &&
+    staleT.note.includes('2026-12-24') && staleT.note.includes(policyT.reason),
+    JSON.stringify(staleT));
+
+  const sortedT = sortFindingsByKind([
+    { kind: 'next-gap', date: '2026-12-27', message: 'b' },
+    { kind: 'loaded-gap', date: '2026-12-27', message: 'c' },
+    { kind: 'next-gap', date: '2026-12-24', message: 'a' },
+  ]);
+  check('T7 findings sort by category then date',
+    sortedT.map((x) => `${x.kind}:${x.date}`).join(',') === 'loaded-gap:2026-12-27,next-gap:2026-12-24,next-gap:2026-12-27',
+    sortedT.map((x) => `${x.kind}:${x.date}`).join(','));
+
+  fsT.writeFileSync(pathT.join(dirT, '.trust', 'ledger-triage.json'), JSON.stringify(policyT));
+  const policyFromFileT = readTriagePolicy(dirT);
+  const autoT = mod.auditLedger({ ledgerText: ledgerT, today: todayT, root: dirT });
+  check('T8 a repo policy file is read explicitly and auto-applies to auditLedger',
+    policyFromFileT && policyFromFileT.grandfatherThrough === policyT.grandfatherThrough && policyFromFileT.reason === policyT.reason &&
+    autoT.findings.length === newFullT.length && autoT.triage.grandfathered.length === oldFullT.length,
+    JSON.stringify({ policyFromFileT, findings: autoT.findings.length, tri: autoT.triage }));
+  check('T9 triage: null explicitly disables the repo policy',
+    mod.auditLedger({ ledgerText: ledgerT, today: todayT, root: dirT, triage: null }).findings.length === fullT.findings.length &&
+    (mod.auditLedger({ ledgerText: ledgerT, today: todayT, root: dirT, triage: null }).triage?.grandfathered?.length ?? 0) === 0);
+  fsT.rmSync(dirT, { recursive: true, force: true });
+}
+
 process.exit(failures ? 1 : 0);

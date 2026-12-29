@@ -38,6 +38,10 @@ it — instead it points you at the adopt-merge path in
 [docs/installation.md](../../docs/installation.md): a guided interview, your
 router stays the only router, `git diff` shows every added line.
 
+## Improvement briefing
+
+The onboarding briefing routes a broad improvement pass to a read-only audit in `roast-my-code` and approved apply in `make-it-so` with measured baseline → after proof; working findings stay private at `.trust/findings/<run-id>.md`, summarized into the project ledger at close.
+
 ## How it chains
 
 Runs once per project at adoption, and again (mapping-only) whenever new

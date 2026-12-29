@@ -21,7 +21,7 @@
  *
  * Zero dependencies. Run: node scripts/dsh-discipline.test.mjs
  */
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -215,6 +215,22 @@ check('X2 the plugin registers an agent/pre-step listener', (() => {
   }, async () => ({ kind: 'continue', messages: [] }));
   check('Z2 an evidenced turn is not flagged', !/receipts gate/i.test(JSON.stringify(evidenced ?? {})), JSON.stringify(evidenced ?? {}).slice(0, 200));
 
+  const priorTurn = await h.fire('agent/pre-step', {
+    agent,
+    messages: [
+      { role: 'user', content: [{ type: 'text', text: 'first task' }] },
+      { role: 'assistant', content: [
+        { type: 'tool_use', name: 'bash' },
+        { type: 'text', text: 'first task done.' },
+      ] },
+      { role: 'user', content: [{ type: 'text', text: 'second task' }] },
+      { role: 'assistant', content: [{ type: 'text', text: 'Done. All tests pass.' }] },
+    ],
+    step: 2, turn: 2,
+  }, async () => ({ kind: 'continue', messages: [] }));
+  check('Z3 evidence from an earlier turn does not suppress a later completion-claim notice',
+    /receipts gate/i.test(JSON.stringify(priorTurn ?? {})), JSON.stringify(priorTurn ?? {}).slice(0, 300));
+
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -259,6 +275,102 @@ check('X2 the plugin registers an agent/pre-step listener', (() => {
     async () => { calls2.n += 1; throw new Error('downstream boom'); }).catch(() => 'threw');
   check('AA3 a throwing downstream is not retried', calls2.n === 1, `calls=${calls2.n} result=${JSON.stringify(thrown ?? {}).slice(0, 120)}`);
   rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- B. Canonical floor reaches the session even when AGENTS.md is a router ----
+// Measured live 2026-12-26: the project AGENTS.md is the router (references
+// WORKFLOW.md, no verbatim Iron Laws). dsh's native AGENTS.md reader brings the
+// router in, but nothing carried the canonical floor: the four laws live in
+// WORKFLOW.md and the MANDATORY section in AGENTS.md. K2 failed on dsh.
+{
+  const dir = mkdtempSync(join(tmpdir(), 'tna-dsh-floor-'));
+  writeFileSync(join(dir, 'AGENTS.md'), readFileSync(join(ROOT, 'AGENTS.md'), 'utf8'));
+  writeFileSync(join(dir, 'WORKFLOW.md'), readFileSync(join(ROOT, 'WORKFLOW.md'), 'utf8'));
+  mkdirSync(join(dir, '.trust'), { recursive: true });
+  const h = makeCtx(dir);
+  mod.apply(h.ctx);
+  const freshAgent = { session: { id: 'session-floor' }, sessionId: 'session-floor' };
+  const first = await h.fire('agent/pre-step', {
+    agent: freshAgent,
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'halo, apa kabar' }] }],
+    step: 1, turn: 1,
+  }, async () => ({ kind: 'continue', messages: [] }));
+  const firstText = JSON.stringify(first ?? {});
+  check('B1 the canonical Iron Laws reach the opening step from the project router',
+    /No production code without a failing test first\./.test(firstText), firstText.slice(0, 500));
+  check('B2 the canonical MANDATORY section reaches the opening step',
+    /MANDATORY discipline skills/.test(firstText) && /expect-fail/.test(firstText), firstText.slice(0, 500));
+  const second = await h.fire('agent/pre-step', {
+    agent: freshAgent,
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'halo lagi' }] }],
+    step: 1, turn: 2,
+  }, async () => ({ kind: 'continue', messages: [] }));
+  const secondText = JSON.stringify(second ?? {});
+  check('B3 the floor is injected once per session, not once per turn',
+    !/No production code without a failing test first\./.test(secondText), secondText.slice(0, 300));
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- C. Done-gate holds the closing turn by steering (K10) ----
+// Measured live 2026-12-26: a closing completion claim ends the turn at once,
+// so the pre-step notice never gets a next step; dsh 0.3.0-rc.4 exposes
+// `agent/turn-stopping` where `agent.steer(...)` keeps the turn open.
+{
+  const dir = makeRepo();
+  const previous = process.env.DONE_GATE_ENFORCE;
+  try {
+    process.env.DONE_GATE_ENFORCE = 'block';
+    const h = makeCtx(dir);
+    mod.apply(h.ctx);
+    check('C0 the plugin registers an agent/turn-stopping listener', h.count('agent/turn-stopping') > 0, `count=${h.count('agent/turn-stopping')}`);
+    const steered = [];
+    const agentWith = (messages) => ({
+      session: { deriveMessages: () => messages },
+      steer(message) { steered.push(message); },
+    });
+    await h.fire('agent/turn-stopping', {
+      agent: agentWith([
+        { role: 'user', content: [{ type: 'text', text: 'kerjakan task ini' }] },
+        { role: 'assistant', content: [{ type: 'text', text: 'Selesai, semuanya beres.' }] },
+      ]),
+      turn: 1,
+      signal: new AbortController().signal,
+    });
+    check('C1 a completion claim with no receipt is held by steering a receipts notice',
+      steered.length === 1 && /receipts gate|verification/i.test(JSON.stringify(steered[0] ?? {})),
+      JSON.stringify(steered).slice(0, 400));
+
+    const steered2 = [];
+    const evidencedAgent = {
+      session: { deriveMessages: () => [
+        { role: 'user', content: [{ type: 'text', text: 'run the tests' }] },
+        { role: 'assistant', content: [
+          { type: 'text', text: 'Done. All tests pass.' },
+          { type: 'tool_use', name: 'bash' },
+        ] },
+      ] },
+      steer(message) { steered2.push(message); },
+    };
+    await h.fire('agent/turn-stopping', { agent: evidencedAgent, turn: 1, signal: new AbortController().signal });
+    check('C2 an evidenced turn closes without a hold', steered2.length === 0, JSON.stringify(steered2).slice(0, 300));
+
+    process.env.DONE_GATE_ENFORCE = 'warn';
+    const h2 = makeCtx(dir);
+    mod.apply(h2.ctx);
+    const steered3 = [];
+    await h2.fire('agent/turn-stopping', {
+      agent: { session: { deriveMessages: () => [
+        { role: 'user', content: [{ type: 'text', text: 'kerjakan' }] },
+        { role: 'assistant', content: [{ type: 'text', text: 'Selesai, semuanya beres.' }] },
+      ] }, steer(message) { steered3.push(message); } },
+      turn: 1, signal: new AbortController().signal,
+    });
+    check('C3 warn mode leaves the closing turn alone', steered3.length === 0, JSON.stringify(steered3).slice(0, 200));
+  } finally {
+    if (previous === undefined) delete process.env.DONE_GATE_ENFORCE;
+    else process.env.DONE_GATE_ENFORCE = previous;
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);

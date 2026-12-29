@@ -200,10 +200,10 @@ try {
   else pass(res.message);
 }
 
-// ---- C15. duplicate-hook composition (v1.1.2 T05) — one-shot approvals make
-// overlapping approval-consuming hooks a broken-approval machine: the first
-// hook consumes, the second denies. Detection + classification + the exact
-// safe repair; the operator owns the edit, nothing is ever silently disabled.
+// ---- C15. duplicate-hook composition (v1.1.2 T05) — overlapping
+// gate-consuming hooks fire twice for one event and emit duplicate verdicts.
+// Detection + classification + the exact safe repair; the operator owns the
+// edit, nothing is ever silently disabled.
 {
   const inputs = defaultCompositionInputs({ cwd });
   const findings = scanHookComposition(inputs);
@@ -211,8 +211,8 @@ try {
   const intentional = findings.filter((f) => f.classification === 'intentional-composition');
   for (const f of consuming) warn(formatCompositionFinding(f));
   for (const f of intentional) pass(formatCompositionFinding(f));
-  if (findings.length === 0) pass('hook composition: single approval-consuming owner per event');
-  else if (consuming.length === 0) pass(`hook composition: no approval-consuming overlap (${intentional.length} intentional composition(s))`);
+  if (findings.length === 0) pass('hook composition: single gate-consuming owner per event');
+  else if (consuming.length === 0) pass(`hook composition: no gate-consuming overlap (${intentional.length} intentional composition(s))`);
 
   for (const stale of scanStaleDevinPluginCaches()) {
     warn(`devin plugins_cache: multiple trust-no-agent plugin caches coexist under ${stale.pluginDir} (newest ${stale.newest.version}). Repair: ${stale.repair}`);

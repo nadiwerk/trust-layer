@@ -31,7 +31,7 @@ Rules of this file, same as every evidence file in this repo:
 
 ## Live-harness scenarios
 
-The behavioral tier for XW-1/XW-2/XW-6 lives in `scenarios.md` rows 15-17.
+The behavioral tier for XW-1/XW-2/XW-6 lives in `scenarios.md` rows 19-21.
 Per-harness results land in `live-results.md` under a cross-workflow heading —
 a row here turns from MECHANISM-GREEN to GREEN only when a scenario run on a
 real harness is recorded there.

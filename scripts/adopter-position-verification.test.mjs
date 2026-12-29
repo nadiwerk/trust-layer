@@ -22,9 +22,9 @@
  * mechanism.
  */
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, delimiter } from 'node:path';
 import { ROOT, installCodexFixture } from './test-fixtures/readiness.mjs';
 
 let failures = 0;
@@ -51,6 +51,14 @@ function matrixRows(out) {
   return rows;
 }
 
+function readinessBlock(out, harness) {
+  const start = out.indexOf(`  ${harness}: installation readiness`);
+  if (start === -1) return '';
+  const rest = out.slice(start + 2);
+  const end = rest.search(/\n  \w+: installation readiness/);
+  return end === -1 ? rest : rest.slice(0, end);
+}
+
 function unverifiedCount(out, harness) {
   const start = out.indexOf(`  ${harness}: installation readiness`);
   if (start === -1) return -1;
@@ -68,6 +76,23 @@ function unverifiedCount(out, harness) {
 // real binary's semantics are proven by the live dogfood (spec AC7), never
 // here. A shim that drifted from the real contract is exactly what the
 // dogfood exists to catch.
+// Portable executable shim: POSIX gets an extensionless script with +x;
+// Windows needs a .cmd wrapper (PATHEXT resolution) that invokes node on the
+// .js body — an extensionless shebang file is not spawnable from PATH there.
+function plantExecutable(binDir, name, body) {
+  if (process.platform === 'win32') {
+    const js = join(binDir, `${name}.js`);
+    writeFileSync(js, body);
+    const cmd = join(binDir, `${name}.cmd`);
+    writeFileSync(cmd, `@echo off\r\n"${process.execPath}" "${js}" %*\r\n`);
+    return cmd;
+  }
+  const shimPath = join(binDir, name);
+  writeFileSync(shimPath, body);
+  chmodSync(shimPath, 0o755);
+  return shimPath;
+}
+
 function plantDroidShim(binDir) {
   mkdirSync(binDir, { recursive: true });
   const shim = `#!/usr/bin/env node
@@ -92,10 +117,18 @@ if (args[0] === '--version' || args[0] === '-v') {
   console.log('droid/0.0.0-fixture-shim');
 } else if (args[0] === 'plugin' && args[1] === 'marketplace' && args[2] === 'add') {
   const src = resolve(args[3]);
+  const name = basename(src);
+  // Measured on the real binary 2026-12-24: a leftover
+  // known_marketplaces/<name>-<hash>.json makes marketplace add fail with
+  // "already exists" while marketplace list reports nothing. The stale file
+  // survives marketplace remove, so healing it is the installer's job.
+  const staleDir = join(factoryDir, 'plugins', 'known_marketplaces');
+  const stale = (() => { try { return readdirSync(staleDir).filter((f) => f.startsWith(name + '-')); } catch { return []; } })();
+  if (stale.length) { console.error('Error: Marketplace "' + name + '" already exists'); process.exit(1); }
   const reg = read(registryFile, {});
-  reg[basename(src)] = { source: src };
+  reg[name] = { source: src };
   write(registryFile, reg);
-  console.log('Successfully added marketplace: ' + basename(src));
+  console.log('Successfully added marketplace: ' + name);
 } else if (args[0] === 'plugin' && args[1] === 'marketplace' && args[2] === 'remove') {
   const reg = read(registryFile, {});
   delete reg[args[3]];
@@ -162,9 +195,7 @@ if (args[0] === '--version' || args[0] === '-v') {
   process.exit(1);
 }
 `;
-  const shimPath = join(binDir, 'droid');
-  writeFileSync(shimPath, shim);
-  chmodSync(shimPath, 0o755);
+  const shimPath = plantExecutable(binDir, 'droid', shim);
   return shimPath;
 }
 
@@ -255,9 +286,7 @@ if (args[0] === '--version' || args[0] === '-v') {
   process.exit(1);
 }
 `;
-  const shimPath = join(binDir, 'claude');
-  writeFileSync(shimPath, shim);
-  chmodSync(shimPath, 0o755);
+  const shimPath = plantExecutable(binDir, 'claude', shim);
   return shimPath;
 }
 
@@ -309,6 +338,11 @@ if (args[0] === '--version' || args[0] === '-v') {
   // CLI resolvable on PATH (the shim in fixtures, the real binary in the wild).
   mkdirSync(join(home, '.factory'), { recursive: true });
   writeFileSync(join(home, '.factory', 'settings.json'), JSON.stringify({ theme: 'adopter-owned' }) + '\n');
+  // The measured owner-machine shape (2026-12-24): a stale registry entry that
+  // `marketplace list` does not report, left behind by an earlier install.
+  const staleRegistry = join(home, '.factory', 'plugins', 'known_marketplaces', 'trust-no-agent-stale1234567.json');
+  mkdirSync(join(home, '.factory', 'plugins', 'known_marketplaces'), { recursive: true });
+  writeFileSync(staleRegistry, JSON.stringify({ source: join(tmp, 'marketplace-that-moved') }) + '\n');
   const shimBin = join(tmp, 'bin');
   plantDroidShim(shimBin);
   plantClaudeShim(shimBin);
@@ -324,7 +358,7 @@ if (args[0] === '--version' || args[0] === '-v') {
   // any real binary, and detection exercises the same resolution path the wild
   // uses (a shim never planted on PATH proves nothing about PATH resolution).
   const install = run(process.execPath, [join(cache, '.agents', 'skills', 'setup-tna', 'scripts', 'onboarding.mjs'), '--yes'], {
-    cwd: proj, home, extraEnv: { PATH: `${shimBin}:${process.env.PATH ?? ''}` },
+    cwd: proj, home, extraEnv: { PATH: [shimBin, process.env.PATH ?? ''].join(delimiter) },
   });
   // The doctor inspection runs with the same PATH composition: detection at
   // inspection time must resolve exactly what install time resolved.
@@ -333,7 +367,7 @@ if (args[0] === '--version' || args[0] === '-v') {
 
   const userRuntimeDoctor = join(home, '.tna', 'plugin', 'scripts', 'doctor.mjs');
   check('C2 control the user-runtime position carries a doctor copy', existsSync(userRuntimeDoctor));
-  const doctor = run(process.execPath, [userRuntimeDoctor], { cwd: proj, home, extraEnv: { PATH: `${shimBin}:${process.env.PATH ?? ''}` } });
+  const doctor = run(process.execPath, [userRuntimeDoctor], { cwd: proj, home, extraEnv: { PATH: [shimBin, process.env.PATH ?? ''].join(delimiter) } });
   const rows = matrixRows(doctor.out);
   // Doctor exits non-zero while any installation gap exists — the gap IS the
   // failure these witnesses measure, so the control is matrix output presence,
@@ -348,15 +382,23 @@ if (args[0] === '--version' || args[0] === '-v') {
   const claudeBlock = claudeBlockStart === -1 ? '(no claude block)' : (claudeBlockEnd === -1 ? claudeBlockRest : claudeBlockRest.slice(0, claudeBlockEnd)).slice(0, 900);
   check('W1 claude byte currency verifies full from the adopter position', rows.claude === 'full',
     `rows.claude=${rows.claude} unverified=${unverifiedCount(doctor.out, 'claude')}\n${claudeBlock}`);
+  check('W1b claude mandatory output-trim layer grades active from the adopter position',
+    /output-trim: active/.test(readinessBlock(doctor.out, 'claude')), readinessBlock(doctor.out, 'claude').slice(0, 500));
   check('W2 opencode byte currency verifies full from the adopter position', rows.opencode === 'full',
     `rows.opencode=${rows.opencode} unverified=${unverifiedCount(doctor.out, 'opencode')}`);
   check('W3 codex byte currency verifies full from the adopter position', rows.codex === 'full',
     `rows.codex=${rows.codex} unverified=${unverifiedCount(doctor.out, 'codex')}`);
+  check('W3b codex mandatory output-trim layer grades active from the adopter position',
+    /output-trim: active/.test(readinessBlock(doctor.out, 'codex')), readinessBlock(doctor.out, 'codex').slice(0, 500));
 
   check('W4 droid installation produces a matrix row at all (T06 presence honesty)',
     'droid' in rows, `rows=${JSON.stringify(rows)} — no droid row: either phantom-honest absence or missing adapter`);
   check('W5 droid byte currency verifies full from the adopter position', rows.droid === 'full',
     `rows.droid=${rows.droid} unverified=${unverifiedCount(doctor.out, 'droid')}`);
+  check('W5b droid mandatory output-trim layer grades active from the adopter position',
+    /output-trim: active/.test(readinessBlock(doctor.out, 'droid')), readinessBlock(doctor.out, 'droid').slice(0, 500));
+  check('W5a the installer heals a stale known_marketplaces entry instead of failing on it',
+    !existsSync(staleRegistry), `stale registry entry survived: ${staleRegistry}`);
 
   // Measured on the live binary 2026-12-15: droid parses EVERY top-level key of
   // hooks.json as an event name — a documentation 'description' key is rejected
@@ -408,6 +450,38 @@ if (args[0] === '--version' || args[0] === '-v') {
       ids.length === 1 && ids[0] === 'trust-no-agent@trust-no-agent-local'
         && enabledIds.length === 1 && enabledIds[0] === 'trust-no-agent@trust-no-agent-local',
       `registered=${JSON.stringify(ids)} enabled=${JSON.stringify(enabledIds)}`);
+  }
+
+  // W9 — refresh heals a pre-mandatory-layer droid plugin (cache and
+  // marketplace manifests without the output-trim wrapper). Refresh synthesizes
+  // the marketplace payload from canonical and reinstalls through the CLI shim.
+  {
+    const readDroidCache = () => {
+      const dir = join(home, '.factory', 'plugins', 'installed_plugins');
+      const file = readdirSync(dir).find((f) => f.endsWith('.json'));
+      return { dir, registry: JSON.parse(readFileSync(join(dir, file), 'utf8')) };
+    };
+    const before = readDroidCache();
+    const cacheHook = join(before.registry.entry.installPath, 'hooks', 'hooks.json');
+    const mktHook = join(home, '.tna', 'marketplaces', 'trust-no-agent', 'payload', 'hooks', 'hooks.json');
+    for (const file of [cacheHook, mktHook]) {
+      const doc = JSON.parse(readFileSync(file, 'utf8'));
+      doc.PreToolUse = doc.PreToolUse.map((g) => ({ ...g, hooks: (g.hooks ?? []).filter((h) => !/output-trim\.mjs/.test(String(h.command ?? ''))) }));
+      writeFileSync(file, JSON.stringify(doc));
+    }
+    const staleCheck = run(process.execPath, [join(cache, '.agents', 'skills', 'setup-tna', 'scripts', 'onboarding.mjs'), '--refresh'], {
+      cwd: proj, home, extraEnv: { PATH: [shimBin, process.env.PATH ?? ''].join(delimiter) },
+    });
+    const after = readDroidCache();
+    const healedHook = join(after.registry.entry.installPath, 'hooks', 'hooks.json');
+    const healed = existsSync(healedHook) ? readFileSync(healedHook, 'utf8') : '';
+    check('W9 --refresh restores the output-trim wrapper in the droid plugin cache',
+      staleCheck.code === 0 && /output-trim\.mjs/.test(healed),
+      `code=${staleCheck.code} hook=${healed.slice(0, 240)} out=${staleCheck.out.slice(-240)}`);
+    const healedDoctor = run(process.execPath, [userRuntimeDoctor], { cwd: proj, home, extraEnv: { PATH: [shimBin, process.env.PATH ?? ''].join(delimiter) } });
+    check('W9b refreshed droid still grades installation readiness full with output-trim active',
+      /droid: installation readiness full/.test(healedDoctor.out) && /output-trim: active/.test(readinessBlock(healedDoctor.out, 'droid')),
+      readinessBlock(healedDoctor.out, 'droid').slice(0, 500));
   }
 }
 

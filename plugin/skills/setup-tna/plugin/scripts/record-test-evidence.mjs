@@ -17,20 +17,22 @@
  *
  * THE RULE THIS MUST NEVER BREAK (from the report that proposed this option):
  *   "Menulis testPassFresh: true manual tanpa run test (itu pemalsuan receipt)."
- * There is no `--pass` flag. Evidence is written only when this script can see a
- * test runner's own output: a runner signature, a pass count, and no failure.
+ * There is no `--pass` flag. Evidence is written only when this script executes
+ * the test command itself and sees a test runner's own output: a runner
+ * signature, a pass count, and no failure. A pasted log (`--from-log`) is not
+ * accepted: any file can carry a copied runner summary, so it proves nothing.
  *
  * Usage:
- *   node scripts/record-test-evidence.mjs --from-log <file> --command "<test command>"
  *   node scripts/record-test-evidence.mjs --run <command...>
  *
  * Exit 0 = evidence written. Exit 1 = refused, with the reason named.
  * Zero dependencies.
  */
-import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { bindingFields } from './evidence-binding.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const STATE_FILE = join('.trust', 'tna-gate-state.json');
@@ -48,7 +50,7 @@ const RUNNER_SIGNATURES = [
   /test result:\s+(ok|FAILED)/i,                   // cargo
   /^(ok|FAIL)\s+\S+\s+[\d.]+s$/m,                  // go test
   /\bALL PASS\b/i,                                 // node:test / project runners
-  /# tests\s+\d+/i,                                // node --test summary
+  /# tests\s+[1-9]\d*/i,                           // node --test summary (non-zero tests)
 ];
 
 /** Failure markers that veto a pass even when a pass count is present. */
@@ -57,11 +59,12 @@ const FAILURE_MARKERS = [
   /test result:\s+FAILED/i,
   /^\s*FAIL\b/m,
   /\b[1-9]\d*\s+failing\b/i,
+  /#\s*(?:fail|cancelled)\s+[1-9]\d*/i,
   /✗|✕|❯\s+\S+\.test\./,
 ];
 
 /** A test runner must be NAMED by the command. */
-const RUNNER_COMMAND = /(vitest|jest|pytest|cargo\s+test|go\s+test|npm\s+(run\s+)?test|pnpm\s+(run\s+)?test|yarn\s+(run\s+)?test|bun\s+test|node\s+\S*\.test\.|deno\s+test|python\s+-m\s+pytest)/i;
+const RUNNER_COMMAND = /(vitest|jest|pytest|cargo\s+test|go\s+test|npm\s+(run\s+)?test|pnpm\s+(run\s+)?test|yarn\s+(run\s+)?test|bun\s+test|node\s+--test\b|node\s+\S*\.test\.|deno\s+test|python\s+-m\s+pytest)/i;
 
 /** Did the recorded command actually invoke a test runner? */
 export function isTestCommand(command) {
@@ -91,11 +94,15 @@ export function verifyLog(text) {
 /** Write the evidence file. Refuses an unknown outcome (never a guessed pass). */
 export function writeEvidence(dir, { command }) {
   if (!isTestCommand(command)) return { ok: false, reason: `the command does not name a test runner: ${JSON.stringify(command)}` };
+  const fields = bindingFields(dir);
+  if (!/^[a-f0-9]{64}$/.test(String(fields.treeHash ?? ''))) {
+    return { ok: false, reason: `could not fingerprint the worktree: ${fields.treeHash ?? 'missing'}` };
+  }
   try {
     mkdirSync(join(dir, '.trust'), { recursive: true });
     writeFileSync(
       join(dir, STATE_FILE),
-      `${JSON.stringify({ testPassFresh: true, command, updatedAt: new Date().toISOString(), source: 'record-test-evidence' }, null, 2)}\n`,
+      `${JSON.stringify({ testPassFresh: true, command, ...fields, updatedAt: new Date().toISOString(), source: 'record-test-evidence' }, null, 2)}\n`,
     );
     return { ok: true, reason: 'evidence written' };
   } catch (e) {
@@ -105,54 +112,28 @@ export function writeEvidence(dir, { command }) {
 
 function usage() {
   console.error('usage:');
-  console.error('  node scripts/record-test-evidence.mjs --from-log <file> --command "<test command>"');
   console.error('  node scripts/record-test-evidence.mjs --run <test command...>');
   console.error('');
-  console.error('There is deliberately no --pass flag: evidence is written only from a');
-  console.error('runner\'s own output, because a bare claim is a forged receipt.');
+  console.error('There is deliberately no --pass or --from-log flag: evidence is written');
+  console.error('only when this script runs the test itself and sees the runner\'s own output.');
 }
 
 function main() {
   const args = process.argv.slice(2);
   const dir = process.cwd();
 
-  // --pass must never be accepted; name it explicitly so the refusal is legible.
+  // --pass/--force/--from-log must never be accepted; name each refusal so the
+  // contract is legible and a forged pasted log cannot masquerade as a run.
   if (args.includes('--pass') || args.includes('--force')) {
     console.error('refused: evidence cannot be asserted. There is no --pass/--force flag — run the test and let its output be verified.');
     process.exit(1);
   }
-
-  const at = (flag) => {
-    const i = args.indexOf(flag);
-    return i >= 0 ? args[i + 1] : undefined;
-  };
-
-  const logPath = at('--from-log');
-  const explicitCommand = at('--command');
-  const runAt = args.indexOf('--run');
-
-  if (logPath) {
-    if (!existsSync(logPath)) {
-      console.error(`refused: log not found: ${logPath}`);
-      process.exit(1);
-    }
-    const command = explicitCommand ?? '';
-    if (!isTestCommand(command)) {
-      console.error(`refused: --command must name the test runner that produced the log (got ${JSON.stringify(command)})`);
-      process.exit(1);
-    }
-    const verdict = verifyLog(readFileSync(logPath, 'utf8'));
-    if (!verdict.ok) {
-      console.error(`refused: ${verdict.reason}`);
-      process.exit(1);
-    }
-    const written = writeEvidence(dir, { command });
-    if (!written.ok) { console.error(`refused: ${written.reason}`); process.exit(1); }
-    console.log(`evidence written: ${command}`);
-    console.log(`verified: ${verdict.reason}`);
-    process.exit(0);
+  if (args.includes('--from-log')) {
+    console.error('refused: --from-log is not accepted — a pasted log cannot be distinguished from a forged one; the recorder only writes evidence for a test run it executes itself (--run <test command>)');
+    process.exit(1);
   }
 
+  const runAt = args.indexOf('--run');
   if (runAt >= 0) {
     const argv = args.slice(runAt + 1).filter((a) => a !== '--');
     if (argv.length === 0) { usage(); process.exit(1); }
@@ -168,20 +149,18 @@ function main() {
       console.error(`refused: the test run exited ${r.status}`);
       process.exit(1);
     }
-    // In --run mode THIS SCRIPT observed the process: the exit status is first-hand
-    // evidence, so a silent green run (a suite that prints nothing) is still valid.
-    // That is the one case the signature check cannot cover — and the one case
-    // where trusting the status is not a guess, because we watched it happen.
-    // A failure marker in the output still vetoes.
-    const failure = FAILURE_MARKERS.find((re) => re.test(text));
-    if (failure) {
-      console.error(`refused: the run exited 0 but its output reports failures (${failure})`);
+    // Watching the exit status is not enough on its own: a version probe or a
+    // silent wrapper also exits 0 without running a test. Require the runner's
+    // own summary and let failure markers veto even a zero exit.
+    const verdict = verifyLog(text);
+    if (!verdict.ok) {
+      console.error(`refused: the run exited 0 but ${verdict.reason}`);
       process.exit(1);
     }
     const written = writeEvidence(dir, { command });
     if (!written.ok) { console.error(`refused: ${written.reason}`); process.exit(1); }
     console.log(`evidence written: ${command}`);
-    console.log(`verified: exit status 0 observed by this script${text.trim() ? ', no failure marker in the output' : ' (the run printed nothing)'}`);
+    console.log(`verified: exit status 0 observed by this script; ${verdict.reason}`);
     process.exit(0);
   }
 

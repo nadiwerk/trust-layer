@@ -17,10 +17,10 @@
  * "menulis testPassFresh: true manual tanpa run test (itu pemalsuan receipt)".
  *
  * Contract:
- *   record-test-evidence.mjs --from-log <file>   verify a captured run, then write
- *   record-test-evidence.mjs --run <command...>  run it, verify, then write
- *   never writes on: no test runner, red exit, missing log, unparseable output,
- *                    or a --pass flag with nothing behind it
+ *   record-test-evidence.mjs --run <command...>  run it, verify output + exit, write
+ *   --from-log is NOT accepted: a pasted log cannot be distinguished from a forgery
+ *   never writes on: no test runner, red exit, missing runner signature,
+ *                    failure markers, or a --pass flag with nothing behind it
  *
  * Seam: the CLI (a subprocess), asserting on the state file it writes.
  * Zero dependencies. Run: node scripts/record-evidence.test.mjs
@@ -48,94 +48,97 @@ const repo = () => {
 };
 const state = (d) => (existsSync(join(d, STATE_REL)) ? JSON.parse(readFileSync(join(d, STATE_REL), 'utf8')) : null);
 const runCli = (args, cwd) => spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: 'utf8', timeout: 120000 });
+const runner = (d, lines, exit = 0) => {
+  const body = lines.map((l) => `console.log(${JSON.stringify(l)});`).join('\n');
+  writeFileSync(join(d, 'x.test.mjs'), `${body}\nprocess.exit(${exit});\n`);
+};
+const VITEST_GREEN = [
+  ' RUN  v3.2.7 /tmp/example/project',
+  ' ✓ src/a.test.ts (3 tests) 2195ms',
+  ' Test Files  1 passed (1)',
+  '      Tests  3 passed (3)',
+];
 
-// ---- E1. A verified green log writes evidence ----
+// ---- E1. A watched green run with a runner signature writes evidence ----
 {
   const d = repo();
-  const log = join(d, 'run.log');
-  writeFileSync(log, [
-    ' RUN  v3.2.7 C:/Users/<user>/projects/sample-app',
-    ' ✓ src/test/db-heavy/admin-login-audit.test.ts (3 tests) 2195ms',
-    ' Test Files  1 passed (1)',
-    '      Tests  3 passed (3)',
-  ].join('\n'));
-  const r = runCli(['--from-log', log, '--command', 'npx vitest run --config vitest.db-heavy.config.ts src/test/db-heavy/admin-login-audit.test.ts'], d);
-  check('E1 exits 0 on a verified green log', r.status === 0, `${r.stdout}${r.stderr}`.slice(-200));
+  runner(d, VITEST_GREEN);
+  const r = runCli(['--run', 'node', 'x.test.mjs'], d);
+  check('E1 exits 0 on a watched green run with a runner signature', r.status === 0, `${r.stdout}${r.stderr}`.slice(-200));
   check('E1b writes testPassFresh=true', state(d)?.testPassFresh === true, JSON.stringify(state(d)));
-  check('E1c records the command that produced it', /vitest/.test(String(state(d)?.command ?? '')), String(state(d)?.command));
+  check('E1c records the command that produced it', state(d)?.command === 'node x.test.mjs', String(state(d)?.command));
+  check('E1d binds the state to a 64-hex tree hash', /^[a-f0-9]{64}$/.test(String(state(d)?.treeHash ?? '')), String(state(d)?.treeHash));
   rmSync(d, { recursive: true, force: true });
 }
 
-// ---- E2. A RED log writes nothing ----
+// ---- E2. A RED run writes nothing ----
 {
   const d = repo();
-  const log = join(d, 'run.log');
-  writeFileSync(log, [
-    ' ✓ src/a.test.ts (1 test)',
-    ' ❯ src/b.test.ts (2 tests | 1 failed)',
-    ' Test Files  1 failed | 1 passed (2)',
-    '      Tests  1 failed | 2 passed (3)',
-  ].join('\n'));
-  const r = runCli(['--from-log', log, '--command', 'npx vitest run'], d);
-  check('E2 a red log is refused (non-zero exit)', r.status !== 0, String(r.status));
+  runner(d, [...VITEST_GREEN, ' FAIL  src/b.test.ts'], 1);
+  const r = runCli(['--run', 'node', 'x.test.mjs'], d);
+  check('E2 a red run is refused (non-zero exit)', r.status !== 0, String(r.status));
   check('E2b nothing is written', state(d) === null, JSON.stringify(state(d)));
   rmSync(d, { recursive: true, force: true });
 }
 
-// ---- E3. A log with no test runner signature writes nothing ----
-// This is the forgery hole: pasting arbitrary text and calling it a test run.
+// ---- E3. Exit 0 without a runner signature writes nothing ----
+// A silent process or a version probe is not a test run; the recorder must
+// see the runner's own summary, not merely a zero exit status.
 {
   const d = repo();
-  const log = join(d, 'run.log');
-  writeFileSync(log, 'everything is fine, trust me\nall good\n');
-  const r = runCli(['--from-log', log, '--command', 'npx vitest run'], d);
-  check('E3 an unverifiable log is refused', r.status !== 0, String(r.status));
+  runner(d, [], 0);
+  const r = runCli(['--run', 'node', 'x.test.mjs'], d);
+  check('E3 a silent green run is refused (no runner signature)', r.status !== 0, String(r.status));
   check('E3b nothing is written', state(d) === null, JSON.stringify(state(d)));
   rmSync(d, { recursive: true, force: true });
 }
 
-// ---- E4. A missing log file writes nothing ----
-{
-  const d = repo();
-  const r = runCli(['--from-log', join(d, 'nope.log'), '--command', 'npm test'], d);
-  check('E4 a missing log is refused', r.status !== 0, String(r.status));
-  check('E4b nothing is written', state(d) === null);
-  rmSync(d, { recursive: true, force: true });
-}
-
-// ---- E5. The command must actually be a test run ----
+// ---- E4. A pasted log is never accepted ----
+// --from-log was forgeable end-to-end: any file holding a copied runner
+// summary passed, even when the named command never ran tests.
 {
   const d = repo();
   const log = join(d, 'run.log');
-  writeFileSync(log, ' Test Files  1 passed (1)\n      Tests  3 passed (3)\n');
-  const r = runCli(['--from-log', log, '--command', 'git status'], d);
-  check('E5 a non-test command is refused even with a green log', r.status !== 0, String(r.status));
+  writeFileSync(log, VITEST_GREEN.join('\n'));
+  const r = runCli(['--from-log', log, '--command', 'npm test -- --version'], d);
+  check('E4 --from-log is refused even with a runner-shaped log', r.status !== 0, String(r.status));
+  check('E4b nothing is written', state(d) === null, JSON.stringify(state(d)));
+  rmSync(d, { recursive: true, force: true });
+}
+
+// ---- E5. The command must actually name a test runner ----
+{
+  const d = repo();
+  const r = runCli(['--run', 'git', 'status'], d);
+  check('E5 a non-test command is refused', r.status !== 0, String(r.status));
   check('E5b nothing is written', state(d) === null);
   rmSync(d, { recursive: true, force: true });
 }
 
-// ---- E6. No --pass flag exists: a bare claim cannot write evidence ----
+// ---- E6. No --pass/--force flag exists: a bare claim cannot write evidence ----
 {
   const d = repo();
-  const r = runCli(['--pass'], d);
-  check('E6 --pass is not accepted', r.status !== 0, String(r.status));
+  for (const flag of ['--pass', '--force']) {
+    const r = runCli([flag], d);
+    check(`E6 ${flag} is not accepted`, r.status !== 0, String(r.status));
+  }
   check('E6b nothing is written', state(d) === null);
   rmSync(d, { recursive: true, force: true });
 }
 
-// ---- E7. --run executes the test itself and records the real outcome ----
+// ---- E7. A green run with a signature records; a failure marker vetoes ----
 {
   const d = repo();
-  writeFileSync(join(d, 'x.test.mjs'), 'process.exit(0);\n');
+  runner(d, VITEST_GREEN);
   const r = runCli(['--run', 'node', 'x.test.mjs'], d);
   check('E7 --run with a green test writes evidence', state(d)?.testPassFresh === true,
     `${r.stdout}${r.stderr}`.slice(-160) + ' state=' + JSON.stringify(state(d)));
   rmSync(d, { recursive: true, force: true });
 
   const d2 = repo();
-  writeFileSync(join(d2, 'x.test.mjs'), 'console.error("boom"); process.exit(1);\n');
+  runner(d2, [...VITEST_GREEN, '      Tests  1 failed | 3 passed (4)'], 0);
   const r2 = runCli(['--run', 'node', 'x.test.mjs'], d2);
-  check('E7b --run with a red test is refused', r2.status !== 0, String(r2.status));
+  check('E7b a zero exit with a failure marker is refused', r2.status !== 0, String(r2.status));
   check('E7c and writes nothing', state(d2) === null, JSON.stringify(state(d2)));
   rmSync(d2, { recursive: true, force: true });
 }
@@ -143,13 +146,41 @@ const runCli = (args, cwd) => spawnSync(process.execPath, [CLI, ...args], { cwd,
 // ---- E8. The written state is FRESH, so the gate can actually open ----
 {
   const d = repo();
-  const log = join(d, 'run.log');
-  writeFileSync(log, ' Test Files  1 passed (1)\n      Tests  3 passed (3)\n');
-  runCli(['--from-log', log, '--command', 'npm test'], d);
+  runner(d, VITEST_GREEN);
+  runCli(['--run', 'node', 'x.test.mjs'], d);
   const s = state(d);
   const age = Date.now() - Date.parse(s?.updatedAt ?? '');
   check('E8 the timestamp is current (not the stale 2026-10-23 value)', Number.isFinite(age) && age < 60_000, String(s?.updatedAt));
   rmSync(d, { recursive: true, force: true });
+}
+
+// ---- E9. A version/help probe exiting 0 is refused ----
+// Regression pin for the reviewer reproduction: `npm test -- --version` style
+// trivial invocations printed no runner summary and still wrote evidence.
+{
+  const d = repo();
+  runner(d, ['3.2.7'], 0);
+  const r = runCli(['--run', 'node', 'x.test.mjs', '--version'], d);
+  check('E9 a version probe exiting 0 is refused', r.status !== 0, String(r.status));
+  check('E9b nothing is written', state(d) === null, JSON.stringify(state(d)));
+  rmSync(d, { recursive: true, force: true });
+}
+
+// ---- E10. Node's built-in runner summary is accepted; a failing count vetoes ----
+{
+  const d = repo();
+  runner(d, ['# tests 2', '# pass 2', '# fail 0']);
+  const r = runCli(['--run', 'node', '--test', 'x.test.mjs'], d);
+  check('E10 node --test summary is accepted', r.status === 0, `${r.stdout}${r.stderr}`.slice(-160));
+  check('E10b evidence written', state(d)?.testPassFresh === true, JSON.stringify(state(d)));
+  rmSync(d, { recursive: true, force: true });
+
+  const d2 = repo();
+  runner(d2, ['# tests 2', '# pass 1', '# fail 1'], 0);
+  const r2 = runCli(['--run', 'node', '--test', 'x.test.mjs'], d2);
+  check('E10c node --test failing count is refused', r2.status !== 0, String(r2.status));
+  check('E10d nothing written', state(d2) === null, JSON.stringify(state(d2)));
+  rmSync(d2, { recursive: true, force: true });
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);

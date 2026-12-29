@@ -12,6 +12,9 @@
  */
 import { obligatedSkills, validateBrief } from './orchestrator-brief-core.mjs';
 import { validatePlan, normalizePlan, extractBriefs } from './orchestrator-brief-plan.mjs';
+import { DELEGATION_TOOLS } from './gate-fastpath.mjs';
+
+export { DELEGATION_TOOLS };
 
 /**
  * Build a compliant delegate brief — the forcing function behind the gate:
@@ -75,11 +78,6 @@ export function buildBrief(input = {}) {
   if (Array.isArray(dependsOn) && dependsOn.length) brief.depends_on = dependsOn;
   return brief;
 }
-
-/** Tool names that spawn a subagent across harnesses. */
-export const DELEGATION_TOOLS = Object.freeze(new Set([
-  'agent', 'task', 'subagent', 'general-purpose', 'run_subagent', 'spawn_agent',
-]));
 
 /**
  * The ONE delegation decision, shared by every harness adapter. Pure: no I/O,

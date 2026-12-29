@@ -34,10 +34,137 @@
  * degrades to coverage gaps — never hard-fail on unprovable data.
  */
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { classifyTask, MANDATORY_DOMAINS, RECOMMENDED_DOMAINS } from './mandatory-gate.mjs';
 import { auditLedgerReceipts } from './receipt-enforcement.mjs';
 
 export const RECENCY_DAYS = 14;
+
+/**
+ * Triage (item 18, 2026-12-27): historical findings and stale claims from
+ * before a stated date can be explicitly grandfathered/archived with a
+ * human-written reason, never silently filtered. The policy lives in the
+ * private ledger tree (`<root>/.trust/ledger-triage.json`) so each repo — and
+ * this framework's own dogfood ledger — names its own cutoff and reason.
+ * Absent or malformed policy = no triage (backward-compatible doctor output).
+ */
+const ENTRY_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function normalizeTriage(triage) {
+  if (!triage || typeof triage !== 'object') return null;
+  const grandfatherThrough = String(triage.grandfatherThrough || '');
+  const reason = typeof triage.reason === 'string' ? triage.reason.trim() : '';
+  if (!ENTRY_DATE_RE.test(grandfatherThrough) || !reason) return null;
+  return { grandfatherThrough, reason };
+}
+
+/** Read the explicit triage policy from <root>/.trust/ledger-triage.json. */
+export function readTriagePolicy(root) {
+  if (!root) return null;
+  try {
+    const raw = JSON.parse(readFileSync(join(root, '.trust', 'ledger-triage.json'), 'utf8'));
+    return normalizeTriage(raw);
+  } catch {
+    return null;
+  }
+}
+
+/** Deterministic category-then-date order for reader-facing finding lists. */
+export function sortFindingsByKind(findings = []) {
+  return [...findings].sort((a, b) =>
+    String(a.kind).localeCompare(String(b.kind))
+    || String(a.date).localeCompare(String(b.date))
+    || String(a.message || '').localeCompare(String(b.message || '')));
+}
+
+/** Split findings into actionable vs explicitly grandfathered-with-reason. */
+export function triageFindings(findings = [], triage = null) {
+  const policy = normalizeTriage(triage);
+  if (!policy) {
+    return { active: false, grandfatherThrough: null, reason: null, actionable: findings, grandfathered: [] };
+  }
+  const actionable = [];
+  const grandfathered = [];
+  for (const f of findings) {
+    const historical = ENTRY_DATE_RE.test(String(f.date || '')) && f.date <= policy.grandfatherThrough;
+    if (historical) grandfathered.push({ ...f, reason: policy.reason });
+    else actionable.push(f);
+  }
+  return {
+    active: true,
+    grandfatherThrough: policy.grandfatherThrough,
+    reason: policy.reason,
+    actionable: sortFindingsByKind(actionable),
+    grandfathered: sortFindingsByKind(grandfathered),
+  };
+}
+
+/** Split stale receipt claims into actionable vs explicitly archived-with-reason. */
+export function triageStaleClaims(stale = [], triage = null) {
+  const policy = normalizeTriage(triage);
+  if (!policy) {
+    return { active: false, grandfatherThrough: null, reason: null, actionable: stale, archived: [], note: '' };
+  }
+  const actionable = [];
+  const archived = [];
+  for (const s of stale) {
+    const historical = ENTRY_DATE_RE.test(String(s.date || '')) && s.date <= policy.grandfatherThrough;
+    if (historical) archived.push({ ...s, reason: policy.reason });
+    else actionable.push(s);
+  }
+  let note = '';
+  if (archived.length) {
+    const byDate = new Map();
+    for (const s of archived) {
+      if (!byDate.has(s.date)) byDate.set(s.date, { count: 0, statuses: new Map(), reason: s.reason });
+      const entry = byDate.get(s.date);
+      entry.count++;
+      entry.statuses.set(s.status, (entry.statuses.get(s.status) || 0) + 1);
+    }
+    const list = [...byDate.entries()]
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0])))
+      .map(([date, e]) => {
+        const statuses = [...e.statuses.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([status, n]) => n > 1 ? `${status} ×${n}` : status).join(', ');
+        return `${date} (${e.count}: ${statuses}) — ${e.reason}`;
+      })
+      .join('; ');
+    note = `receipt triage: ${archived.length} historical stale claim(s) archived through ${policy.grandfatherThrough} — per entry: ${list}`;
+  }
+  return {
+    active: true,
+    grandfatherThrough: policy.grandfatherThrough,
+    reason: policy.reason,
+    actionable,
+    archived,
+    note,
+  };
+}
+
+/** Per-entry lines for grandfathered findings, each carrying its reason. */
+export function formatGrandfatheredByEntry(grandfathered = []) {
+  if (!grandfathered.length) return [];
+  const byDate = new Map();
+  for (const f of grandfathered) {
+    const date = f.date || 'unknown';
+    if (!byDate.has(date)) byDate.set(date, { count: 0, kinds: new Map(), reason: '' });
+    const entry = byDate.get(date);
+    entry.count++;
+    entry.kinds.set(f.kind, (entry.kinds.get(f.kind) || 0) + 1);
+    if (!entry.reason && f.reason) entry.reason = f.reason;
+  }
+  return [...byDate.entries()]
+    .sort((a, b) => String(a[0]).localeCompare(String(b[0])))
+    .map(([date, e]) => {
+      const kinds = [...e.kinds.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([kind, n]) => n > 1 ? `${kind} ×${n}` : kind)
+        .join(', ');
+      const reason = e.reason || 'reason not recorded (unreasoned grandfathering is a defect, not a hide)';
+      return `${date} (${e.count}: ${kinds}) — ${reason}`;
+    });
+}
 
 /**
  * Recurrence clustering floor (L12): a significant term appearing in the
@@ -378,9 +505,16 @@ const CHURN_THRESHOLD = 2;
  *            gaps: Array<{date: null, kind: 'coverage-gap', reason: string}>,
  *            stats: object}}
  */
-export function auditLedger({ ledgerText, today, recencyDays = RECENCY_DAYS, lessonsText = null, root }) {
+export function auditLedger({ ledgerText, today, recencyDays = RECENCY_DAYS, lessonsText = null, root, triage } = {}) {
   const findings = [];
-  if (!ledgerText.trim()) return { findings, gaps: [], stats: emptyStats() };
+  if (!ledgerText.trim()) {
+    return {
+      findings,
+      gaps: [],
+      stats: emptyStats(),
+      triage: { active: false, grandfatherThrough: null, reason: null, grandfathered: [], staleActionable: [], staleArchived: [], staleNote: '' },
+    };
+  }
 
   const entries = splitEntries(ledgerText, today);
 
@@ -619,15 +753,37 @@ export function auditLedger({ ledgerText, today, recencyDays = RECENCY_DAYS, les
 // hard checks ride the same audit. The grandfather note is informational —
 // it rides the doctor's session-start surface (RS), not the audit findings,
 // so it never pollutes a "no findings" reading of an old fixture.
+let receiptStale = [];
 {
   // The allowlist belongs to the audited project, not to this checkout (F1,
   // 2026-10-21). `root` is optional so embedders and fixtures that only supply
   // text keep resolving against this repo's own tree.
   const rr = auditLedgerReceipts({ ledgerText, today, root });
   for (const f of rr.findings) findings.push(f);
+  receiptStale = rr.stale || [];
 }
 
-return { findings, gaps, stats: { loadedCounts, mandatoryMentions } };
+// Explicit triage: an omitted option auto-reads <root>/.trust/ledger-triage.json;
+// `null` disables triage even when a policy file exists. A malformed policy
+// without a reason degrades to no triage, so nothing can vanish unlabelled.
+const triagePolicy = triage === null ? null : normalizeTriage(triage === undefined ? readTriagePolicy(root) : triage);
+const findingTriage = triageFindings(findings, triagePolicy);
+const staleTriage = triageStaleClaims(receiptStale, triagePolicy);
+
+return {
+  findings: findingTriage.actionable,
+  gaps,
+  stats: { loadedCounts, mandatoryMentions },
+  triage: {
+    active: findingTriage.active,
+    grandfatherThrough: findingTriage.grandfatherThrough,
+    reason: findingTriage.reason,
+    grandfathered: findingTriage.grandfathered,
+    staleActionable: staleTriage.actionable,
+    staleArchived: staleTriage.archived,
+    staleNote: staleTriage.note,
+  },
+};
 }
 
 // MANDATORY skills per the router — imported from the gate (one list, two
@@ -816,4 +972,57 @@ function normalizeRevertTarget(line) {
   // keeping more words would hide exactly the collision churn detection
   // exists to find.
   return content.slice(0, 2).join(' ');
+}
+
+// ---- CLI (H4): the detail door doctor points at -------------------------
+// Before this existed the file was a library only: doctor printed
+// "detail: node scripts/ledger-audit.mjs" and running it exited 0 silent.
+if (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('/ledger-audit.mjs')) {
+  const { existsSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const argv = process.argv.slice(2);
+  const at = (flag) => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : undefined; };
+  if (argv.includes('--help')) {
+    console.log('usage: node scripts/ledger-audit.mjs [--detail] [--json] [--no-fail] [--root <dir>] [--today <YYYY-MM-DD>]');
+    process.exit(0);
+  }
+  const root = at('--root') || process.cwd();
+  const todayArg = at('--today');
+  const today = todayArg ? new Date(todayArg) : new Date();
+  if (Number.isNaN(today.getTime())) {
+    console.error(`ledger-audit: invalid --today value: ${todayArg}`);
+    process.exit(2);
+  }
+  let ledgerPath = at('--ledger');
+  if (!ledgerPath) {
+    if (existsSync(join(root, '.trust', 'progress.txt'))) ledgerPath = join(root, '.trust', 'progress.txt');
+    else if (existsSync(join(root, 'progress.txt'))) ledgerPath = join(root, 'progress.txt');
+  }
+  if (!ledgerPath || !existsSync(ledgerPath)) {
+    console.error(`ledger-audit: no ledger found under ${root} (.trust/progress.txt or progress.txt)`);
+    process.exit(2);
+  }
+  const { readFileSync } = await import('node:fs');
+  const ledgerText = readFileSync(ledgerPath, 'utf8');
+  const lessonsPath = at('--lessons') || join(root, '.trust', 'lessons.md');
+  const lessonsText = existsSync(lessonsPath) ? readFileSync(lessonsPath, 'utf8') : null;
+  const { findings, gaps, triage } = auditLedger({ ledgerText, today, lessonsText, root });
+  const verdict = ledgerVerdict({ findings, gaps });
+  if (argv.includes('--json')) {
+    console.log(JSON.stringify({ findings, gaps, triage, verdict }, null, 2));
+  } else {
+    console.log(`ledger-audit: ${findings.length} finding(s), ${gaps.length} gap(s) — ${verdict.level}`);
+    if (!findings.length && !gaps.length) console.log('no findings');
+    for (const f of sortFindingsByKind(findings)) console.log(`[${f.kind}] ${f.date} — ${f.message}`);
+    for (const g of gaps) console.log(`[${g.kind}] ${g.date ?? 'undated'} — ${g.reason}`);
+    if (triage?.grandfathered?.length) {
+      console.log(`grandfathered: ${triage.grandfathered.length} historical finding(s) through ${triage.grandfatherThrough} (${triage.reason})`);
+      for (const line of formatGrandfatheredByEntry(triage.grandfathered)) console.log(`[grandfathered] ${line}`);
+    }
+    if (triage?.staleArchived?.length) console.log(`[archived-stale] ${triage.staleNote}`);
+  }
+  if (argv.includes('--no-fail')) process.exit(0);
+  if (findings.length) process.exit(1);
+  if (gaps.length) process.exit(2);
+  process.exit(0);
 }

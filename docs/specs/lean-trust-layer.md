@@ -36,3 +36,40 @@ Episode capture raised the ceiling to 26,365 lines, then Droid telemetry
 raised it to 26,397. At `8d95791`, `node scripts/enforcement-surface.mjs`
 reports 121 scripts and 26,397 lines, exactly at the ceiling. Further
 growth requires offsetting reductions or a documented baseline change.
+
+**Documented re-pin 2026-12-26 (T4 attestation and chat-consent surface).**
+The T4 work added two enforcement scripts (`t4-matrix.mjs`,
+`done-gate-antigravity.mjs`) and grew the existing gate surfaces for live-host
+attestation, natural-reply consent capture, denial cues, and per-harness
+readiness. `node scripts/enforcement-surface.mjs` measures 130 scripts and
+28,706 lines; the ceiling is re-pinned to that measurement because the
+alternative would delete shipped T4 enforcement. Further growth still needs
+offsetting reductions or another documented decision.
+
+**Documented re-pin 2026-12-26 (approval revocation CLI).** Withdrawing an
+unspent approval needed a canonical exit beside prepare/record/cancel, so
+`action-approval.mjs` gained `revokeApproval` and `would-deny.mjs` gained
+`--revoke-approval`; the same-day re-pin now measures 130 scripts and 28,752
+lines. The growth is the revocation path and its fail-first tests; further
+growth still needs offsetting reductions or another documented decision.
+
+**Documented re-pin 2026-12-26 (release guard read-only fix).** Read-only
+tool payloads on release paths no longer reach the release write guard, and
+Droid Edit payloads carry `new_str`; `gate-veto.mjs` grew 28 lines and its
+file-budget ceiling was re-pinned with the same mirrors. The re-pin now
+measures 130 scripts and 28,780 lines; further growth still needs offsetting
+reductions or another documented decision.
+
+**Documented re-pin 2026-12-26 (one-step approval and relaxed wording).**
+The owner removed rigid phrase rejection and the two-step approval round:
+`action-approval.mjs` now records a same-turn instruction in
+`.trust/tna-turn-instruction.json`, accepts approval sentences without the
+old length/two-verb rejections (explicit refusals, holds, questions,
+corrections and dislikes still refuse), and every adapter carries the same
+rule. The file-budget ceiling is re-pinned for the core modules, the four
+mirrored adapter copies and their tests; enforcement surface measures 130
+scripts and 28,897 lines. Further growth still needs offsetting reductions or
+another documented decision.
+
+
+**Documented re-pin 2026-12-28 (action-approval removal).** The owner removed the action-approval system: `action-approval.mjs`, `would-deny.mjs`, and `release-surface.mjs` are gone, covered actions open on fresh test evidence directly, and no `PENDING APPROVAL` or natural-reply capture remains. Enforcement surface measures 132 scripts and 29,595 lines after the clean-release evidence-only hardening (content-bound evidence required, legacy timestamp-only state rejected, state writes protected, recorder accepts only self-run runner summaries); the baseline was re-pinned to hold the result. Earlier re-pin notes above are historical records of the now-removed mechanism.

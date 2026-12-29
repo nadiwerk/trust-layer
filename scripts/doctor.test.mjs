@@ -13,11 +13,11 @@
 import { checkStarve, checkStale } from './corrective-tier.mjs';
 import { ledgerVerdict } from './ledger-audit.mjs';
 import { hookVerdict, pickLedgerPath, blindSpotWarning, gateVerdict, manifestVerdict, gateFindingVerdict, extractHookTargets, hookTargetVerdict, floorVerdict, resolveFloor, adapterVerdict, overlayVerdict, grandfatherVerdict, rollupLedgerFindings, resolveHooksDir, shimHookVerdict, SHIM_SIGNATURE, collectPayloadPairs } from './doctor-checks.mjs';
-import { existsSync, readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, cpSync } from 'node:fs';
+import { existsSync, readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, cpSync, chmodSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, execFileSync } from 'node:child_process';
 
 // Pin the zone. A ledger heading is a CALENDAR DAY and `today` is an instant;
 // leaving the zone ambient makes every starvation fixture host-dependent, and
@@ -33,6 +33,13 @@ const check = (label, cond, detail = '') => {
   if (cond) console.log(`ok - ${label}`);
   else { failures++; console.log(`FAIL - ${label}${detail ? ` :: ${detail}` : ''}`); }
 };
+
+// Machine-independent doctor spawns: an inherited HOME makes each run scan the
+// operator's installed harness payloads (~2.3s per spawn measured vs ~0.13s
+// with a clean HOME). These behavioral fixtures assert router/hook/overlay/
+// floor verdicts, not the operator's installed harnesses.
+const freshHome = (prefix) => mkdtempSync(join(tmpdir(), prefix));
+const isolatedEnv = (home) => ({ ...process.env, HOME: home, USERPROFILE: home, APPDATA: home, CLAUDE_PLUGIN_ROOT: '' });
 
 // Lane-split structural seam (whale paydown): the checks below assert the
 // wiring wherever the implementation now lives, not specifically in the thin
@@ -542,12 +549,14 @@ const ledgerWithDate = (dateStr) =>
   const hereK11 = dirname(fileURLToPath(import.meta.url));
   const doctorK11 = join(hereK11, 'doctor.mjs');
   const payloadK11 = join(hereK11, '..', 'plugin');
-  const r = spawnSync(process.execPath, [doctorK11], { cwd: payloadK11, encoding: 'utf8', timeout: 120000 });
+  const home = freshHome('doctor-k11-home-');
+  const r = spawnSync(process.execPath, [doctorK11], { cwd: payloadK11, encoding: 'utf8', timeout: 120000, env: isolatedEnv(home) });
   const out = String(r.stdout ?? '');
   const failLines = out.split('\n').filter((l) => l.startsWith('FAIL'));
   check('K11 doctor run inside the distributed payload reports no installation gap',
     r.status === 0 && failLines.length === 0,
     `exit=${r.status} ${failLines.join(' | ').slice(0, 300)}`);
+  rmSync(home, { recursive: true, force: true });
 }
 
 // M1/M2 (hardening-general roast/AC8): the meter block can never fail the
@@ -602,7 +611,8 @@ const ledgerWithDate = (dateStr) =>
 // scripts/ there, so the gate self-tests do not run and the spawn is fast.
 {
   const DOCTOR = join(dirname(fileURLToPath(import.meta.url)), 'doctor.mjs');
-  const runDoctor = (dir) => String(spawnSync(process.execPath, [DOCTOR], { cwd: dir, encoding: 'utf8', timeout: 60000 }).stdout ?? '');
+  const home = freshHome('doctor-overlay-home-');
+  const runDoctor = (dir) => String(spawnSync(process.execPath, [DOCTOR], { cwd: dir, encoding: 'utf8', timeout: 60000, env: isolatedEnv(home) }).stdout ?? '');
   const put = (dir, name, body) => {
     const d = join(dir, '.trust', 'skills-overlay', name);
     mkdirSync(d, { recursive: true });
@@ -638,13 +648,17 @@ const ledgerWithDate = (dateStr) =>
       after.split('\n').filter((l) => /overlay/.test(l)).join(' | ').slice(0, 300));
     rmSync(dir, { recursive: true, force: true });
   }
+  rmSync(home, { recursive: true, force: true });
 }
 
 // ---- Q. Onboarding consent in the doctor (spec AC12/AC13) ----
-// Unit both directions; live derivation uses the repo itself as the
-// working-install fixture (hooks wired + skills found + no stamp), writing
-// and removing a stamp around the run — .trust/onboarding.json is the only
-// file touched.
+// Unit both directions; live derivation runs doctor against a TEMP adopter
+// project (project skills + router + its own git hook = working-install
+// signals). Never the real checkout: origin 2026-12-22 — this section used to
+// remove the operator's real .trust/onboarding.json and restore it only in a
+// `finally`, so a killed run (SIGTERM/timeout) left the repo stamp deleted.
+// A fixture directory cannot lose an operator artifact when the suite is
+// interrupted.
 {
   check('Q1 a working-install signal with no stamp warns, naming the CLI',
     grandfatherVerdict({ hooksWired: true }).level === 'warn' && /onboarding\.mjs/.test(grandfatherVerdict({ hooksWired: true }).message),
@@ -653,24 +667,43 @@ const ledgerWithDate = (dateStr) =>
     grandfatherVerdict({}).level === 'pass', JSON.stringify(grandfatherVerdict({})));
   const DOCTOR = join(dirname(fileURLToPath(import.meta.url)), 'doctor.mjs');
   const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-  const STAMP = join(REPO, '.trust', 'onboarding.json');
-  const runRepoDoctor = () => String(spawnSync(process.execPath, [DOCTOR], { cwd: REPO, encoding: 'utf8', timeout: 120000 }).stdout ?? '');
-  const hadStamp = existsSync(STAMP);
-  const saved = hadStamp ? readFileSync(STAMP, 'utf8') : null;
+  const dir = mkdtempSync(join(tmpdir(), 'doctor-q-consent-'));
+  const home = mkdtempSync(join(tmpdir(), 'doctor-q-consent-home-'));
+  const runFixtureDoctor = () => {
+    const r = spawnSync(process.execPath, [DOCTOR], {
+      cwd: dir, encoding: 'utf8', timeout: 120000,
+      env: { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home, CLAUDE_PLUGIN_ROOT: '' },
+    });
+    return `${r.stdout ?? ''}${r.stderr ?? ''}`;
+  };
   try {
-    if (hadStamp) rmSync(STAMP, { force: true });
-    const before = runRepoDoctor();
-    check('Q3 the live doctor warns (not fails) on the working repo without a stamp',
+    // Adopter layout (no categorized skills/ tree, so repoMode stays false):
+    // flattened project skills cover every canonical name; the router files
+    // carry the four laws for C14; a project-owned git hook is the hooks signal.
+    for (const name of ['breakpoint', 'make-it-so', 'expect-fail', 'root-cause', 'roast-my-code', 'receipts', 'no-thanks', 'pr-flow', 'setup-tna', 'slice-it']) {
+      mkdirSync(join(dir, '.agents', 'skills', name), { recursive: true });
+      writeFileSync(join(dir, '.agents', 'skills', name, 'SKILL.md'), `# Skill: ${name}\n`);
+    }
+    cpSync(join(REPO, 'AGENTS.md'), join(dir, 'AGENTS.md'));
+    cpSync(join(REPO, 'WORKFLOW.md'), join(dir, 'WORKFLOW.md'));
+    writeFileSync(join(dir, '.gitignore'), '.trust/\n');
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    mkdirSync(join(dir, '.git', 'hooks'), { recursive: true });
+    writeFileSync(join(dir, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\nexit 0\n');
+    if (process.platform !== 'win32') chmodSync(join(dir, '.git', 'hooks', 'pre-commit'), 0o755);
+
+    const before = runFixtureDoctor();
+    check('Q3 the live doctor warns (not fails) on a working install without a stamp',
       /no consent stamp/.test(before) && /PASS|OK:/.test(before), before.split('\n').filter((l) => /consent/.test(l)).join(' | ').slice(0, 200));
-    mkdirSync(join(REPO, '.trust'), { recursive: true });
-    writeFileSync(STAMP, JSON.stringify({ schema: 1, consentedAt: '2026-10-14T00:00:00.000Z', routerVersion: '0.1.28', harness: 'test', components: { floor: true, hooks: true, overlays: true, evidenceGate: false }, did: {} }));
-    const after = runRepoDoctor();
+    mkdirSync(join(dir, '.trust'), { recursive: true });
+    writeFileSync(join(dir, '.trust', 'onboarding.json'), JSON.stringify({ schema: 1, consentedAt: '2026-10-14T00:00:00.000Z', routerVersion: '0.1.28', harness: 'test', components: { floor: true, hooks: true, overlays: true, evidenceGate: false }, did: {} }));
+    const after = runFixtureDoctor();
     check('Q4 with a stamp, the grandfather warning is gone and the decline is named loudly',
       !/no consent stamp/.test(after) && /declined at onboarding.*evidenceGate|evidenceGate.*declined/s.test(after),
       after.split('\n').filter((l) => /consent|declined/.test(l)).join(' | ').slice(0, 200));
   } finally {
-    if (saved !== null) writeFileSync(STAMP, saved);
-    else if (existsSync(STAMP)) rmSync(STAMP, { force: true });
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
   }
 }
 // ---- R. Ledger-audit display rollup + dev-mode badge (A+C, Master 2026-10-14) ----
@@ -718,8 +751,9 @@ const ledgerWithDate = (dateStr) =>
   // Remove the hook's own dependency, not the hook: the copy is a REAL partial
   // install (a payload missing one referenced file), the failure under test.
   rmSync(join(scriptsCopy, 'reinject.mjs'));
+  const home = freshHome('doctor-k12-home-');
   const r = spawnSync(process.execPath, [join(scriptsCopy, 'doctor.mjs')], {
-    cwd: tmp, encoding: 'utf8', timeout: 180000,
+    cwd: tmp, encoding: 'utf8', timeout: 180000, env: isolatedEnv(home),
   });
   const out = String(r.stdout ?? '') + String(r.stderr ?? '');
   const lines = out.split('\n');
@@ -729,6 +763,7 @@ const ledgerWithDate = (dateStr) =>
   check('K12b the unloadable hook is named as a failure',
     lines.some((l) => l.startsWith('FAIL') && /gate hook/i.test(l)), out.slice(0, 600));
   rmSync(tmp, { recursive: true, force: true });
+  rmSync(home, { recursive: true, force: true });
   const src = doctorSurfaceSource();
   check('K12c doctor never statically imports the hook module (a load crash would kill the report)',
     !/^import[^\n]*from ['"]\.\/gate-hook\.mjs['"]/m.test(src),
@@ -772,11 +807,13 @@ const ledgerWithDate = (dateStr) =>
   mkdirSync(join(tmp, '.claude'), { recursive: true });
   writeFileSync(join(tmp, '.claude', 'settings.local.json'),
     JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'node ${CLAUDE_PROJECT_DIR}/scripts/ghost.mjs' }] }] } }));
-  const r = spawnSync(process.execPath, [join(hereK13, 'doctor.mjs')], { cwd: tmp, encoding: 'utf8', timeout: 180000 });
+  const home = freshHome('doctor-c13-home-');
+  const r = spawnSync(process.execPath, [join(hereK13, 'doctor.mjs')], { cwd: tmp, encoding: 'utf8', timeout: 180000, env: isolatedEnv(home) });
   const out = String(r.stdout ?? '') + String(r.stderr ?? '');
   check('C13f doctor FAILs and names the dead gate target',
     /FAIL.*hook target.*scripts\/ghost\.mjs/s.test(out), out.split('\n').filter((l) => l.startsWith('FAIL')).join(' | ').slice(0, 400));
   rmSync(tmp, { recursive: true, force: true });
+  rmSync(home, { recursive: true, force: true });
 }
 
 // ---- C14. Discipline floor resolvable from the project's own router ----
@@ -851,11 +888,13 @@ const ledgerWithDate = (dateStr) =>
   ].join('\n'));
   writeFileSync(join(tmp, '.trust', 'onboarding.json'),
     JSON.stringify({ schema: 1, components: { floor: true, hooks: false, overlays: false, evidenceGate: false } }));
-  const r = spawnSync(process.execPath, [join(hereK14, 'doctor.mjs')], { cwd: tmp, encoding: 'utf8', timeout: 180000 });
+  const home = freshHome('doctor-c14-home-');
+  const r = spawnSync(process.execPath, [join(hereK14, 'doctor.mjs')], { cwd: tmp, encoding: 'utf8', timeout: 180000, env: isolatedEnv(home) });
   const out = String(r.stdout ?? '') + String(r.stderr ?? '');
   check('C14k doctor FAILs a consented-but-dropped floor and names the missing half',
     /FAIL.*floor.*MANDATORY/i.test(out), out.split('\n').filter((l) => l.startsWith('FAIL')).join(' | ').slice(0, 400));
   rmSync(tmp, { recursive: true, force: true });
+  rmSync(home, { recursive: true, force: true });
 }
 
 // ---- C15. C1 router check honours the merge path ----
@@ -866,8 +905,9 @@ const ledgerWithDate = (dateStr) =>
 // project root passes; in repo mode both framework files are still required.
 {
   const here = dirname(fileURLToPath(import.meta.url));
+  const home = freshHome('doctor-c15-home-');
   const run = (dir) => {
-    const r = spawnSync(process.execPath, [join(here, 'doctor.mjs')], { cwd: dir, encoding: 'utf8', timeout: 180000 });
+    const r = spawnSync(process.execPath, [join(here, 'doctor.mjs')], { cwd: dir, encoding: 'utf8', timeout: 180000, env: isolatedEnv(home) });
     return String(r.stdout ?? '') + String(r.stderr ?? '');
   };
 
@@ -900,6 +940,7 @@ const ledgerWithDate = (dateStr) =>
     /FAIL.*WORKFLOW\.md/i.test(out3),
     out3.split('\n').filter((l) => l.startsWith('FAIL')).join(' | ').slice(0, 400));
   rmSync(t3, { recursive: true, force: true });
+  rmSync(home, { recursive: true, force: true });
 }
 
 // ---- T02. User-level adapter registration detail + semantic floor truth ----
@@ -974,14 +1015,14 @@ These important skills must be loaded when appropriate.
     delete env.CLAUDE_PLUGIN_ROOT;
     return { dir, env };
   };
-  const install = (fx, components) => spawnSync(process.execPath, [ONB_T05, '--from-chat', JSON.stringify({ components, mapSkills: [] })], {
+  const install = (fx, components) => spawnSync(process.execPath, [ONB_T05, '--from-chat', JSON.stringify({ components, workflowChoice: 'tna-chain', mapSkills: [] })], {
     cwd: fx.dir, input: '', encoding: 'utf8', timeout: 60000, env: fx.env,
   });
   const doctor = (fx) => spawnSync(process.execPath, [DOCTOR_T05], {
     cwd: fx.dir, encoding: 'utf8', timeout: 180000, env: fx.env,
   });
   const textOf = (r) => String(r.stdout ?? '') + String(r.stderr ?? '');
-  const everyLayerNamed = (text) => ['floor', 'mandatory-gate', 'veto', 'evidence-recorder', 'done-gate', 'ledger-append-only']
+  const everyLayerNamed = (text) => ['floor', 'mandatory-gate', 'veto', 'evidence-recorder', 'done-gate', 'ledger-append-only', 'output-trim']
     .every((name) => new RegExp(`${name}:`).test(text));
   const noFullVerdict = (text) => !/full-readiness|fully ready|OK:\s*installation healthy|installation readiness full/i.test(text);
 
@@ -1123,6 +1164,72 @@ exec node scripts/tna-ci.mjs`;
   check('EB4 a present beacon passes with its age', fresh?.level === 'pass' && /beacon/i.test(fresh?.message ?? ''), JSON.stringify(fresh));
   const ancient = enforcementBeaconVerdict({ beaconExists: true, beaconTs: '2020-01-01T00:00:00Z', ledgerExists: true });
   check('EB5 a stale beacon still passes but names the age', ancient?.level === 'pass' && /2020|ago|last/i.test(ancient?.message ?? ''), JSON.stringify(ancient));
+}
+
+// ---- RT. Doctor ledger-triage display (item 18) ----
+// The doctor warning count must drop after triage, while the grandfathered
+// historical findings stay visible WITH their per-entry reason. A policy file
+// in `.trust/ledger-triage.json` is the explicit opt-in; absent it, doctor
+// behavior is unchanged (all earlier tests depend on that).
+{
+  const { runLedgerChecks } = await import('./doctor-ledger-checks.mjs');
+  const dirRT = mkdtempSync(join(tmpdir(), 'tna-doctor-triage-'));
+  mkdirSync(join(dirRT, '.trust'), { recursive: true });
+  writeFileSync(join(dirRT, '.trust', 'progress.txt'), [
+    '## 2026-12-24 — old historical work',
+    '- Committed abc1234, pushed',
+    '',
+    '## 2026-12-27 — current work',
+    '- did something ordinary',
+    '',
+  ].join('\n'));
+  const reasonRT = 'historical entries written before the 2026-12-27 plan';
+  writeFileSync(join(dirRT, '.trust', 'ledger-triage.json'), JSON.stringify({
+    grandfatherThrough: '2026-12-26',
+    reason: reasonRT,
+  }));
+  const warnsRT = [];
+  const passesRT = [];
+  const failsRT = [];
+  await runLedgerChecks({
+    cwd: dirRT,
+    ROOT: fileURLToPath(new URL('..', import.meta.url)),
+    repoMode: true,
+    pass: (m) => passesRT.push(m),
+    warn: (m) => warnsRT.push(m),
+    fail: (m) => failsRT.push(m),
+  });
+  const rollupRT = warnsRT.find((m) => /dev-mode ledger/.test(m)) || '';
+  const triageLineRT = passesRT.find((m) => /ledger triage:/.test(m)) || '';
+  check('RT1 doctor warns only about actionable new findings after triage',
+    /2 finding\(s\)/.test(rollupRT) && !/3 finding|5 finding/.test(rollupRT), JSON.stringify({ rollupRT, warnsRT }));
+  check('RT2 doctor lists each grandfathered entry with its reason (nothing hidden)',
+    /2026-12-24/.test(triageLineRT) && triageLineRT.includes(reasonRT) &&
+    /loaded-gap|next-gap/.test(triageLineRT),
+    JSON.stringify({ triageLineRT, passesRT }));
+  check('RT3 triage produces no FAIL', failsRT.length === 0, JSON.stringify(failsRT));
+
+  const { runRuntimeChecks } = await import('./doctor-runtime-checks.mjs');
+  const passesStale = [];
+  const warnsStale = [];
+  await runRuntimeChecks({
+    cwd: dirRT,
+    ROOT: fileURLToPath(new URL('..', import.meta.url)),
+    repoMode: false,
+    hooksWired: false,
+    skillsFound: false,
+    pass: (m) => passesStale.push(m),
+    warn: (m) => warnsStale.push(m),
+    fail: () => {},
+  });
+  const staleNote = passesStale.find((m) => /receipt triage:/.test(m)) || '';
+  const staleWarn = warnsStale.find((m) => /receipt staleness:/.test(m)) || '';
+  check('RT4 historical stale claims are archived with a per-entry reason and not warned',
+    staleNote.includes('2026-12-24') && staleNote.includes(reasonRT) && /1 historical stale claim/.test(staleNote),
+    JSON.stringify({ staleNote, warnsStale }));
+  check('RT5 only the new stale claim remains in the staleness warning count',
+    /receipt staleness: 1 ledger claim/.test(staleWarn), JSON.stringify({ staleWarn, warnsStale }));
+  rmSync(dirRT, { recursive: true, force: true });
 }
 
 if (failures) { console.error(`nFAIL: ${failures} expectation(s) broken.`); process.exit(1); }

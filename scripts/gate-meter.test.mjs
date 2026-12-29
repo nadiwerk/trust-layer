@@ -14,7 +14,7 @@
  * data yet", never as zero-proof and never as failure), never from running
  * the code.
  */
-import { parseVetoLog, parseTriggerTable, meterVerdict } from './gate-meter.mjs';
+import { categorizeVeto, parseVetoLog, parseTriggerTable, meterVerdict } from './gate-meter.mjs';
 
 let failures = 0;
 const check = (label, cond, detail = '') => {
@@ -76,6 +76,31 @@ const check = (label, cond, detail = '') => {
   const v = meterVerdict({ vetoFires: 0, fakeDetects: 0, triggerRows: [] });
   check('C4 empty sources read as no-data-yet, still warn, still not fail',
     v.level === 'warn' && /no data yet/i.test(v.message), v.message);
+}
+
+// ---- D. Violation meter: what was attempted, not just that a veto fired ----
+{
+  check('D1 an explicit category wins', categorizeVeto({ category: 'offer-expired', reason: 'anything' }) === 'offer-expired');
+  check('D2 a ledger denial is named, not lumped into action-denied',
+    categorizeVeto({ reason: 'ledger append rejected — missing "- Next:"' }) === 'ledger-append-rejected');
+  check('D3 a settlement denial reads as claim-without-receipt',
+    categorizeVeto({ reason: 'completion claim is not settled — no Receipt block' }) === 'claim-without-receipt');
+  check('D4 a release denial is its own category',
+    categorizeVeto({ reason: 'version bump — record approval with --approve-release' }) === 'release-edit-blocked');
+  const r = parseVetoLog([
+    '{"tool":"Bash","command":"git commit","reason":"receipt missing"}',
+    '{"tool":"Bash","command":"git commit","reason":"receipt missing"}',
+    '{"tool":"Bash","command":"rm -rf x","reason":"destructive delete outside the project"}',
+    '{"tool":"Write","command":"","category":"release-edit-blocked"}',
+  ].join('\n'));
+  check('D5 the log counts attempts by category',
+    r.violations['claim-without-receipt'] === 2 &&
+    r.violations['indirect-exec-blocked'] === 1 &&
+    r.violations['release-edit-blocked'] === 1,
+    JSON.stringify(r.violations));
+  const v = meterVerdict({ vetoFires: r.fires, violations: r.violations, triggerRows: [] });
+  check('D6 the verdict names the attempted categories',
+    /claim-without-receipt 2/.test(v.message) && /release-edit-blocked 1/.test(v.message), v.message);
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);

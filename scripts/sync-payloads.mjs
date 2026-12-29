@@ -76,6 +76,7 @@ const PAYLOAD_MAP = [
   ['scripts/roast-first.mjs', join(ROOT, 'scripts', 'roast-first.mjs')],
   ['scripts/output-trim.mjs', join(ROOT, 'scripts', 'output-trim.mjs')],
   ['scripts/output-trim-core.mjs', join(ROOT, 'scripts', 'output-trim-core.mjs')],
+  ['scripts/output-trim-runtime.mjs', join(ROOT, 'scripts', 'output-trim-runtime.mjs')],
   ['scripts/goals.mjs', join(ROOT, 'scripts', 'goals.mjs')],
   ['scripts/autonomy-ladder.mjs', join(ROOT, 'scripts', 'autonomy-ladder.mjs')],
   ['scripts/automation-lint.mjs', join(ROOT, 'scripts', 'automation-lint.mjs')],
@@ -113,6 +114,11 @@ const PAYLOAD_MAP = [
   ['scripts/skill-matcher.mjs', join(ROOT, 'scripts', 'skill-matcher.mjs')],
   ['scripts/skill-registry.mjs', join(ROOT, 'scripts', 'skill-registry.mjs')],
   ['scripts/skill-recommendation.mjs', join(ROOT, 'scripts', 'skill-recommendation.mjs')],
+  ['scripts/evidence-binding.mjs', join(ROOT, 'scripts', 'evidence-binding.mjs')],
+  ['scripts/receipt-contract.mjs', join(ROOT, 'scripts', 'receipt-contract.mjs')],
+  ['.opencode/plugins/tna-gate/evidence-binding.mjs', join(ROOT, 'scripts', 'evidence-binding.mjs')],
+  ['.opencode/plugins/tna-gate/receipt-contract.mjs', join(ROOT, 'scripts', 'receipt-contract.mjs')],
+  ['.opencode/plugins/tna-gate/gate-fastpath.mjs', join(ROOT, 'scripts', 'gate-fastpath.mjs')],
   ['veto-hooks/omp/tna-veto.ts', join(ROOT, 'veto-hooks', 'omp', 'tna-veto.ts')],
   ['veto-hooks/omp/tna-discipline.ts', join(ROOT, 'veto-hooks', 'omp', 'tna-discipline.ts')],
   ['veto-hooks/omp/tna-receipts-gate.ts', join(ROOT, 'veto-hooks', 'omp', 'tna-receipts-gate.ts')],
@@ -131,6 +137,12 @@ const PAYLOAD_MAP = [
   // installed veto that never fires (2026-11-24 audit). scripts/reinject.mjs
   // is devin's floor target.
   ['plugin/scripts/gate-hook.mjs', join(ROOT, 'scripts', 'gate-hook.mjs')],
+  // output-trim is spawned by path from manifests and the devin adapter, so
+  // the import closure cannot see it; without these the distributed
+  // payload install fails preflight on the mandatory output-trim layer.
+  ['plugin/scripts/output-trim.mjs', join(ROOT, 'scripts', 'output-trim.mjs')],
+  ['plugin/scripts/output-trim-core.mjs', join(ROOT, 'scripts', 'output-trim-core.mjs')],
+  ['plugin/scripts/output-trim-runtime.mjs', join(ROOT, 'scripts', 'output-trim-runtime.mjs')],
   ['plugin/scripts/orchestrator-brief.mjs', join(ROOT, 'scripts', 'orchestrator-brief.mjs')],
   // The F29 lane split: the entrypoint's extraction products travel with it —
   // a lane missing from the payload is the same failure as a missing verdict
@@ -165,12 +177,23 @@ const PAYLOAD_MAP = [
   // means every payload gate crashes on load (the closure-hole class again).
   ['plugin/scripts/automation-auth.mjs', join(ROOT, 'scripts', 'automation-auth.mjs')],
   ['plugin/scripts/done-gate-claude.mjs', join(ROOT, 'scripts', 'done-gate-claude.mjs')],
+  // The agy Stop adapter spawns this child by path, so it must ship beside it.
+  ['plugin/scripts/done-gate-antigravity.mjs', join(ROOT, 'scripts', 'done-gate-antigravity.mjs')],
   ['plugin/scripts/done-gate.mjs', join(ROOT, 'scripts', 'done-gate.mjs')],
+  ['plugin/scripts/settlement.mjs', join(ROOT, 'scripts', 'settlement.mjs')],
+  ['plugin/scripts/settlement-cli.mjs', join(ROOT, 'scripts', 'settlement-cli.mjs')],
+  // onboarding.mjs imports t4-matrix for the attestation precondition.
+  ['plugin/scripts/t4-matrix.mjs', join(ROOT, 'scripts', 't4-matrix.mjs')],
+  ['plugin/scripts/work-board.mjs', join(ROOT, 'scripts', 'work-board.mjs')],
+  ['plugin/scripts/ledger-append.mjs', join(ROOT, 'scripts', 'ledger-append.mjs')],
+  ['plugin/scripts/denial-template.mjs', join(ROOT, 'scripts', 'denial-template.mjs')],
   ['plugin/scripts/automation-lint.mjs', join(ROOT, 'scripts', 'automation-lint.mjs')],
   ['plugin/scripts/autonomy-ladder.mjs', join(ROOT, 'scripts', 'autonomy-ladder.mjs')],
   ['plugin/scripts/goals.mjs', join(ROOT, 'scripts', 'goals.mjs')],
   ['plugin/scripts/onboarding.mjs', join(ROOT, 'scripts', 'onboarding.mjs')],
   ['plugin/scripts/receipt-enforcement.mjs', join(ROOT, 'scripts', 'receipt-enforcement.mjs')],
+  ['plugin/scripts/receipt-contract.mjs', join(ROOT, 'scripts', 'receipt-contract.mjs')],
+  ['plugin/scripts/evidence-binding.mjs', join(ROOT, 'scripts', 'evidence-binding.mjs')],
   ['plugin/scripts/action-gate.mjs', join(ROOT, 'scripts', 'action-gate.mjs')],
   // The action-gate lane split — same closure argument as the F29 and
   // orchestrator-brief lanes above: the byte-identical entrypoint imports
@@ -180,14 +203,7 @@ const PAYLOAD_MAP = [
   ['plugin/scripts/action-gate-shell.mjs', join(ROOT, 'scripts', 'action-gate-shell.mjs')],
   ['plugin/scripts/action-gate-write.mjs', join(ROOT, 'scripts', 'action-gate-write.mjs')],
   ['plugin/scripts/action-gate-match.mjs', join(ROOT, 'scripts', 'action-gate-match.mjs')],
-  // action-approval is tna-gate's sign-off sibling import (ticket 03) —
-  // missing here means every installed gate crashes on load while the
-  // one-shot approval channel silently disappears (the closure-hole class).
-  ['plugin/scripts/action-approval.mjs', join(ROOT, 'scripts', 'action-approval.mjs')],
-  // would-deny is the door every sign-off denial TEACHES (`--prepare-approval`,
-  // `--record-approval`) — an install without it carries refusals whose named
-  // recovery command does not exist (the record-test-evidence hole class).
-  ['plugin/scripts/would-deny.mjs', join(ROOT, 'scripts', 'would-deny.mjs')],
+  ['plugin/scripts/action-gate-indirect.mjs', join(ROOT, 'scripts', 'action-gate-indirect.mjs')],
   // doctor + its transitive closure: the install receipt's own verification
   // door (`node scripts/doctor.mjs`). A self-contained payload whose named
   // verification command does not exist cannot be verified in place — the
@@ -220,20 +236,30 @@ const PAYLOAD_MAP = [
 
 // Modules shared by plugin/scripts and scripts/ are paired — one forgotten
 // half is the import-closure hole this generator prevents.
-for (const file of ['reinject.mjs', 'resume-brief.mjs', 'onboarding-stamp.mjs', 'ownership-registry.mjs', 'byte-verification.mjs', 'hook-composition.mjs', 'live-host-proof.mjs', 'plugin-readiness.mjs', 'codex-readiness.mjs', 'codex-hook-trust.mjs', 'opencode-wiring.mjs', 'upgrade-migration.mjs']) {
+for (const file of ['reinject.mjs', 'resume-brief.mjs', 'onboarding-harness.mjs', 'onboarding-stamp.mjs', 'ownership-registry.mjs', 'byte-verification.mjs', 'hook-composition.mjs', 'live-host-proof.mjs', 'plugin-readiness.mjs', 'codex-readiness.mjs', 'codex-hook-trust.mjs', 'opencode-wiring.mjs', 'upgrade-migration.mjs']) {
   for (const prefix of ['plugin/scripts', 'scripts']) {
     PAYLOAD_MAP.push([`${prefix}/${file}`, join(ROOT, 'scripts', file)]);
   }
+}
+// Generated adapters cite their generator by path; the plugin ships the
+// generator and its host templates so the citation resolves and the installed
+// adapter can be regenerated from the bundled engine.
+PAYLOAD_MAP.push(['plugin/scripts/build-adapters.mjs', join(ROOT, 'scripts', 'build-adapters.mjs')]);
+for (const rel of walkFiles(join(ROOT, 'scripts', 'adapter-hosts'))) {
+  PAYLOAD_MAP.push([
+    `plugin/scripts/adapter-hosts/${rel}`,
+    join(ROOT, 'scripts', 'adapter-hosts', ...rel.split('/')),
+  ]);
 }
 
 // The nested installer surface (`scripts/` inside the payload) is the union
 // of the paired skill-interface modules above and the DERIVED import closure
 // of the installer entry — the closure half is computed, never hand-written.
 // v1.1.3 T04 measured the hole: live-host-proof.mjs (paired) gained a static
-// dependency on action-approval.mjs (not paired), nothing propagated it, and
-// every packaged install crashed at module load while byte-drift stayed
-// green — the remembered list cannot see a dependency edge. overlay-registry
-// (lazy import on the mapping path) was the same latent class pre-v1.1.2.
+// dependency not paired, nothing propagated it, and every packaged install
+// crashed at module load while byte-drift stayed green — the remembered list
+// cannot see a dependency edge. overlay-registry (lazy import on the mapping
+// path) was the same latent class pre-v1.1.2.
 {
   const { names, missing } = moduleClosureNames(join(ROOT, 'scripts', 'onboarding.mjs'));
   if (missing.length) {
@@ -262,9 +288,8 @@ for (const file of ['reinject.mjs', 'resume-brief.mjs', 'onboarding-stamp.mjs', 
 
 // OpenCode's install surface is the project plugin directory itself. It must
 // ride in the payload as a tree, not as a remembered index.js: index.js has
-// static sibling imports and the vendored output-trim engine lives one level
-// down, so a flat or partial copy is not the self-contained plugin the manual
-// install path documents.
+// static sibling imports (output-trim-hook → runtime → core), so a partial
+// copy is not the self-contained plugin the manual install path documents.
 for (const rel of walkFiles(join(ROOT, '.opencode', 'plugins', 'tna-gate'))) {
   PAYLOAD_MAP.push([
     `.opencode/plugins/tna-gate/${rel}`,
@@ -452,7 +477,7 @@ const discoverSkillMirrors = () => {
 
 /**
  * Same-name .mjs mirrors: { mirrorPath, canonicalPath } for plugin/scripts and
- * the vendored opencode core. Existence-driven discovery alone can never add a
+ * the mirrored OpenCode plugin modules. Existence-driven discovery alone can never add a
  * NEW module — a file absent from the mirror has nothing to compare, so the
  * omission is invisible (measured live 2026-12-15: byte-verification.mjs joined
  * the runtime surface and propagated to every payload root while plugin/scripts
@@ -473,8 +498,8 @@ const discoverScriptMirrors = () => {
   }
   const seen = new Set(out.map((m) => m.mirror));
   for (const [rel, canonical] of PAYLOAD_MAP) {
-    if (!rel.startsWith('plugin/scripts/')) continue;
-    const mirror = join(ROOT, 'plugin', 'scripts', rel.slice('plugin/scripts/'.length));
+    if (!rel.startsWith('plugin/scripts/') && !rel.startsWith('.opencode/plugins/tna-gate/')) continue;
+    const mirror = join(ROOT, ...rel.split('/'));
     if (!seen.has(mirror)) { out.push({ mirror, canonical }); seen.add(mirror); }
   }
   return out;

@@ -15,7 +15,6 @@
  * Exit 0 = every expectation holds. Exit 1 = adapter drift or a gap.
  */
 import { spawnSync } from 'node:child_process';
-import { prepareApproval, recordApproval } from './action-approval.mjs';
 import { buildBrief } from './orchestrator-brief.mjs';
 import { gitSpawn } from './test-fixtures/hermetic-git.mjs';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
@@ -47,6 +46,45 @@ const run = (target, payload, { cwd, env = {} }) => spawnSync(process.execPath, 
   env: { ...process.env, DEVIN_PROJECT_DIR: '', ...env },
   timeout: 20000,
 });
+
+// --- output-trim target: PreToolUse updatedInput wrapper at the source ----
+{
+  check('output-trim target ships in the Devin adapter', typeof TARGETS['output-trim']?.argv?.[1] === 'string' &&
+    /output-trim\.mjs$/.test(TARGETS['output-trim'].argv[1]), JSON.stringify(TARGETS['output-trim']));
+  const dir = mkdtempSync(join(tmpdir(), 'tna-devin-trim-'));
+  writeFileSync(join(dir, 'emit.mjs'), 'for (let i = 0; i < 1500; i++) console.log(`devin line ${i}`);\nprocess.exitCode = 4;\n');
+  const payload = {
+    hook_event_name: 'PreToolUse', tool_name: 'exec',
+    tool_input: { command: 'node emit.mjs' }, session_id: 'devin-trim-1',
+  };
+  const res = run('output-trim', payload, { cwd: dir, env: { DEVIN_PROJECT_DIR: dir } });
+  let out = null;
+  try { out = JSON.parse(res.stdout || '{}'); } catch { /* reported below */ }
+  const rewritten = out?.hookSpecificOutput?.updatedInput?.command;
+  check('devin output-trim target emits a PreToolUse updatedInput wrapper',
+    res.status === 0 && out?.hookSpecificOutput?.hookEventName === 'PreToolUse' &&
+      typeof rewritten === 'string' && rewritten.includes('--wrap') && rewritten.includes('--b64'),
+    `status=${res.status} out=${(res.stdout ?? '').slice(0, 200)} err=${(res.stderr ?? '').slice(0, 200)}`);
+  check('devin output-trim wrapper encodes the original exec command',
+    rewritten && Buffer.from(/(?:--b64 )(\S+)/.exec(rewritten)?.[1] ?? '', 'base64').toString('utf8') === 'node emit.mjs');
+  const wrapped = spawnSync(rewritten ?? 'true', {
+    shell: true, cwd: dir, encoding: 'utf8',
+    env: { ...process.env, DEVIN_PROJECT_DIR: dir },
+  });
+  check('devin wrapped command preserves the child exit code and compresses output',
+    wrapped.status === 4 && (wrapped.stdout ?? '').includes('elided'),
+    `status=${wrapped.status} len=${(wrapped.stdout ?? '').length}`);
+  check('devin wrapped command records spill/stats under the project .trust',
+    existsSync(join(dir, '.trust', 'output-trim-stats.json')) &&
+      existsSync(join(dir, '.trust', 'output-trim-spill')));
+  const readRes = run('output-trim', { ...payload, tool_name: 'read' }, { cwd: dir, env: { DEVIN_PROJECT_DIR: dir } });
+  check('devin output-trim never rewrites a read call', readRes.stdout.trim() === '', readRes.stdout.slice(0, 200));
+  const offRes = run('output-trim', payload, { cwd: dir, env: { DEVIN_PROJECT_DIR: dir, OUTPUT_TRIM: '0' } });
+  check('devin output-trim honors OUTPUT_TRIM=0', offRes.stdout.trim() === '', offRes.stdout.slice(0, 200));
+  const transformed = transformPayload('output-trim', payload).payload;
+  check('devin output-trim payload injects the project cwd', typeof transformed.cwd === 'string' && transformed.cwd.length > 0);
+  rmSync(dir, { recursive: true, force: true });
+}
 
 // --- transformPayload: Devin -> Claude shape -------------------------------
 
@@ -264,16 +302,13 @@ try {
     hook_event_name: 'PostToolUse', tool_name: 'exec', tool_input: { command: 'npm test' },
     tool_response: { exitCode: 0, output: '3 passed' },
   }, { cwd: project });
-  // Ticket 03: the allow arm also needs a valid one-shot sign-off in a real
-  // repository — evidence alone no longer opens (spec §7, intentional).
+  // The allow arm reads fresh evidence from a real repository.
   for (const args of [['init', '-q'], ['config', 'user.email', 't@t'], ['config', 'user.name', 't']]) {
     gitSpawn(args, { cwd: project });
   }
   writeFileSync(join(project, 'seed.txt'), 'seed\n');
   gitSpawn(['add', 'seed.txt'], { cwd: project });
   gitSpawn(['commit', '-q', '-m', 'seed'], { cwd: project });
-  const prep = prepareApproval({ hit: 'git commit', command: 'git commit -m x', target: project });
-  if (prep.ok) recordApproval(prep.fingerprint, { root: project });
   const allowed = run('gate-hook', {
     hook_event_name: 'PreToolUse', tool_name: 'exec', tool_input: { command: 'git commit -m x' },
   }, { cwd: project });
@@ -319,14 +354,12 @@ try {
     check('e2e exit-envelope: final zero marker records testPassFresh true', stateOf()?.testPassFresh === true,
       `state=${JSON.stringify(stateOf())}`);
 
-    // The behavioral close (two-sided): the green envelope evidence plus a
-    // one-shot sign-off opens the same commit the evidence arm denied above.
-    const prep2 = prepareApproval({ hit: 'git commit', command: 'git commit -m x', target: proj2 });
-    if (prep2.ok) recordApproval(prep2.fingerprint, { root: proj2 });
+    // The behavioral close (two-sided): the green envelope evidence opens
+    // the same commit the evidence arm denied above.
     const allowed2 = run('gate-hook', {
       hook_event_name: 'PreToolUse', tool_name: 'exec', tool_input: { command: 'git commit -m x' },
     }, { cwd: proj2 });
-    check('e2e exit-envelope: green-envelope evidence + sign-off opens the commit (two-sided)',
+    check('e2e exit-envelope: green-envelope evidence opens the commit (two-sided)',
       allowed2.status === 0 && !allowed2.stdout.includes('"decision":"block"'),
       `status=${allowed2.status} out=${allowed2.stdout.slice(0, 200)}`);
   } finally {

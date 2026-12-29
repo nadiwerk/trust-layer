@@ -145,10 +145,13 @@ let gateHookAdapterSelfTest = 'not run';
   try {
     const ledgerText = readFileSync(join(cwd, '.trust', 'progress.txt'), 'utf8');
     const { auditLedgerReceipts } = await import('./receipt-enforcement.mjs');
+    const { readTriagePolicy, triageStaleClaims } = await import('./ledger-audit.mjs');
     const rr = auditLedgerReceipts({ ledgerText, today: new Date(), root: cwd });
     for (const w of rr.warns) warn(w);
-    if (rr.stale.length)
-      warn(`receipt staleness: ${rr.stale.length} ledger claim(s) older than the window await re-verification (re-run their cited gates before gating)`);
+    const staleTriage = triageStaleClaims(rr.stale, readTriagePolicy(cwd));
+    if (staleTriage.actionable.length)
+      warn(`receipt staleness: ${staleTriage.actionable.length} ledger claim(s) older than the window await re-verification (re-run their cited gates before gating)`);
+    if (staleTriage.note) pass(staleTriage.note);
   } catch { /* no ledger — nothing to surface */ }
 }
 

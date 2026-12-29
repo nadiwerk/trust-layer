@@ -43,16 +43,24 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const gitDiff = baseIdx >= 0 ? ['diff', '--name-only', `${args[baseIdx + 1]}...HEAD`] : ['diff', '--name-only', '--staged'];
   let files = [];
   let commitMsg = '';
-  let degraded = false;
+  let inputError = null;
   try {
-    files = execFileSync('git', gitDiff, { cwd: ROOT, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).split('\n').filter(Boolean);
-    commitMsg = execFileSync('git', ['log', '-1', '--pretty=%B'], { cwd: ROOT, encoding: 'utf8' });
-  } catch { degraded = true; }
-  if (degraded) {
+    files = execFileSync('git', gitDiff, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\n').filter(Boolean);
+    commitMsg = execFileSync('git', ['log', '-1', '--pretty=%B'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (error) {
+    inputError = error;
+  }
+  if (inputError) {
     // A gate that cannot see its input must say so — silent empty is the
-    // absence-class bug coverage.mjs exists to kill. Warn, never pretend.
+    // absence-class bug coverage.mjs exists to kill. --gate fails closed;
+    // report mode warns but never pretends it examined anything.
+    const detail = String(inputError?.stderr ?? inputError?.message ?? inputError).trim().split('\n').slice(0, 3).join(' | ');
+    if (gate) {
+      console.error(`FAIL: git input unreadable (${gitDiff.join(' ')}) — ${detail || 'git failed'}; refusing a silent degraded gate`);
+      process.exit(1);
+    }
     console.log(`WARN: git range unresolvable (${gitDiff.join(' ')}) — dep check degraded, no files examined`);
-    if (!gate) console.log('OK: no dependency manifests touched.');
+    console.log('OK: no dependency manifests touched.');
     process.exit(0);
   }
   const { depFiles, ok } = checkDeps(files, { gate, commitMsg });

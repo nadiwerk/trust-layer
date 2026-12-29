@@ -30,7 +30,7 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { makeGitRepo, seedApproval } from './test-fixtures/approval-fixture.mjs';
+import { bindingFields } from './evidence-binding.mjs';
 import { probeTypeScriptSupport, exitSuiteInconclusive } from './test-fixtures/ts-capability.mjs';
 
 // Whole-suite TypeScript-adapter dependency (v1.1.3 T05): every check here
@@ -115,18 +115,16 @@ const STATE_REL = join('.trust', 'tna-gate-state.json');
   check('C1c an eval cell that computes is NOT blocked', math === undefined, JSON.stringify(math));
 
   // Fresh evidence opens it, exactly like a shell command: the boundary is the
-  // ACTION, not the tool. Ticket 05: sign-off AND evidence — the extracted
-  // candidate inside the cell IS `git commit -m x`, so the approval binds the
-  // exact key the adapter computes.
+  // ACTION, not the tool.
   mkdirSync(join(dir, '.trust'), { recursive: true });
-  writeFileSync(join(dir, STATE_REL), JSON.stringify({ testPassFresh: true, updatedAt: new Date().toISOString() }));
-  makeGitRepo(dir);
-  const c1Seed = seedApproval(dir);
+  writeFileSync(join(dir, STATE_REL), JSON.stringify({
+    testPassFresh: true, command: 'node x.test.mjs', ...bindingFields(dir), updatedAt: new Date().toISOString(),
+  }));
   const withEvidence = await h.call('tool_call', {
     toolName: 'eval',
     input: { language: 'js', code: 'await Bun.$`git commit -m x`;' },
   }, { cwd: dir });
-  check(`C1d fresh evidence with valid sign-off opens the eval gate too (seed ok=${c1Seed.ok})`, withEvidence === undefined, JSON.stringify(withEvidence));
+  check(`C1d fresh evidence opens the eval gate too`, withEvidence === undefined, JSON.stringify(withEvidence));
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -184,19 +182,17 @@ const STATE_REL = join('.trust', 'tna-gate-state.json');
   });
   check('C3d a workflow that does no irreversible action is allowed', harmless?.kind === 'allow', JSON.stringify(harmless));
 
-  // Evidence opens the same gate. Ticket 05: sign-off AND evidence — the
-  // delegation payload IS the exact instruction text, so the approval binds
-  // the key the adapter computes.
+  // Evidence opens the same gate.
   mkdirSync(join(dir, '.trust'), { recursive: true });
-  writeFileSync(join(dir, STATE_REL), JSON.stringify({ testPassFresh: true, updatedAt: new Date().toISOString() }));
-  makeGitRepo(dir);
-  const c3Seed = seedApproval(dir);
+  writeFileSync(join(dir, STATE_REL), JSON.stringify({
+    testPassFresh: true, command: 'node x.test.mjs', ...bindingFields(dir), updatedAt: new Date().toISOString(),
+  }));
   const open = await h.fire('tools/pre-execute', {
     name: 'workflow',
     agent,
     arguments: { script: 'git commit -m x' },
   });
-  check(`C3e fresh evidence with valid sign-off opens the orchestrator gate (seed ok=${c3Seed.ok})`, open?.kind === 'allow', JSON.stringify(open));
+  check(`C3e fresh evidence opens the orchestrator gate`, open?.kind === 'allow', JSON.stringify(open));
   rmSync(dir, { recursive: true, force: true });
 }
 

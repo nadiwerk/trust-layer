@@ -152,6 +152,14 @@ Pushing back and turning out wrong is fine — the failure mode is making a scen
 
 Record the correction as fact, then move on.
 
+## Improvement findings as feedback
+
+An improvement finding from a review is still a hypothesis: verify it with
+evidence before implementing. Check defend-before-cut for any deletion
+suggestion, and require baseline → after proof for any faster, cheaper, fewer
+lines/queries, or more-bugs-caught claim — an unverified estimate is not a
+finding to obey.
+
 ## Common Mistakes
 
 | Mistake | Fix |

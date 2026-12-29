@@ -131,5 +131,22 @@ check('G6 control: the reachable-closure walk actually traversed modules (guard 
   check('G7c nested payload modules are byte-identical to the canonical shared modules', payloadDrift.length === 0, payloadDrift.slice(0, 4).join(', '));
 }
 
+// G8 — modules spawned by PATH from installed veto-hooks adapters are not
+// relative imports, so the closure walk above cannot see them. A spawn target
+// missing from GATE_RUNTIME makes the adapter fail open silently at runtime
+// (measured 2026-12-25: agy Stop done-gate never installed because this table
+// omitted done-gate-antigravity).
+{
+  const adapterHooks = ['devin', 'antigravity', 'gemini'];
+  const missingSpawns = [];
+  for (const harness of adapterHooks) {
+    const src = readFileSync(join(ROOT, 'veto-hooks', harness, 'hook.mjs'), 'utf8');
+    for (const m of src.matchAll(/'plugin'\s*,\s*'scripts'\s*,\s*'([^']+)\.mjs'/g)) {
+      if (!gateRuntime.has(m[1])) missingSpawns.push(`${harness} -> ${m[1]}`);
+    }
+  }
+  check('G8 every plugin/scripts file spawned by an installed adapter is in GATE_RUNTIME', missingSpawns.length === 0, missingSpawns.join('; '));
+}
+
 if (failures) { console.log(`\nFAIL: ${failures} expectation(s)`); process.exit(1); }
 console.log('\nAll install-closure expectations hold.');

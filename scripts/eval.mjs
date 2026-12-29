@@ -1187,6 +1187,189 @@ for (const [marker, why] of [
   if (!marker.test(shipLogText))
     err(`receipts/ledger: missing ledger-shape marker ${marker} — ${why}`);
 
+// ---- 54. Improvement discipline embedded without a new skill (HARD) ----
+{
+  const workflow54 = readFileSync(join(ROOT, 'WORKFLOW.md'), 'utf8');
+  if (!/Verifiable goals\.\*\*[^\n]*baseline[^\n]*after/i.test(workflow54))
+    err('WORKFLOW.md principle 4: missing the baseline→after requirement for improvement work');
+  const law354 = (workflow54.match(/^\s*[-*] No completion claims[^\n]*/m) || [''])[0];
+  if (!/fresh verification evidence/i.test(law354) || !/improvement claim/i.test(law354)
+    || !/baseline/i.test(law354) || !/after/i.test(law354))
+    err('WORKFLOW.md Iron Law 3: improvement claims must require measured baseline → after evidence');
+  if (!/\| Broad improvement pass[^\n]*`roast-my-code`[^\n]*`make-it-so`/.test(agentsText2))
+    err('AGENTS.md trigger matrix: broad improvement row must route audit to `roast-my-code` and apply to `make-it-so`');
+  const readme54 = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  if (!/IMPROVEMENT[\s\S]{0,80}BASELINE/i.test(readme54))
+    err('README.md Iron Laws block: missing the improvement-claim baseline→after clause');
+  const design54 = readFileSync(join(ROOT, 'docs', 'design.md'), 'utf8');
+  if (!/improvement claim[^\n]*baseline/i.test(design54))
+    err('docs/design.md Iron Law 3: improvement claim must require measured baseline → after');
+  const phil54 = readFileSync(join(ROOT, 'docs', 'philosophy.md'), 'utf8');
+  if (!/IMPROVEMENT[\s\S]{0,80}BASELINE/i.test(phil54))
+    err('docs/philosophy.md Iron Laws block: missing the improvement-claim baseline→after clause');
+}
+
+// ---- 55. Improvement embedded in primary skills, receipts, ledger, rule inheritance, scenarios (HARD) ----
+{
+  const roast55 = readFileSync(join(SKILLS, 'engineering', 'roast-my-code', 'SKILL.md'), 'utf8');
+  const audit55 = roast55.match(/## Improvement audit[\s\S]*?(?=\n## )/);
+  if (!audit55)
+    err('roast-my-code: missing "## Improvement audit" section');
+  else
+    for (const [marker, why] of [
+      [/read-only/i, 'the improvement audit must default to read-only'],
+      [/\bslop\b/i, 'the slop lens must be named'],
+      [/\bcost\b/i, 'the cost lens must be named'],
+      [/\bspeed\b/i, 'the speed lens must be named'],
+      [/\btests\b/i, 'the tests lens must be named'],
+      [/baseline/i, 'the audit must measure a baseline before any edit'],
+      [/median[\s\S]{0,60}(?:≥\s*3|at least 3|three)/i, 'speed claims need the median of at least 3 runs'],
+      [/cost per user action/i, 'cost is measured per user action'],
+      [/no number, no theory/i, 'a suspected win without a number is not evidence'],
+      [/defend-before-cut/i, 'deletion candidates need the defend-before-cut check'],
+      [/config/i, 'defend-before-cut must check config'],
+      [/dynamic load/i, 'defend-before-cut must check dynamic loading'],
+      [/public export/i, 'defend-before-cut must check public exports'],
+      [/template/i, 'defend-before-cut must check templates'],
+      [/build script/i, 'defend-before-cut must check build scripts'],
+      [/git history/i, 'defend-before-cut must check git history'],
+      [/authentication[\s\S]{0,200}billing[\s\S]{0,200}migration[\s\S]{0,200}deletion[\s\S]{0,200}public API[\s\S]{0,200}paid plans/i,
+        'sensitive areas must wait for sign-off'],
+      [/\.trust\/findings\/<run-id>\.md/, 'the working findings ledger path must be defined'],
+      [/held-back/i, 'held-back findings must always be reported'],
+      [/measured[\s\S]{0,120}inferred[\s\S]{0,120}guess/i, 'every number must be labelled measured, inferred, or guess'],
+      [/300 words/i, 'the audit report must stay within 300 words'],
+      [/Success condition/i, 'the audit loop must declare its success condition'],
+      [/Terminal action/i, 'the audit loop must declare its terminal action'],
+      [/(?:cap 2|2 rounds|two rounds)/i, 'the audit loop must cap at 2 rounds'],
+      [/make-it-so/i, 'audit handoff must point approved apply at make-it-so'],
+    ])
+      if (!marker.test(audit55[0]))
+        err(`roast-my-code improvement audit: missing ${marker} — ${why}`);
+
+  const make55 = readFileSync(join(SKILLS, 'engineering', 'make-it-so', 'SKILL.md'), 'utf8');
+  const apply55 = make55.match(/## Improvement apply[\s\S]*?(?=\n## )/);
+  if (!apply55)
+    err('make-it-so: missing "## Improvement apply" section');
+  else
+    for (const [marker, why] of [
+      [/baseline\s*→\s*after/i, 'apply must require baseline → after proof'],
+      [/noise/i, 'apply must drop gains inside measurement noise'],
+      [/sensitive area/i, 'apply must gate sensitive areas on sign-off'],
+      [/fresh reviewer/i, 'apply must use a fresh reviewer before presenting a survivor'],
+      [/(?:cap 2|two-round|2 rounds)/i, 'apply must cap at 2 rounds'],
+      [/never lower[^\n]*caught count/i, 'apply must never lower the test caught count'],
+      [/roast-my-code/i, 'apply must hand the diff to roast-my-code review'],
+    ])
+      if (!marker.test(apply55[0]))
+        err(`make-it-so improvement apply: missing ${marker} — ${why}`);
+
+  const expect55 = readFileSync(join(SKILLS, 'engineering', 'expect-fail', 'SKILL.md'), 'utf8');
+  const lens55 = expect55.match(/## Test-quality lens[\s\S]*?(?=\n## )/);
+  if (!lens55)
+    err('expect-fail: missing "## Test-quality lens" section');
+  else
+    for (const [marker, why] of [
+      [/protect[^\n]*bug-catching/i, 'tests that caught real bugs are protected'],
+      [/plant(?:ed)? 10[–-]20/i, 'test protection is measured with 10-20 planted bugs'],
+      [/caught count never drops/i, 'the planted-bug caught count must never drop'],
+      [/flake[^\n]*root cause/i, 'flake must be fixed at its root cause'],
+      [/break-code check/i, 'test deletion needs a break-code check'],
+      [/sign-off/i, 'deleting tests requires user sign-off'],
+    ])
+      if (!marker.test(lens55[0]))
+        err(`expect-fail test-quality lens: missing ${marker} — ${why}`);
+  if (!/Behavior-preserving refactor/i.test(expect55) || !/characterization test/i.test(expect55)
+    || !/fail-first proven — n\/a/.test(expect55))
+    err('expect-fail: missing the behavior-preserving refactor clarification');
+
+  const claims55 = readFileSync(join(SKILLS, 'discipline', 'receipts', 'claims-tables.md'), 'utf8');
+  const impClaims55 = claims55.match(/## Improvement claims[\s\S]*?(?=\n## )/);
+  if (!impClaims55)
+    err('receipts/claims-tables: missing "## Improvement claims" section');
+  else
+    for (const [marker, why] of [
+      [/Faster/i, 'the improvement table must cover faster claims'],
+      [/Cheaper/i, 'the improvement table must cover cheaper claims'],
+      [/Fewer lines/i, 'the improvement table must cover fewer-lines claims'],
+      [/Fewer queries/i, 'the improvement table must cover fewer-queries claims'],
+      [/More bugs caught/i, 'the improvement table must cover more-bugs-caught claims'],
+      [/baseline\s*→\s*after/i, 'improvement proof is a measured baseline → after pair'],
+      [/allowlisted command/i, 'the proof must name an allowlisted command'],
+      [/run count/i, 'the proof must state the run count'],
+      [/risk/i, 'the proof must state risk'],
+      [/measured[\s\S]{0,200}inferred[\s\S]{0,200}guess/i, 'numbers must carry the measured/inferred/guess label'],
+      [/single run[^\n]*noise|noise[^\n]*single run/i, 'a single run or noise is not proof'],
+    ])
+      if (!marker.test(impClaims55[0]))
+        err(`receipts claims-tables improvement: missing ${marker} — ${why}`);
+
+  const ledger55 = readFileSync(join(SKILLS, 'discipline', 'receipts', 'ledger.md'), 'utf8');
+  if (!/\.trust\/findings\/<run-id>\.md/.test(ledger55))
+    err('receipts/ledger: improvement findings must use private .trust/findings/<run-id>.md');
+  if (!/provisional/i.test(ledger55))
+    err('receipts/ledger: findings/worktree ledger must stay provisional until handoff');
+  if (/\.trust\/improve\//.test(ledger55))
+    err('receipts/ledger: stale .trust/improve/ path remains');
+
+  const rule55 = readFileSync(join(ROOT, 'docs', 'rule-inheritance.md'), 'utf8');
+  if (!/improvement findings/i.test(rule55) || !/\.trust\/findings\//.test(rule55))
+    err('docs/rule-inheritance.md: improvement findings under .trust/findings/ must be a candidate source');
+  if (/\.trust\/improve\//.test(rule55))
+    err('docs/rule-inheritance.md: stale .trust/improve/ path remains');
+
+  const scenarios55 = readFileSync(join(ROOT, 'evals', 'scenarios.md'), 'utf8');
+  if (!/\|\s*17\s*\|\s*roast-my-code\s*\|[^\n]*improvement/i.test(scenarios55))
+    err('evals/scenarios.md: missing improvement-audit scenario under roast-my-code');
+  if (!/\|\s*18\s*\|\s*make-it-so\s*\|[^\n]*improvement/i.test(scenarios55))
+    err('evals/scenarios.md: missing improvement-apply scenario under make-it-so');
+  if (!/all 10 skills/.test(scenarios55) || /all 11 skills/.test(scenarios55))
+    err('evals/scenarios.md: skill count wording must say all 10 skills');
+  if (/\|\s*\d+\s*\|\s*improve\s*\|/.test(scenarios55))
+    err('evals/scenarios.md: standalone improve skill row must not remain');
+  if (!/Cross-workflow integration scenarios \(rows 19-21\)/.test(scenarios55))
+    err('evals/scenarios.md: cross-workflow heading must agree with rows 19-21');
+  const cross55 = readFileSync(join(ROOT, 'evals', 'cross-workflow.md'), 'utf8');
+  if (!/rows 19-21/.test(cross55))
+    err('evals/cross-workflow.md: scenario rows reference must agree with rows 19-21');
+
+  const roastDoc55 = readFileSync(join(ROOT, 'docs', 'skills', 'roast-my-code.md'), 'utf8');
+  if (!/improvement audit/i.test(roastDoc55) || !/baseline/i.test(roastDoc55))
+    err('docs/skills/roast-my-code.md: missing improvement-audit documentation');
+  const makeDoc55 = readFileSync(join(ROOT, 'docs', 'skills', 'make-it-so.md'), 'utf8');
+  if (!/improvement apply/i.test(makeDoc55) || !/baseline/i.test(makeDoc55))
+    err('docs/skills/make-it-so.md: missing improvement-apply documentation');
+  const expectDoc55 = readFileSync(join(ROOT, 'docs', 'skills', 'expect-fail.md'), 'utf8');
+  if (!/test-quality/i.test(expectDoc55) || !/planted/i.test(expectDoc55))
+    err('docs/skills/expect-fail.md: missing test-quality lens documentation');
+}
+
+// ---- 56. Improvement pointers across the remaining skills and setup-tna briefing (HARD) ----
+{
+  const pointer56 = [
+    ['skills/engineering/root-cause/SKILL.md', [/improvement/i, /baseline\s*→\s*after/i, /hypothesis/i]],
+    ['skills/engineering/breakpoint/SKILL.md', [/improvement/i, /baseline/i, /roast-my-code/, /make-it-so/]],
+    ['skills/engineering/slice-it/SKILL.md', [/improvement/i, /baseline\s*→\s*after/i, /findings\/<run-id>\.md/, /one win per slice/i]],
+    ['skills/engineering/pr-flow/SKILL.md', [/improvement/i, /baseline\s*→\s*after/i, /findings\/<run-id>\.md/, /sensitive-area/i]],
+    ['skills/discipline/no-thanks/SKILL.md', [/improvement/i, /baseline\s*→\s*after/i, /defend-before-cut/i]],
+    ['skills/meta/setup-tna/SKILL.md', [/improvement/i, /baseline\s*→\s*after/i, /roast-my-code/, /make-it-so/, /findings\/<run-id>\.md/]],
+    ['docs/skills/root-cause.md', [/improvement/i]],
+    ['docs/skills/breakpoint.md', [/improvement/i]],
+    ['docs/skills/slice-it.md', [/improvement/i]],
+    ['docs/skills/pr-flow.md', [/improvement/i]],
+    ['docs/skills/no-thanks.md', [/improvement/i]],
+    ['docs/skills/setup-tna.md', [/improvement/i]],
+  ];
+  for (const [rel, markers] of pointer56) {
+    const text = readFileSync(join(ROOT, rel), 'utf8');
+    for (const marker of markers)
+      if (!marker.test(text)) err(`${rel}: missing improvement pointer marker ${marker}`);
+  }
+  const onboard56 = readFileSync(join(ROOT, 'scripts', 'onboarding.mjs'), 'utf8');
+  if (!/read-only improvement audit[\s\S]{0,240}baseline\s*→\s*after/i.test(onboard56))
+    err('scripts/onboarding.mjs briefing: missing improvement audit/apply and baseline → after line');
+}
+
 const vacuous = zeroCheckError(declared.size, 'eval consistency checker');
 if (vacuous) err(vacuous);
 

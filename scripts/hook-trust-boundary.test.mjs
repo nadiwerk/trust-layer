@@ -123,7 +123,7 @@ if (harness === 'pi') {
   const harnessFake = makeEventHarness();
   mod.default(harnessFake.pi);
   const result = await harnessFake.call('before_agent_start', { systemPrompt: 'BASE', prompt }, { cwd });
-  text = String(result && result.systemPrompt ? result.systemPrompt : '');
+  text = String(result && result.message && result.message.content ? result.message.content : '');
 } else if (harness === 'omp') {
   const harnessFake = makeEventHarness();
   mod.default(harnessFake.pi);

@@ -5,7 +5,14 @@
 // edits. The decision must be pure: stdin lines in, run/skip out.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePushLines, ZERO, shouldRunTnaCi, CI_SURFACE, parseDivergence } from './pre-push.mjs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { gitSpawn, hermeticEnv } from './test-fixtures/hermetic-git.mjs';
+import {
+  parsePushLines, ZERO, shouldRunTnaCi, CI_SURFACE, parseDivergence,
+  eventBranches, resolveDiffBase, changedPathsForPush,
+} from './pre-push.mjs';
 
 const STDIN_UPDATE = 'refs/heads/feat/x aaaa1111 refs/heads/feat/x bbbb2222\n';
 const STDIN_DELETE = 'refs/heads/old 0000000000000000000000000000000000000000 refs/heads/old cccc3333\n';
@@ -82,4 +89,119 @@ test('E5 staged-add and renamed paths both count as tracked divergence', () => {
   const out = parseDivergence('A  scripts/x.mjs\nR  scripts/a.mjs -> scripts/b.mjs\n');
   assert.equal(out.length, 2);
   assert.equal(out[1].path, 'scripts/b.mjs');
+});
+
+const gitOk = (args, cwd, env = {}) => {
+  const r = gitSpawn(args, { cwd, env: { ...process.env, ...env } });
+  if (r.status !== 0) throw Error(`git ${args.join(' ')} failed: ${r.stderr || r.stdout}`);
+  return r.stdout.trim();
+};
+
+/** Detached PR workspace + clone without origin/<default> (actions/checkout shape). */
+function makeDetachedPrFixture(defaultBranch) {
+  const root = mkdtempSync(join(tmpdir(), 'pre-push-pr-'));
+  const origin = join(root, 'origin.git');
+  const seed = join(root, 'seed');
+  gitOk(['init', '--bare', '-q', origin], root);
+  mkdirSync(seed);
+  gitOk(['init', '-q'], seed);
+  gitOk(['config', 'user.email', 'fixture@example.com'], seed);
+  gitOk(['config', 'user.name', 'Fixture'], seed);
+  mkdirSync(join(seed, '.github', 'workflows'), { recursive: true });
+  writeFileSync(join(seed, '.github', 'workflows', 'ci.yml'), 'name: CI\n');
+  gitOk(['add', '.'], seed);
+  gitOk(['commit', '-q', '-m', 'init'], seed);
+  gitOk(['branch', '-M', defaultBranch], seed);
+  gitOk(['remote', 'add', 'origin', origin], seed);
+  gitOk(['push', '-q', 'origin', defaultBranch], seed);
+  const baseSha = gitOk(['rev-parse', defaultBranch], seed);
+  const workspace = join(root, 'work');
+  mkdirSync(workspace);
+  gitOk(['init', '-q'], workspace);
+  gitOk(['config', 'user.email', 'fixture@example.com'], workspace);
+  gitOk(['config', 'user.name', 'Fixture'], workspace);
+  gitOk(['remote', 'add', 'origin', origin], workspace);
+  gitOk(['fetch', '-q', '--depth=1', 'origin', baseSha], workspace);
+  gitOk(['checkout', '-q', '--detach', 'FETCH_HEAD'], workspace);
+  const hookTest = join(root, 'hook-test');
+  gitOk(['clone', '-q', workspace, hookTest], root);
+  gitOk(['config', 'user.email', 'ci@example.com'], hookTest);
+  gitOk(['config', 'user.name', 'CI'], hookTest);
+  gitOk(['commit', '-q', '--allow-empty', '-m', 'chore(test): valid'], hookTest);
+  return { root, origin, workspace, hookTest, baseSha };
+}
+
+test('F1 event base/default branch comes from GITHUB_BASE_REF and the event JSON', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pre-push-event-'));
+  try {
+    const eventPath = join(root, 'event.json');
+    writeFileSync(eventPath, JSON.stringify({
+      pull_request: { base: { ref: 'main' } },
+      repository: { default_branch: 'trunk' },
+    }));
+    const fromEnv = eventBranches({ GITHUB_BASE_REF: 'master', GITHUB_EVENT_PATH: eventPath });
+    assert.deepEqual(fromEnv, ['main', 'trunk', 'master']);
+    assert.deepEqual(eventBranches({}), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+for (const defaultBranch of ['master', 'main']) {
+  test(`F2 detached PR clone without origin/${defaultBranch} resolves base and skips non-workflow change`, () => {
+    const { root, hookTest } = makeDetachedPrFixture(defaultBranch);
+    try {
+      const env = hermeticEnv();
+      const localSha = gitOk(['rev-parse', 'HEAD'], hookTest);
+      const missing = gitSpawn(['rev-parse', '--verify', '--quiet', `origin/${defaultBranch}`], { cwd: hookTest });
+      assert.notEqual(missing.status, 0, `fixture must lack origin/${defaultBranch}`);
+      const line = { localRef: 'HEAD', localSha, remoteRef: 'refs/heads/ci-hook-test', remoteSha: ZERO };
+      const base = resolveDiffBase(line, { cwd: hookTest, env });
+      assert.ok(base, 'base must resolve from origin HEAD when no default-branch ref exists');
+      const paths = changedPathsForPush(line, { cwd: hookTest, env });
+      assert.deepEqual(paths, []);
+      assert.equal(shouldRunTnaCi(paths), false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
+test('F3 detached PR clone still triggers when the pushed commit changes a workflow', () => {
+  const { root, hookTest } = makeDetachedPrFixture('master');
+  try {
+    const env = hermeticEnv();
+    writeFileSync(join(hookTest, '.github', 'workflows', 'ci.yml'), 'name: CI\n# changed\n');
+    gitOk(['add', '.github/workflows/ci.yml'], hookTest);
+    gitOk(['commit', '-q', '-m', 'ci: touch workflow'], hookTest);
+    const localSha = gitOk(['rev-parse', 'HEAD'], hookTest);
+    const line = { localRef: 'HEAD', localSha, remoteRef: 'refs/heads/ci-hook-test', remoteSha: ZERO };
+    const paths = changedPathsForPush(line, { cwd: hookTest, env });
+    assert.deepEqual(paths, ['.github/workflows/ci.yml']);
+    assert.equal(shouldRunTnaCi(paths), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('F4 an unresolvable base fails closed (null -> full CI trigger), never tip-only', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pre-push-unknown-'));
+  try {
+    gitOk(['init', '-q'], root);
+    gitOk(['config', 'user.email', 'fixture@example.com'], root);
+    gitOk(['config', 'user.name', 'Fixture'], root);
+    writeFileSync(join(root, 'file.txt'), 'x\n');
+    gitOk(['add', '.'], root);
+    gitOk(['commit', '-q', '-m', 'init'], root);
+    const sha = gitOk(['rev-parse', 'HEAD'], root);
+    gitOk(['checkout', '-q', '--detach', sha], root);
+    gitOk(['branch', '-D', 'master'], root);
+    gitOk(['remote', 'add', 'origin', join(root, 'does-not-exist.git')], root);
+    const line = { localRef: 'HEAD', localSha: sha, remoteRef: 'refs/heads/new', remoteSha: ZERO };
+    const env = hermeticEnv();
+    assert.equal(resolveDiffBase(line, { cwd: root, env }), null);
+    assert.equal(changedPathsForPush(line, { cwd: root, env }), null);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

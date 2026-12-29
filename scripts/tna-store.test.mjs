@@ -91,35 +91,36 @@ const memStorage = () => {
 }
 
 
-// ---- S. approval state (commit-signoff ticket 04) ----
-// The one-shot sign-off artifact needs a durable home in the V2 path too:
-// writes go to storage ALWAYS (hook FS writes vanish live), reads prefer the
-// FS copy (doctor/audit read it), falling back to storage.
+// ---- F. Freshness window (K9): a stale or undated pass is not evidence ----
 {
-  const mkEntry = (fp, over = {}) => ({
-    fingerprint: fp, hit: 'git commit', target: '/tmp/x',
-    commandHash: 'a'.repeat(64), stateHash: 'b'.repeat(64),
-    createdAt: new Date().toISOString(),
-    expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-    status: 'approved', approvedAt: new Date().toISOString(), approvedVia: 'manual', consumedAt: null,
-    ...over,
-  });
-  const fpA = 'a'.repeat(24);
-  const fpB = 'b'.repeat(24);
+  const staleAt = new Date(Date.now() - 40 * 60 * 1000).toISOString();
   const dir = freshDir();
-  const storage = memStorage();
-  const s = makeStore({ fsDir: dir, storage });
-  const wrote = await s.writeApprovals({ schema: 1, requests: { [fpA]: mkEntry(fpA) } });
-  check('S1 writeApprovals persists to storage', wrote === true && (await storage.get('tna-action-approvals'))?.requests?.[fpA] !== undefined);
-  // An FS copy with a different request must win the read.
   mkdirSync(join(dir, '.trust'), { recursive: true });
-  writeFileSync(join(dir, '.trust', 'action-approvals.json'), JSON.stringify({ schema: 1, requests: { [fpB]: mkEntry(fpB) } }));
-  const readFs = await s.readApprovals();
-  check('S2 FS copy is preferred when valid', readFs.requests?.[fpB] !== undefined && readFs.requests?.[fpA] === undefined, JSON.stringify(Object.keys(readFs.requests ?? {})));
-  // Corrupt FS → storage fallback.
-  writeFileSync(join(dir, '.trust', 'action-approvals.json'), '{{{{broken');
-  const readStore = await s.readApprovals();
-  check('S3 corrupt FS falls back to storage', readStore.requests?.[fpA] !== undefined, JSON.stringify(Object.keys(readStore.requests ?? {})));
+  writeFileSync(join(dir, '.trust', 'tna-gate-state.json'), JSON.stringify({
+    testPassFresh: true, command: 'node x.test.mjs', updatedAt: staleAt,
+  }));
+  const s = makeStore({ fsDir: dir });
+  const st = await s.readState();
+  check('F1 FS state older than the freshness window reads not-fresh',
+    st.testPassFresh === false && st.stale === true, JSON.stringify(st));
+
+  const storage = memStorage();
+  await storage.set('tna-gate-state', { testPassFresh: true, command: 'node x.test.mjs', updatedAt: staleAt });
+  const fromStorage = await makeStore({ fsDir: freshDir(), storage }).readState();
+  check('F2 storage state older than the freshness window reads not-fresh',
+    fromStorage.testPassFresh === false && fromStorage.stale === true, JSON.stringify(fromStorage));
+
+  writeFileSync(join(dir, '.trust', 'tna-gate-state.json'), JSON.stringify({
+    testPassFresh: true, command: 'node x.test.mjs', updatedAt: new Date().toISOString(),
+  }));
+  const fresh = await makeStore({ fsDir: dir }).readState();
+  check('F3 an unbound recent pass is rejected as stale', fresh.testPassFresh === false && fresh.stale === true, JSON.stringify(fresh));
+
+  writeFileSync(join(dir, '.trust', 'tna-gate-state.json'), JSON.stringify({
+    testPassFresh: true, command: 'node x.test.mjs',
+  }));
+  const undated = await makeStore({ fsDir: dir }).readState();
+  check('F4 an undated pass reads not-fresh', undated.testPassFresh === false, JSON.stringify(undated));
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);

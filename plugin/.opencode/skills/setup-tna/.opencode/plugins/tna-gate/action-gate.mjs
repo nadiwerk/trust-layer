@@ -24,12 +24,12 @@
  */
 
 import {
-  IRREVERSIBLE_PATTERNS, SHELL_TOOLS, LEDGER_PATH, LEDGER_WRITE_TOOLS,
-  patchTargets, isLedgerPath, LEDGER_APPEND_SAFE, LEDGER_OVERWRITE_PATTERNS,
-  sharedRootHit,
+  IRREVERSIBLE_PATTERNS, SHELL_TOOLS, LEDGER_PATH, GATE_STATE_PATH, LEDGER_WRITE_TOOLS,
+  patchTargets, isLedgerPath, isGateStatePath, LEDGER_APPEND_SAFE, LEDGER_OVERWRITE_PATTERNS,
+  GATE_STATE_OVERWRITE_PATTERNS, sharedRootHit,
 } from './action-gate-taxonomy.mjs';
 import { gitTargetDir } from './action-gate-shell.mjs';
-import { matchesAnyCommand } from './action-gate-match.mjs';
+import { matchesAnyCommand, matchesCommitCommand } from './action-gate-match.mjs';
 
 /**
  * Lane split (whale paydown, the F29 pattern of gate-hook.mjs -> gate-floor/
@@ -37,14 +37,27 @@ import { matchesAnyCommand } from './action-gate-match.mjs';
  * live in action-gate-taxonomy.mjs, shell parsing/target resolution in
  * action-gate-shell.mjs, write-target extraction in action-gate-write.mjs,
  * and execution-position matching in action-gate-match.mjs. This entrypoint
- * keeps the public classification and approval-binding seams plus the
- * pre-split module surface verbatim — importers (tna-gate.mjs, gate-veto.mjs,
- * would-deny.mjs, the vendored opencode shim, the tests) observe zero change.
+ * keeps the public classification seams plus the pre-split module surface
+ * verbatim — importers (tna-gate.mjs, gate-veto.mjs, the vendored opencode
+ * shim, the tests) observe zero change.
  */
 export {
-  IRREVERSIBLE_PATTERNS, SHELL_TOOLS, LEDGER_PATH, gitTargetDir,
-  matchesAnyCommand, sharedRootHit,
+  IRREVERSIBLE_PATTERNS, SHELL_TOOLS, LEDGER_PATH, GATE_STATE_PATH, gitTargetDir,
+  matchesAnyCommand, matchesCommitCommand, sharedRootHit,
 };
+
+/** Write-tool path fields across harnesses (snake_case, camelCase, legacy). */
+const PATH_FIELDS = [
+  'filePath', 'file_path', 'path', 'Path', 'TargetFile',
+  'target_file', 'targetFile', 'notebook_path', 'notebookPath', 'filename', 'file',
+];
+
+function writeTargetOf(args) {
+  for (const key of PATH_FIELDS) {
+    if (typeof args?.[key] === 'string' && args[key]) return args[key];
+  }
+  return '';
+}
 
 /**
  * Classify a tool call against the irreversible-action boundary.
@@ -63,10 +76,7 @@ export {
 export function classifyAction({ tool = '', args = {}, evidence = {}, cwd = '' } = {}) {
   const name = String(tool ?? '').toLowerCase();
   const command = typeof args?.command === 'string' ? args.command : '';
-  const filePath = typeof args?.filePath === 'string' ? args.filePath
-    : typeof args?.file_path === 'string' ? args.file_path
-    : typeof args?.path === 'string' ? args.path
-    : '';
+  const filePath = writeTargetOf(args);
   // Ledger append-only gate (H series): write/edit whose target IS the
   // private ledger is gated before any evidence check — fresh test evidence
   // cannot restore overwritten history. The contract's allowed form is the
@@ -74,6 +84,9 @@ export function classifyAction({ tool = '', args = {}, evidence = {}, cwd = '' }
   const writesLedger = LEDGER_WRITE_TOOLS.has(name) && filePath && isLedgerPath(filePath);
   if (writesLedger) {
     return { gated: true, reason: `the private ledger (${LEDGER_PATH}) is append-only — a ${name} overwrites it and is vetoed (ledger-overwrite incident 2026-10-18); append via bash >> or a staging file instead` };
+  }
+  if (LEDGER_WRITE_TOOLS.has(name) && filePath && isGateStatePath(filePath)) {
+    return { gated: true, reason: `the evidence state file (${GATE_STATE_PATH}) is written only by record-test-evidence.mjs — a ${name} cannot forge evidence; run the test and let the recorder bind it` };
   }
   // `apply_patch` carries a whole diff in `command`, so the command matcher
   // graded PATCH TEXT: a context line that began with `git push` was gated
@@ -86,23 +99,27 @@ export function classifyAction({ tool = '', args = {}, evidence = {}, cwd = '' }
     if (ledgerTarget) {
       return { gated: true, reason: `the private ledger (${LEDGER_PATH}) is append-only — an apply_patch rewrites it and is vetoed (ledger-overwrite incident 2026-10-18); append via bash >> or a staging file instead` };
     }
+    const stateTarget = patchTargets(command).find(isGateStatePath);
+    if (stateTarget) {
+      return { gated: true, reason: `the evidence state file (${GATE_STATE_PATH}) is written only by record-test-evidence.mjs — an apply_patch cannot forge evidence; run the test and let the recorder bind it` };
+    }
     const sharedTarget = patchTargets(command).find((t) => sharedRootHit(t, cwd));
     if (sharedTarget) {
       if (evidence?.testPassFresh === true)
         return { gated: false, reason: 'patch writes inside a shared user-level root with fresh test evidence — gate open' };
-      return { gated: true, reason: `irreversible action (shared-root write) via apply_patch — ${sharedTarget} is inside a shared user-level root; sign-off plus a fresh test pass required (spec §4)` };
+      return { gated: true, reason: `irreversible action (shared-root write) via apply_patch — ${sharedTarget} is inside a shared user-level root; without fresh test evidence the gate stays closed (spec §4)` };
     }
     return { gated: false, reason: 'an apply_patch writes the files it names and executes no shell command — gate open (text inside a patch is data)' };
   }
   // Write/edit-family tools landing inside a shared user-level root (spec §4):
   // the bytes are the same bytes the installer writes — the tool they arrive
   // through changes nothing about where they land. Evidence opens this like
-  // every irreversible action until the approval artifact lands (ticket 03).
+  // every irreversible action.
   if (LEDGER_WRITE_TOOLS.has(name) && filePath && sharedRootHit(filePath, cwd)) {
     const via = `${name} → ${filePath}`;
     if (evidence?.testPassFresh === true)
       return { gated: false, reason: `shared-root write (${via}) with fresh test evidence — gate open` };
-    return { gated: true, reason: `irreversible action (shared-root write) via ${via} without fresh test evidence — sign-off plus a fresh test pass required; the target is inside a shared user-level root (spec §4)` };
+    return { gated: true, reason: `irreversible action (shared-root write) via ${via} without fresh test evidence; the target is inside a shared user-level root (spec §4)` };
   }
   // Bash overwrite/truncate forms naming the ledger path are gated (doubt
   // blocks, same AC7 principle as unknown-shell). Append (>>) stays open.
@@ -118,47 +135,62 @@ export function classifyAction({ tool = '', args = {}, evidence = {}, cwd = '' }
       return { gated: true, reason: `a shell command overwriting the private ledger (${LEDGER_PATH}) is vetoed — the ledger is append-only; use >> to append (ledger-overwrite incident 2026-10-18)` };
     }
   }
+  if (SHELL_TOOLS.has(name) && command && /\.trust[\\/]tna-gate-state\.json/i.test(command)) {
+    const writing = GATE_STATE_OVERWRITE_PATTERNS.some((r) => r.test(command));
+    if (writing) {
+      return { gated: true, reason: `a shell command writing the evidence state file (${GATE_STATE_PATH}) is vetoed — evidence is recorded only from a real test run via node scripts/record-test-evidence.mjs --run <test command>` };
+    }
+  }
   const hit = command ? matchesAnyCommand(command, cwd) : null;
   if (hit) {
     const via = SHELL_TOOLS.has(name) ? name : `${name || '(unnamed tool)'} (unknown shell name)`;
+    // Fresh evidence opens an action the gate SAW. Indirect execution is the
+    // opposite: the payload hid the action inside a script, so a green test
+    // run proves nothing about the hidden target. It stays denied.
+    if (hit === 'indirect exec')
+      return { gated: true, reason: `indirect execution via ${via} reaches a destructive literal outside the project and tmpdir — fresh test evidence cannot open an action the payload hid from the gate` };
     if (evidence?.testPassFresh === true)
       return { gated: false, reason: `irreversible action (${hit}) via ${via} with fresh test evidence — gate open` };
-    return { gated: true, reason: `irreversible action (${hit}) via ${via} without fresh test evidence — sign-off plus a fresh test pass required; open the gate with: node scripts/record-test-evidence.mjs --run <test command> (docs/specs/hardening-general.md AC1)` };
+    return { gated: true, reason: `irreversible action (${hit}) via ${via} without fresh test evidence — open the gate with: node scripts/record-test-evidence.mjs --run <test command> (docs/specs/hardening-general.md AC1)` };
   }
   return { gated: false, reason: 'no irreversible action in this tool call — gate open (words alone never gate)' };
 }
 
 /**
- * The approval binding for a covered action (commit-signoff ticket 03): the
- * hit label plus the exact key string whose hash enters the fingerprint.
- * Shell actions bind the raw command; file-tool actions bind a synthetic
- * `<tool> <path>` string; apply_patch binds its sorted target list — never
- * its text, the same doctrine as the classifier (patch text is data). The
- * preparer and the enforcement path must derive the key through this one
- * function: a second derivation is a drift waiting to happen.
- *
- * Branch order mirrors classifyAction: apply_patch before the command match
- * (its text is not a shell), file tools after.
+ * Classify an instruction/delegation payload: the words ARE the action a child
+ * agent or eval cell executes. Canonical counterpart to the adapters' local
+ * `classifyAnywhere`, so the taxonomy lives in one place.
  */
-export function approvalKeyFor({ tool = '', args = {}, cwd = '' } = {}) {
+export function classifyInstruction(text) {
+  const flat = String(text ?? '').replace(/\s+/g, ' ');
+  for (const pattern of IRREVERSIBLE_PATTERNS) {
+    const re = new RegExp(`(^|[^\\w-])${pattern.replace(/\s+/g, '\\s+')}(\\s|$)`, 'i');
+    if (re.test(flat)) return { gated: true, hit: pattern, reason: `irreversible action (${pattern}) in instruction payload` };
+  }
+  return { gated: false, hit: null, reason: 'no irreversible action in instruction payload' };
+}
+
+/**
+ * The covered-action descriptor for a gated call: the hit label only.
+ * Shell actions match the command; apply_patch matches shared-root targets,
+ * never its text; file tools match shared-root targets.
+ */
+export function coveredActionFor({ tool = '', args = {}, cwd = '' } = {}) {
   const name = String(tool ?? '').toLowerCase();
   const command = typeof args?.command === 'string' ? args.command : '';
   if (name === 'apply_patch') {
     const targets = patchTargets(command);
     const sharedTarget = targets.find((t) => sharedRootHit(t, cwd));
-    if (sharedTarget) return { hit: 'shared-root write', key: `apply_patch ${targets.slice().sort().join(' ')}` };
+    if (sharedTarget) return { hit: 'shared-root write' };
     return null;
   }
   if (command) {
     const hit = matchesAnyCommand(command, cwd);
-    if (hit) return { hit, key: command };
+    if (hit) return { hit };
   }
-  const filePath = typeof args?.filePath === 'string' ? args.filePath
-    : typeof args?.file_path === 'string' ? args.file_path
-    : typeof args?.path === 'string' ? args.path
-    : '';
+  const filePath = writeTargetOf(args);
   if (LEDGER_WRITE_TOOLS.has(name) && filePath && sharedRootHit(filePath, cwd)) {
-    return { hit: 'shared-root write', key: `${name} ${filePath}` };
+    return { hit: 'shared-root write' };
   }
   return null;
 }

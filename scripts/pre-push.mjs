@@ -13,10 +13,14 @@
  * hook, which is worse than a narrow one.
  *
  * Ranges: an update diffs remote..local; a new remote ref diffs the
- * merge-base against origin/master (falling back to the tip commit); a
- * branch delete carries a zero local sha and is skipped. A diff failure
- * fails closed — an unverifiable push range is not proof the surface is
- * clean, so we run the suite rather than guess.
+ * merge-base against the event base/default branch (GITHUB_BASE_REF /
+ * GITHUB_EVENT_PATH, origin/HEAD, origin/master, origin/main, or the remote's
+ * HEAD commit from ls-remote — the detached PR checkout shape). A branch
+ * delete carries a zero local sha and is skipped. A diff failure fails closed
+ * — an unverifiable push range is not proof the surface is clean, so we run
+ * the suite rather than guess; we never fall back to diffing only the tip
+ * commit, which would silently miss workflow changes in earlier unpushed
+ * commits.
  *
  * Exported pure parts are covered by pre-push.test.mjs.
  */
@@ -78,31 +82,107 @@ export function parseDivergence(porcelain) {
   return blocking;
 }
 
-/** Diff base for one pushed line: remote sha, else merge-base, else null. */
-function diffBase(line) {
-  if (line.remoteSha && line.remoteSha !== ZERO) return line.remoteSha;
+function gitOut(args, cwd, env, timeout = 15000) {
   try {
-    return execFileSync('git', ['merge-base', line.localSha, 'origin/master'],
-      { cwd: ROOT, encoding: 'utf8' }).trim();
+    return execFileSync('git', args, {
+      cwd,
+      env,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout,
+    }).trim();
   } catch {
-    // No tip~ fallback: a single-commit diff would silently miss workflow
-    // changes in earlier unpushed commits — partial is fail-open, so the
-    // caller treats an unverifiable range as a trigger instead.
     return null;
   }
 }
 
-/** Changed paths for one push line; null when the range cannot be diffed. */
-function changedPaths(line) {
-  const base = diffBase(line);
-  if (!base) return null;
-  try {
-    const out = execFileSync('git', ['diff', '--name-only', `${base}..${line.localSha}`],
-      { cwd: ROOT, encoding: 'utf8' });
-    return out.split('\n').map((p) => p.trim()).filter(Boolean);
-  } catch {
-    return null;
+/** Default/base branch names announced by the CI event environment, if any. */
+export function eventBranches(env = process.env) {
+  const names = [];
+  const eventPath = env.GITHUB_EVENT_PATH;
+  if (eventPath) {
+    try {
+      const event = JSON.parse(readFileSync(eventPath, 'utf8'));
+      const base = event?.pull_request?.base?.ref;
+      const repoDefault = event?.repository?.default_branch;
+      if (typeof base === 'string' && base.trim()) names.push(base.trim());
+      if (typeof repoDefault === 'string' && repoDefault.trim()) names.push(repoDefault.trim());
+    } catch { /* unreadable event is not a branch source */ }
   }
+  if (typeof env.GITHUB_BASE_REF === 'string' && env.GITHUB_BASE_REF.trim()) {
+    names.push(env.GITHUB_BASE_REF.trim());
+  }
+  return [...new Set(names)];
+}
+
+function resolveCommit(ref, cwd, env, fetchBranch) {
+  const verify = (r) => gitOut(['rev-parse', '--verify', '--quiet', `${r}^{commit}`], cwd, env);
+  const existing = verify(ref);
+  if (existing) return existing;
+  if (fetchBranch) {
+    // Shallow PR checkouts have no origin/<default> ref; fetch it on demand.
+    gitOut(['fetch', '--quiet', '--no-tags', 'origin', fetchBranch], cwd, env);
+    const fetched = gitOut(['rev-parse', '--verify', '--quiet', 'FETCH_HEAD^{commit}'], cwd, env);
+    if (fetched) return fetched;
+  }
+  return null;
+}
+
+/**
+ * Diff base for one pushed line: remote sha, else merge-base against a
+ * resolvable default branch, else null (fail closed in the caller).
+ */
+export function resolveDiffBase(line, opts = {}) {
+  const cwd = opts.cwd ?? ROOT;
+  const env = opts.env ?? process.env;
+  if (line.remoteSha && line.remoteSha !== ZERO) return line.remoteSha;
+
+  const branchNames = eventBranches(env);
+  const lsRemote = gitOut(['ls-remote', '--symref', 'origin', 'HEAD'], cwd, env);
+  if (lsRemote) {
+    for (const l of lsRemote.split('\n')) {
+      const sym = /^ref:\s+refs\/heads\/(\S+)\s+HEAD$/.exec(l.trim());
+      if (sym) branchNames.push(sym[1]);
+    }
+  }
+  branchNames.push('master', 'main');
+
+  const sym = gitOut(['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD'], cwd, env);
+  const candidates = [];
+  const add = (ref, fetchBranch = null) => {
+    if (!ref) return;
+    if (!candidates.some((c) => c.ref === ref)) candidates.push({ ref, fetchBranch });
+  };
+  for (const branch of branchNames) {
+    add(`refs/remotes/origin/${branch}`, branch);
+    add(`origin/${branch}`, branch);
+    add(branch, branch);
+  }
+  if (sym) add(sym);
+  add('origin/HEAD', 'HEAD');
+  // Detached PR workspace: origin has no branch refs, but its HEAD resolves to
+  // the checked-out base commit; that commit is already present in a clone.
+  const remoteHead = lsRemote?.split('\n').map((l) => l.trim()).find((l) => /^[0-9a-f]{40}\tHEAD$/.test(l))?.split('\t')[0];
+  if (remoteHead) add(remoteHead, 'HEAD');
+
+  for (const { ref, fetchBranch } of candidates) {
+    const commit = resolveCommit(ref, cwd, env, fetchBranch);
+    if (!commit) continue;
+    const base = gitOut(['merge-base', line.localSha, commit], cwd, env);
+    if (base) return base;
+  }
+  return null;
+}
+
+/** Changed paths for one push line; null when the range cannot be diffed. */
+export function changedPathsForPush(line, opts = {}) {
+  const cwd = opts.cwd ?? ROOT;
+  const env = opts.env ?? process.env;
+  const base = resolveDiffBase(line, opts);
+  if (!base) return null;
+  const out = gitOut(['diff', '--name-only', `${base}..${line.localSha}`], cwd, env);
+  if (out === null) return null;
+  return out.split('\n').map((p) => p.trim()).filter(Boolean);
 }
 
 // ---- CLI ----
@@ -145,7 +225,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 
   let trigger = false;
   for (const line of lines) {
-    const paths = changedPaths(line);
+    const paths = changedPathsForPush(line);
     if (paths === null || shouldRunTnaCi(paths)) { trigger = true; break; }
   }
   if (!trigger) process.exit(0);

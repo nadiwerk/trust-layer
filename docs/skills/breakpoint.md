@@ -31,3 +31,7 @@ On a harness with an interactive question mechanism, each question arrives as a 
 
 - One-line fixes and `fast`-class tasks — the ceremony would outlive the change.
 - Questions the agent can answer itself by reading the repo — facts are the agent's job; only decisions come to you.
+
+## Improvement work
+
+A broad improvement pass spanning multiple files is `loop`-class: settle lens, target, baseline metric and conditions, sensitive areas, and the stopping condition on the frontier; the spec requires baseline → after criteria. Audit is read-only in `roast-my-code`; approved apply runs in `make-it-so`.

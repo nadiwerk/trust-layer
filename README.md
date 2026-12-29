@@ -20,8 +20,8 @@ questions every developer has after an agent finishes:
    a repeat in waiting. Recurring failures become permanent rules — the fix
    outlives the session.
 4. **"Can I trust the agent with destructive actions?"** — Commit, push,
-   publish, and delete are **vetoed** without your explicit sign-off, and an
-   irreversible action without fresh test evidence is blocked before it runs.
+   publish, and delete are **blocked before they run** until fresh test
+   evidence exists; Iron Law 4 still keeps the human sign-off decision with you.
 
 Built for developers who run coding agents daily — and have been burned
 by a confident "done" that wasn't.
@@ -102,7 +102,7 @@ it is still cheap to change ([docs/design.md](docs/design.md)).
 ```
 NO ACTING until the user confirms shared understanding.        (breakpoint)
 NO PRODUCTION CODE WITHOUT A FAILING TEST FIRST.              (expect-fail)
-NO "DONE" CLAIM WITHOUT FRESH VERIFICATION EVIDENCE.        (receipts)
+NO "DONE" CLAIM WITHOUT FRESH VERIFICATION EVIDENCE; IMPROVEMENT CLAIMS NEED BASELINE → AFTER. (receipts)
 NO EXPENSIVE, IRREVERSIBLE, OR SHARED-SYSTEM ACTION WITHOUT EXPLICIT HUMAN SIGN-OFF.
 ```
 
@@ -122,9 +122,9 @@ The parts that never depend on the model choosing to comply:
 </picture>
 
 - **Veto** — irreversible actions are denied, not discouraged: `git commit`,
-  `git push`, `npm publish`, `rm -rf` are blocked until a one-shot sign-off
-  approval AND fresh test evidence both exist
-  ([docs/commit-signoff.md](docs/commit-signoff.md)). Live-proven on
+  `git push`, `npm publish`, `rm -rf` are blocked until fresh test evidence
+  exists, and the denial names `record-test-evidence.mjs --run` as the door.
+  Live-proven on
   **8 harnesses** — OpenCode, Claude Code, Codex,
   OMP, Pi, DeepSeek Harness, Devin, Antigravity CLI — each with
   deny-then-allow receipts ([docs/compatibility.md](docs/compatibility.md));
@@ -134,9 +134,11 @@ The parts that never depend on the model choosing to comply:
   older than 14 days are stale by computation.
 - **Hooks** — the discipline floor re-injects after compaction; a prompt
   classifier routes test/bug/done work to its mandatory skill.
-- **Gate UX** — `would-deny` dry-runs a command against the veto boundary
-  before you run it; `tna-ci` replays the whole CI suite locally; both
-  opt-in, zero standing cost.
+- **Gate UX** — `tna-ci` replays the whole CI suite locally; opt-in, zero
+  standing cost.
+- **Session forensics** — opt-in, read-only, project-scoped summary of local
+  Claude Code and Codex session logs, redacted and network-free
+  ([docs/session-forensics.md](docs/session-forensics.md)).
 - **Doctor** — one command verifies the install is actually wired, not just
   recited.
 
@@ -152,7 +154,7 @@ node scripts/tickets.test.mjs    # tickets: the ticket-graph validator behaves a
 node scripts/doctor.test.mjs     # doctor: the install self-check behaves as specified
 ```
 
-Beyond the core four, CI runs **155 steps on every push** — coverage,
+Beyond the core four, CI runs **170 steps on every push** — coverage,
 secrets, dependency drift, plan-vs-actual, eval canaries. Every rule in the
 router is pinned by a check that was proven able to fail; parse pins must
 prove they can match anything at all; the enforcement scripts themselves
@@ -187,10 +189,10 @@ The evals exist so you can check the framework, rather than trust it.
 | Skill           | Invoked by | What it does                                                                                     | Docs                                                         |
 | ---             | ---        | ---                                                                                              | ---                                                          |
 | `breakpoint`    | model      | Execution pauses — the agent interviews the user                                                 | [docs/skills/breakpoint.md](docs/skills/breakpoint.md)       |
-| `make-it-so`    | user       | Build from spec/tickets, test-first                                                              | [docs/skills/make-it-so.md](docs/skills/make-it-so.md)       |
+| `make-it-so`    | user       | Build from spec/tickets, test-first; apply approved improvements with baseline → after proof    | [docs/skills/make-it-so.md](docs/skills/make-it-so.md)       |
 | `expect-fail`   | model      | Fail-first reference — good tests, seams, anti-patterns                                          | [docs/skills/expect-fail.md](docs/skills/expect-fail.md)     |
 | `root-cause`    | model      | Root-cause-first debugging — no fixes before investigation                                       | [docs/skills/root-cause.md](docs/skills/root-cause.md)       |
-| `roast-my-code` | model      | Three-axis review, parallel subagents, severity labels                                           | [docs/skills/roast-my-code.md](docs/skills/roast-my-code.md) |
+| `roast-my-code` | model      | Three-axis review plus read-only improvement audit with measured baselines                       | [docs/skills/roast-my-code.md](docs/skills/roast-my-code.md) |
 | `pr-flow`       | model      | PR lifecycle contract — open, review, watch, merge                                               | [docs/skills/pr-flow.md](docs/skills/pr-flow.md)             |
 | `slice-it`      | model      | Split proposal before full/loop work — tickets, branches, worktrees, PRs, cleanup                | [docs/skills/slice-it.md](docs/skills/slice-it.md)           |
 

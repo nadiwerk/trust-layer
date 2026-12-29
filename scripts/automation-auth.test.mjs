@@ -21,6 +21,7 @@ const check = (name, cond, detail = '') => {
 
 const { automationAuthorization, actionVerb } = await import('./automation-auth.mjs');
 const { decideBefore } = await import('./tna-gate.mjs');
+const { bindingFields } = await import('./evidence-binding.mjs');
 
 const freshProof = new Date().toISOString().slice(0, 10);
 const validCfg = (over = {}) => JSON.stringify({
@@ -91,7 +92,9 @@ check('U6e rm -rf → null (never pre-authorizable)', actionVerb('rm -rf') === n
   // exact bypass automation-auth.mjs's own header disclaims.
   check('U7 automation without fresh evidence is DENIED (automation never bypasses evidence)',
     v.allow === false && /evidence/i.test(v.reason), JSON.stringify(v));
-  writeFileSync(join(d, '.trust', 'tna-gate-state.json'), JSON.stringify({ testPassFresh: true, updatedAt: new Date().toISOString() }));
+  writeFileSync(join(d, '.trust', 'tna-gate-state.json'), JSON.stringify({
+    testPassFresh: true, command: 'node x.test.mjs', ...bindingFields(d), updatedAt: new Date().toISOString(),
+  }));
   const v2 = decideBefore({ dir: d, tool: 'bash', args: { command: 'git push origin main' }, env });
   check('U7b automation with fresh evidence opens the gate without sign-off',
     v2.allow === true && /automation|pre-authoriz/i.test(v2.reason), JSON.stringify(v2));

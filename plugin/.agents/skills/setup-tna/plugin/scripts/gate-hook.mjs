@@ -12,7 +12,7 @@
 let readFileSync, existsSync, writeSync, writeFileSync, mkdirSync;
 let dirname, join;
 let fileURLToPath;
-let buildSessionStartContext, selfCheck, buildPromptContext, writeEnforcementBeacon, stampDoneObligation, mandatoryDomains, buildPreToolVerdict, targetDirFor, capturePromptApproval, denyPreTool, readConsent, receiptVerdict, mayGatePreTool, toolInputOf, cwdFor, decideBefore, logVeto, observeAfter, recordedTestRun, TEST_RUN, codexTranscriptExit, reconcileTranscriptEvidence, consumeApproval, wouldDenyCommand;
+let buildSessionStartContext, selfCheck, buildPromptContext, writeEnforcementBeacon, stampDoneObligation, mandatoryDomains, buildPreToolVerdict, targetDirFor, denyPreTool, readConsent, receiptVerdict, mayGatePreTool, mayGateDelegation, toolInputOf, cwdFor, decideBefore, logVeto, observeAfter, recordedTestRun, commandInvokesTestRunner, codexTranscriptExit, reconcileTranscriptEvidence;
 let LOAD_ERROR = null;
 try {
   ({ readFileSync, existsSync, writeSync, writeFileSync, mkdirSync } = await import('node:fs'));
@@ -30,7 +30,8 @@ try {
   // purpose is proving a payload cannot gate BEFORE the verdict machinery's
   // load tax is paid — the tax was the heavy modules, never this dependency-free
   // sliver (measured 2026-11-24, ~36 ms of every ~98 ms hook call).
-  ({ mayGatePreTool, toolInputOf, cwdFor } = await import('./gate-fastpath.mjs'));
+  ({ mayGatePreTool, mayGateDelegation, toolInputOf, cwdFor } = await import('./gate-fastpath.mjs'));
+  ({ commandInvokesTestRunner } = await import('./test-runners.mjs'));
 } catch (err) {
   LOAD_ERROR = err;
 }
@@ -90,13 +91,8 @@ async function loadGate() {
   GATE_READY = true;
   try {
     ({ decideBefore, logVeto, observeAfter, recordedTestRun } = await import('./tna-gate.mjs'));
-    ({ TEST_RUN } = await import('./test-runners.mjs'));
     ({ codexTranscriptExit, reconcileTranscriptEvidence } = await import('./transcript-evidence.mjs'));
-    // consumeApproval/wouldDenyCommand stay entrypoint-level: consumption is the
-    // composition layer's act — exactly one spender, after every layer agreed to
-    // open — not a verdict concern.
-    ({ consumeApproval, wouldDenyCommand } = await import('./action-approval.mjs'));
-    ({ buildPreToolVerdict, targetDirFor, capturePromptApproval, denyPreTool, readConsent, receiptVerdict } = await import('./gate-veto.mjs'));
+    ({ buildPreToolVerdict, targetDirFor, denyPreTool, readConsent, receiptVerdict } = await import('./gate-veto.mjs'));
   } catch (err) {
     LOAD_ERROR = err;
   }
@@ -124,6 +120,16 @@ function emit(eventName, context) {
       },
     })
   );
+}
+
+function emitPreToolDeny(reason) {
+  process.stdout.write(JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+      permissionDecisionReason: reason,
+    },
+  }) + '\n');
 }
 
 /**
@@ -172,7 +178,6 @@ async function main() {  // Opt-in reporting path: the harness never passes --se
       const { consent, hooksOff } = consentChecked();
       if (hooksOff) process.exit(0);
       const promptText = String(payload.prompt || '');
-      const approvalNote = capturePromptApproval(promptText, cwdFor(payload), payload.transcript_path);
       const promptHits = [];
       const promptCtx = buildPromptContext(promptText, cwdFor(payload), promptHits);
       // The stamp rides the evidenceGate consent: the obligation is the
@@ -182,7 +187,7 @@ async function main() {  // Opt-in reporting path: the harness never passes --se
         const mandatory = promptHits.filter((h) => mandatoryDomains.includes(h));
         if (mandatory.length) stampDoneObligation(cwdFor(payload), mandatory);
       }
-      emit(event, [approvalNote, promptCtx].filter(Boolean).join('\n\n'));
+      emit(event, promptCtx);
     } else if (event === 'SessionStart') {
       await loadGate();
       if (LOAD_ERROR) emitLoadFailure();
@@ -199,17 +204,28 @@ async function main() {  // Opt-in reporting path: the harness never passes --se
       // emitted JSON that both harnesses dropped — a hook that ran and did
       // nothing, which reads exactly like a hook that worked.
       writeEnforcementBeacon(cwdFor(payload), event, payload);
-      if (!consent || consent.components.floor !== false) emit(event, buildSessionStartContext());
+      if (!consent || consent.components.floor !== false) emit(event, buildSessionStartContext(cwdFor(payload)));
     } else if (event === 'PreToolUse') {
-      // Droid shares one process. A review denial must not spend approval;
-      // a broken optional helper must not skip the main gate.
-      if (process.argv.includes('--roast-first') && (payload.tool_input?.command ?? payload.args?.command)) {
+      // Single dispatcher: a review denial must not spend approval, and a
+      // broken optional helper must not skip the main gate.
+      const commandText = String(payload.tool_input?.command ?? payload.args?.command ?? '');
+      if (/\bgit\s+(?:-[a-zA-Z]\S*\s+)*commit\b/.test(commandText)) {
         try {
           const { runRoastFirst } = await import('./roast-first.mjs');
           if (runRoastFirst(payload)) return;
         } catch (error) {
           process.stderr.write(`[tna] roast-first unavailable: ${error.message}\n`);
         }
+      }
+      // Delegation payloads are decided by the brief gate alone — the full
+      // veto machinery is never loaded for a subagent spawn.
+      if (mayGateDelegation(payload)) {
+        try {
+          const { delegatePreToolVerdict } = await import('./orchestrator-brief.mjs');
+          const reason = delegatePreToolVerdict(payload);
+          if (reason) emitPreToolDeny(reason);
+        } catch { /* fail-open: a broken brief gate never wedges a session */ }
+        return;
       }
       // Fast path: mayGatePreTool is a strict superset of the gated-action
       // space, so false proves both verdicts below would be null — skipping
@@ -246,21 +262,8 @@ async function main() {  // Opt-in reporting path: the harness never passes --se
         // one hole and hitting the other reads it as a moving goalpost.
         const denied = [verdict, rv].filter((v) => v && !v.allow);
         if (denied.length) {
-          logVeto(payload.cwd, { harness: 'gate-hook', tool: String(payload.tool_name ?? payload.tool ?? ''), command: String(payload.tool_input?.command ?? payload.args?.command ?? '') });
+          logVeto(payload.cwd, { harness: 'gate-hook', tool: String(payload.tool_name ?? payload.tool ?? ''), command: String(payload.tool_input?.command ?? payload.args?.command ?? ''), reason: denied.map((v) => v.reason).join(' — and — ') });
           denyPreTool(denied.map((v) => v.reason).join(' — and — '));
-        }
-        // Composition-time consumption (2026-12-13): the verdict validated
-        // WITHOUT spending the approval, so the independent receipt denial
-        // above can never burn it — the spec's "consumed at the moment it
-        // opens the gate" is this moment, after every layer agreed to open.
-        // A lost concurrent race fails closed: exactly one spender wins.
-        if (verdict && verdict.allow && verdict.consumeFingerprint) {
-          const consumed = consumeApproval({ fingerprint: verdict.consumeFingerprint, root: verdict.consumeTarget });
-          if (!consumed.ok) {
-            logVeto(payload.cwd, { harness: 'gate-hook', tool: String(payload.tool_name ?? payload.tool ?? ''), command: String(payload.tool_input?.command ?? payload.args?.command ?? '') });
-            const cmd = String(payload.tool_input?.command ?? payload.args?.command ?? '');
-            denyPreTool(`irreversible action — approval consumption failed at the final allow (${consumed.reason}) — a concurrent spender won or the artifact drifted; re-prepare with: ${wouldDenyCommand(`--prepare-approval ${JSON.stringify(cmd)}`)}`);
-          }
         }
         // Positive allow evidence (roast r1 F6): silent exit-0 cannot tell an
         // evaluated allow from a crashed fail-open, so stderr carries the
@@ -280,6 +283,12 @@ async function main() {  // Opt-in reporting path: the harness never passes --se
         const toolName = String(payload.tool_name ?? payload.tool ?? '');
         const input = toolInputOf(payload);
         if (toolName && input && typeof input.command === 'string') {
+          const commandText = String(input.command);
+          const invokesRunner = commandInvokesTestRunner(commandText);
+          const pretoolCandidate = mayGatePreTool({
+            hook_event_name: 'PreToolUse', tool_name: toolName, tool_input: input, cwd: payload.cwd,
+          });
+          if (!pretoolCandidate && !invokesRunner) return;
           await loadGate();
           if (LOAD_ERROR) emitLoadFailure();
           const { hooksOff } = consentChecked();
@@ -358,20 +367,18 @@ async function main() {  // Opt-in reporting path: the harness never passes --se
           observeAfter(cwd, { tool: toolName, args: { command: input.command } }, output);
           // Purity feedback (F20, measured live in the dsh audit 2026-12-15):
           // agents naturally decorate the run (`node y.test.mjs; echo $?`) and
-          // the positional doctrine correctly refuses to record — but nothing
-          // told the session WHY the gate stayed closed. When a command invokes
-          // a runner anywhere yet fails the positional rule, answer with the
-          // pure form. Non-test commands stay silent — the advisory never becomes noise.
+          // the exit-attribution contract refuses to record — but nothing told
+          // the session WHY the gate stayed closed. When a command invokes a
+          // runner anywhere yet fails attribution, answer with an attributable
+          // form. Light `&&`/redirection/env decoration is accepted and stays
+          // silent. Non-test commands stay silent — the advisory never becomes noise.
           try {
-            const cmdText = String(input.command ?? '');
-            const segments = cmdText.split(/;|&&|\|\||\|/).map((s) => s.trim()).filter(Boolean);
-            const invokesRunner = typeof TEST_RUN?.test === 'function' && segments.some((seg) => TEST_RUN.test(seg));
-            if (invokesRunner && typeof recordedTestRun === 'function' && !recordedTestRun(cmdText)) {
+            if (invokesRunner && typeof recordedTestRun === 'function' && !recordedTestRun(commandText)) {
               emit('PostToolUse', [
                 '[trust-no-agent] this test run was NOT recorded as evidence: the shell reports the LAST',
-                "command's exit status, and a trailing decoration (`; echo …`, `&& …`) makes it unattributable.",
-                'Run the test PURE — the runner invocation as the final segment, nothing after it — and the',
-                'recorder will pick it up (e.g. `npm test` alone, or `cd <dir> && npm test`).',
+                "command's exit status, and a trailing `;` decoration, pipe, `||`, or background `&` makes it unattributable.",
+                'Run the test PURE or chain it with `&&` (e.g. `npm test`, `cd <dir> && npm test`,',
+                '`npm test && echo done`) and the recorder will pick it up.',
               ].join('\n'));
             }
           } catch { /* advisory never breaks recording */ }

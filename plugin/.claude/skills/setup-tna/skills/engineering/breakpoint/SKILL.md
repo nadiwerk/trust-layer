@@ -71,6 +71,14 @@ The user's confirmation of shared understanding is the only command that resumes
 | Silence, or moving to another topic | Not an answer — re-ask the open frontier |
 | Answering one question of a batch | The rest of the frontier is still open |
 
+## Improvement work
+
+A broad improvement pass spanning more than one file is `loop`-class planning.
+Put the lens/target, the measured baseline metric and conditions, sensitive
+areas, and the stopping condition on the frontier; the exported spec's
+acceptance criteria must state baseline → after. The audit stays read-only in
+`roast-my-code`; approved apply runs in `make-it-so`.
+
 ## Rationalization table
 
 | Excuse | Reality |

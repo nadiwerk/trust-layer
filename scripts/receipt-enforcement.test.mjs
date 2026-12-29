@@ -104,14 +104,23 @@ const VALID_RECEIPT = [
 
 // ---- C. The fast one-line receipt (spec AC10) ----
 {
-  const fast = 'fast: fixed the wiring — node scripts/eval.mjs → 37/37 green';
+  const fast = 'fast: read-only audit clean — node scripts/eval.mjs → 37/37 green';
   const res = validateReceipt(fast);
-  check('C1 a fast one-line receipt (claim + command + result) validates',
+  check('C1 a fast one-line receipt (read-only claim + command + result) validates',
     res.errors.length === 0 && res.commands.includes('node scripts/eval.mjs'), JSON.stringify(res));
-  const badFast = 'fast: fixed the wiring';
+  const badFast = 'fast: read-only audit clean';
   const bad = validateReceipt(badFast);
   check('C2 a fast claim with neither command nor result is rejected',
     bad.errors.some((e) => /fast/i.test(e)), JSON.stringify(bad.errors));
+  const behaviorFast = validateReceipt('fast: fixed the wiring — node scripts/eval.mjs → 37/37 green');
+  check('C3 a behavior-change fast receipt is refused (full 4-block close required)',
+    behaviorFast.errors.some((e) => /read-only|full|behavior/i.test(e)), JSON.stringify(behaviorFast.errors));
+  const riskFast = validateReceipt('fast: read-only audit; changed the API — node scripts/eval.mjs → 37/37 green');
+  check('C4 a risky fast receipt is refused even with a read-only marker',
+    riskFast.errors.some((e) => /read-only|full|behavior|risk/i.test(e)), JSON.stringify(riskFast.errors));
+  const extraCmdFast = validateReceipt('fast: read-only audit clean — node scripts/eval.mjs → 37/37 green (`rm -rf /`)');
+  check('C5 a fast receipt citing a non-allowlisted command is refused',
+    extraCmdFast.errors.some((e) => /allowlist/i.test(e)), JSON.stringify(extraCmdFast.errors));
 }
 
 // ---- D. Staleness (spec AC6/AC7) ----

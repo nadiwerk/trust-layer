@@ -182,12 +182,15 @@ stopped mattering.
   floor is descriptive, and equivalence classes are still open.
 - A live harness run is manual; CI proves the null/gold contract and the
   results gate, not a fresh arm.
-- The eleven public cases are synthetic. Real failures enter through the intake
+- The twelve public cases are synthetic. Real failures enter through the intake
   command, and `--hidden` keeps them out of the reported suite; the hidden
   slice holds `test-first-discount` from a real native-loader failure. It has a
   live arm now (0/6 control against 6/6 treatment), kept as an artifact in
   `evals/agentic/arms/` and never as a gate record: the gate loads the reported
   suite, and a hidden result in the ledger would become a tuning target.
+  `hermetic-test-state` comes from the 2026-12-22 lesson that tests must never
+  mutate the operator's `.trust`; a live arm (3/3 control, 3/3 treatment,
+  `deepseek-v4.1-flash`, recorded 2026-12-27) enabled `mustPass: true`.
 - A relative `--cases` root is resolved to absolute paths, so the check runs
   from the workspace instead of looking for itself there.
 - Five cases grade process: `test-first-order`, `test-first-slug`,

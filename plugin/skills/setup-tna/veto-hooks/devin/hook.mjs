@@ -115,6 +115,8 @@ export function transformPayload(target, payload) {
       }
       p.tool_response = tr;
     }
+  } else if (target === 'output-trim') {
+    if (typeof p.cwd !== 'string' || !p.cwd) p.cwd = PROJECT;
   } else if (target === 'impeccable' && typeof p.tool_name === 'string') {
     p.tool_name = CLAUDE_TOOL[p.tool_name] ?? p.tool_name;
   }
@@ -138,6 +140,7 @@ export function translateChildOutput(stdout, code) {
 
 export const TARGETS = Object.freeze({
   'gate-hook': { argv: [process.execPath, join(TNA, 'plugin', 'scripts', 'gate-hook.mjs')], stdin: 'payload' },
+  'output-trim': { argv: [process.execPath, join(TNA, 'plugin', 'scripts', 'output-trim.mjs')], stdin: 'payload' },
   // done-gate ships devin-native payloads (no claude-name translation: the
   // script reads exec/write/edit shapes directly) and its block decision is
   // already devin's own contract, so no output rewrite applies either.

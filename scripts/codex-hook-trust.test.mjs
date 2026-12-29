@@ -6,7 +6,7 @@
  * config.toml writer must be idempotent, preserve foreign content and operator
  * overrides, and never duplicate sections. Run: node scripts/codex-hook-trust.test.mjs
  */
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -128,6 +128,40 @@ function makeFixture() {
   const reqs = codexHookTrustRequirements(root);
   check('CT6 declaration hash matches read-side currentHash', entries[0]?.trustedHash === reqs[0]?.currentHash, `${entries[0]?.trustedHash} vs ${reqs[0]?.currentHash}`);
   rmSync(root, { recursive: true, force: true });
+}
+
+// ---- CT8. CODEX_HOME selects the config and plugin cache when set ----
+{
+  const { codexHookStates, codexPluginEnablement } = await import('./codex-readiness.mjs');
+  const { codexPluginCandidates } = await import('./plugin-readiness.mjs');
+  const root = makeFixture();
+  const fakeHome = mkdtempSync(join(tmpdir(), 'tna-f6-home-'));
+  const codexHome = mkdtempSync(join(tmpdir(), 'tna-f6-codexhome-'));
+  const oldHome = process.env.HOME;
+  const oldCodexHome = process.env.CODEX_HOME;
+  process.env.HOME = fakeHome;
+  process.env.CODEX_HOME = codexHome;
+  try {
+    const result = writeCodexHookTrust({ installPath: root, pluginId: 'trust-no-agent@trust-no-agent' });
+    const expected = join(codexHome, 'config.toml');
+    check('CT8 writer targets CODEX_HOME/config.toml', result.file === expected && existsSync(expected), result.file);
+    check('CT8 writer leaves HOME/.codex untouched when CODEX_HOME is set', !existsSync(join(fakeHome, '.codex', 'config.toml')));
+    const states = codexHookStates();
+    check('CT8 hook states read CODEX_HOME/config.toml', states.file === expected && states.states.size === 1, `${states.file} states=${states.states.size}`);
+    const enable = codexPluginEnablement(process.cwd());
+    check('CT8 plugin enablement reads CODEX_HOME/config.toml', enable.file === expected, enable.file);
+    const candidate = join(codexHome, 'plugins', 'cache', 'mkt', 'trust-no-agent', '1.0.0');
+    mkdirSync(join(candidate, '.codex-plugin'), { recursive: true });
+    writeFileSync(join(candidate, '.codex-plugin', 'plugin.json'), '{}\n');
+    writeFileSync(join(candidate, 'plugin.json'), JSON.stringify({ name: 'trust-no-agent' }));
+    check('CT8 plugin candidates discover cache under CODEX_HOME', codexPluginCandidates().includes(candidate), JSON.stringify(codexPluginCandidates()));
+  } finally {
+    if (oldHome === undefined) delete process.env.HOME; else process.env.HOME = oldHome;
+    if (oldCodexHome === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = oldCodexHome;
+    rmSync(root, { recursive: true, force: true });
+    rmSync(fakeHome, { recursive: true, force: true });
+    rmSync(codexHome, { recursive: true, force: true });
+  }
 }
 
 console.log(failures ? `\n${failures} FAIL` : '\nALL PASS');

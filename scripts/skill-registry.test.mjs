@@ -15,9 +15,10 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { scanSkillDirs, defaultSkillRoots } from './skill-registry.mjs';
 
 import { extractTriggers } from './skill-registry.mjs';
@@ -131,4 +132,26 @@ test('R6: duplicates dedupe by name, first root wins', () => {
     const names = skills.map((s) => s.name);
     assert.equal(new Set(names).size, names.length, 'no duplicate names');
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('R11: canonical pr-flow description carries the PR object in every trigger and stays in budget', () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const text = readFileSync(join(root, 'skills', 'engineering', 'pr-flow', 'SKILL.md'), 'utf8');
+  const description = text.match(/^description:\s*(.+)$/m)?.[1] ?? '';
+  assert.ok(description.length <= 200, `description len=${description.length}`);
+  const tr = extractTriggers(description);
+  assert.ok(tr.length >= 4, JSON.stringify(tr));
+  for (const trigger of tr) {
+    assert.match(trigger, /\b(?:pull request|PR)\b/i, `trigger lost the PR object: ${JSON.stringify(tr)}`);
+  }
+});
+
+test('R12: the legacy skill index layer and its dead device/CI wiring are gone', () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const legacy = ['skill', 'index'].join('-');
+  assert.equal(existsSync(join(root, 'scripts', `${legacy}.mjs`)), false, 'legacy module removed');
+  assert.equal(existsSync(join(root, 'scripts', `${legacy}.test.mjs`)), false, 'legacy test removed');
+  for (const rel of ['.github/workflows/ci.yml', 'scripts/sync-device.mjs']) {
+    assert.equal(readFileSync(join(root, rel), 'utf8').includes(legacy), false, `${rel} still wires the legacy layer`);
+  }
 });

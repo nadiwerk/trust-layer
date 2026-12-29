@@ -93,8 +93,8 @@ export function resolveSkillRoots() {
   };
 }
 
-export function buildSessionStartContext() {
-  const r = scanSessionOverlays(process.cwd());
+export function buildSessionStartContext(projectRoot = null) {
+  const r = scanSessionOverlays(process.cwd(), null, projectRoot);
   return r ? r.text : null;
 }
 
@@ -106,8 +106,8 @@ export function buildSessionStartContext() {
  * Fail-open: an absent or unreadable registry leaves the canonical floor
  * standing with a named error for the doctor.
  */
-export function scanSessionOverlays(cwd, routerRoot = null) {
-  const canonical = canonicalSessionFloor(routerRoot);
+export function scanSessionOverlays(cwd, routerRoot = null, projectRoot = null) {
+  const canonical = canonicalSessionFloor(routerRoot, projectRoot);
   if (!canonical) return null;
   let entries = [];
   let errors = [];
@@ -126,11 +126,13 @@ export function scanSessionOverlays(cwd, routerRoot = null) {
  * omission against the SAME canonical floor the session receives; a count
  * computed against a different string would be a lie with a number.
  */
-export function canonicalSessionFloor(routerRoot = null) {
+export function canonicalSessionFloor(routerRoot = null, projectRoot = null) {
   // routerRoot pins the lookup to one tree (the floor-composer CLI regenerates
-  // a floor file for an arbitrary checkout); the session hook and doctor pass
-  // nothing and get the standard root search exactly as before.
-  for (const root of routerRoot ? [routerRoot] : ROUTER_ROOTS) {
+  // a floor file for an arbitrary checkout). The session hook passes the
+  // project cwd so an adopter's own router wins; installed user-level runtimes
+  // (~/.tna) ship no router under plugin/, making that fallback load-bearing.
+  const roots = routerRoot ? [routerRoot] : [projectRoot, ...ROUTER_ROOTS].filter(Boolean);
+  for (const root of roots) {
     if (!root) continue;
     const texts = ROUTER_SOURCE_FILES.map((f) => join(root, f))
       .filter((p) => existsSync(p))

@@ -54,6 +54,26 @@ function format(result) {
   return [`${result.ok ? 'PASS' : 'FAIL'} (${result.kind})`, ...lines].join('\n');
 }
 
+/** PreToolUse delegation decision shared by `--pretool` and gate-hook. */
+export function delegatePreToolVerdict(payload) {
+  const tool = String(payload?.tool_name ?? '');
+  if (!DELEGATION_TOOLS.has(tool.toLowerCase())) return null;
+
+  const input = payload?.tool_input ?? {};
+  const text = [input.prompt ?? input.task, input.description ?? input.title]
+    .filter((x) => typeof x === 'string' && x.trim() !== '').join('\n');
+  if (text.trim() === '') return null;
+
+  let dv;
+  try { dv = delegateVerdict({ tool, args: input }); } catch { return null; }
+  if (dv.allow) return null;
+
+  return `[orchestrator-brief] Delegation denied — the prompt carries no discipline block. ` +
+    (dv.findings ?? []).map((f) => `${f.code} (${f.detail})`).join('; ') +
+    ` Rebuild it with buildBrief() from scripts/orchestrator-brief.mjs ` +
+    `(check first: --text "<plan>"), then resend. Contract: AGENTS.md §5.`;
+}
+
 function main(argv) {
   const has = (f) => argv.includes(f);
   const argOf = (f) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : undefined; };
@@ -66,23 +86,8 @@ function main(argv) {
   if (has('--pretool')) {
     let payload = {};
     try { payload = JSON.parse(readFileSync(0, 'utf8') || '{}'); } catch { return 0; }
-    const tool = String(payload?.tool_name ?? '');
-    if (!DELEGATION_TOOLS.has(tool.toLowerCase())) return 0;
-
-    const input = payload?.tool_input ?? {};
-    const text = [input.prompt ?? input.task, input.description ?? input.title]
-      .filter((x) => typeof x === 'string' && x.trim() !== '').join('\n');
-    if (text.trim() === '') return 0;
-
-    let dv;
-    try { dv = delegateVerdict({ tool, args: input }); } catch { return 0; }
-    if (dv.allow) return 0;
-
-    const reason =
-      `[orchestrator-brief] Delegation denied — the prompt carries no discipline block. ` +
-      (dv.findings ?? []).map((f) => `${f.code} (${f.detail})`).join('; ') +
-      ` Rebuild it with buildBrief() from scripts/orchestrator-brief.mjs ` +
-      `(check first: --text "<plan>"), then resend. Contract: AGENTS.md §5.`;
+    const reason = delegatePreToolVerdict(payload);
+    if (!reason) return 0;
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',

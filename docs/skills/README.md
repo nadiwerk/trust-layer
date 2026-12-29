@@ -45,5 +45,6 @@ Bug path: `root-cause` → `expect-fail` → fix → `receipts` (verify + ledger
 - **Spec ready, need tickets** → `slice-it` (its decomposition depth owns the spec gate and ticket graph)
 - **Tickets approved, time to build** → `make-it-so`
 - **Something is broken** → `root-cause`
+- **Existing code needs a broad improvement pass** → `roast-my-code` (read-only audit) then `make-it-so` (apply after sign-off)
 - **Agent just said "done"** → `receipts`
 - **Review feedback just arrived** → `no-thanks`

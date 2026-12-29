@@ -51,7 +51,7 @@ const throwsWith = async (fn) => {
 // ---- B. Behavior from a relocated copy — the adopter path ----
 {
   const dest = mkdtempSync(join(tmpdir(), 'tna-portable-'));
-  // Recursive: the vendored dir holds subdirectories (output-trim/) — a flat
+  // Recursive: copy the whole plugin tree, including nested files — a flat
   // copyFileSync loop died on EPERM the day the first subdir landed.
   cpSync(PLUGIN_DIR, dest, { recursive: true });
   mkdirSync(join(dest, '.trust'), { recursive: true });
@@ -69,7 +69,7 @@ const throwsWith = async (fn) => {
       { args: { command: 'git commit -m "feat: x"' } },
     ));
     check('B1 relocated copy denies a commit without evidence',
-      typeof deny === 'string' && /evidence/i.test(deny) && /sign-off/i.test(deny), String(deny));
+      typeof deny === 'string' && /evidence/i.test(deny) && !/sign-off|approval/i.test(deny), String(deny));
   }
 }
 

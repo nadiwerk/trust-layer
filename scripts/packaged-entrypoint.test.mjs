@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
 const PAYLOAD_SOURCE = join(ROOT, 'skills', 'meta', 'setup-tna');
-const ALL = JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, mapSkills: [] });
+const ALL = JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] });
 
 let failures = 0;
 const check = (label, cond, detail = '') => {

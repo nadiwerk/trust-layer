@@ -41,6 +41,10 @@ Show the human this briefing (verbatim structure, plain language):
 4. Three skills load on their domain: expect-fail (before any test or
    behavior-changing code), root-cause (before any fix), receipts (before any
    done claim).
+5. A broad improvement pass is a read-only audit in `roast-my-code`; approved
+   apply runs in `make-it-so` and needs measured baseline → after proof (a
+   green suite is not improvement proof). Working findings stay private at
+   `.trust/findings/<run-id>.md`, summarized into the project ledger at close.
 
 ## Step 2 — ONE combined question round
 
@@ -84,7 +88,7 @@ onboarding.mjs --from-chat '<answers JSON>'
 The answers JSON carries exactly these fields (do not rename them):
 
 ```json
-{ "components": { "floor": true, "hooks": true, "overlays": true, "evidenceGate": true }, "mapSkills": ["confirmed-skill-name"] }
+{ "components": { "floor": true, "hooks": true, "overlays": true, "evidenceGate": true }, "workflowChoice": "tna-chain", "mapSkills": ["confirmed-skill-name"] }
 ```
 
 - The components object carries the human's per-component choices
@@ -144,6 +148,10 @@ Run these checks and read each result before claiming anything:
   audit-only there — the machine ships but nothing calls it mid-session; the
   commit gate via git hooks still applies when the hooks component was
   consented and scripts/hooks exists.
+- **output-trim (all harnesses)**: the CLI installs and wires it with the
+  hooks layer. Relay doctor's output-trim row: active on OpenCode, Claude,
+  Codex, Droid, OMP, Pi, DSH, and Devin; unsupported on Antigravity and
+  Gemini.
 
 **A veto proof is two-sided.** A denial alone does not prove the gate works:
 a denial with no evidence recorder is a permanent wall, and it reads exactly
@@ -151,13 +159,15 @@ like a working gate. Prove both halves before calling a harness protected —
 deny without fresh evidence, then a green `*.test.mjs` run, then the same
 irreversible action ALLOWED. Never relay "veto is ON" from a one-sided probe.
 
-**A veto is one of four layers.** floor (router injected), mandatory-gate
-(prompt classified against the MANDATORY domains), veto (irreversible action
-refused), done-gate (completion claim with no verifying tool call flagged) —
-plus the ledger append-only guard. Report which layers a harness actually
-carries, never "TNA is installed": a harness with only the veto enforces
-roughly a quarter of the discipline while looking complete. The audited
-per-harness state of all four is the full-function matrix in
+**A veto is one of seven readiness layers.** floor (router injected),
+mandatory-gate (prompt classified against the MANDATORY domains), veto
+(irreversible action refused), evidence-recorder (green test run recorded),
+done-gate (completion claim with no verifying tool call flagged), ledger
+append-only guard, and output-trim (deterministic compression of oversized
+tool output, wired by default; its kill switches turn readiness partial).
+Report which layers a harness actually carries, never "TNA is installed": a
+harness with only the veto enforces roughly a quarter of the discipline while
+looking complete. The audited per-harness state is the capability matrix in
 docs/compatibility.md.
 
 **The install is a table, not per-harness prose.** `adaptersFor()` in
@@ -179,12 +189,6 @@ writes a visible config diff, so the human approves each separately:
   in docs/skill-vetting.md §Mechanical enforcement.
 - `scripts/roast-first.mjs` wired as a PreToolUse hook — review-before-commit
   enforcement on measured churn sources (config `.trust/roast-first.json`).
-- `scripts/output-trim.mjs` wired as a PostToolUse hook where the harness can
-  rewrite tool output — deterministic compression of oversized tool results
-  (allowlisted tools only, read/write family hard-excluded, elided text
-  recoverable via `.trust/output-trim-spill/`); where PostToolUse cannot
-  rewrite output, the command-wrapper pattern in docs/compatibility.md
-  compresses at the source instead.
 
 ## Step 6 — Receipt
 

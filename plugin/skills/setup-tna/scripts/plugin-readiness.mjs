@@ -12,7 +12,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { codexHookStates, codexHookTrustRequirements, codexPluginEnablement } from './codex-readiness.mjs';
+import { codexHome, codexHookStates, codexHookTrustRequirements, codexPluginEnablement, codexPluginIdFromCachePath } from './codex-readiness.mjs';
 import { comparePayloadToCanonical, verifyAgainstRecord } from './byte-verification.mjs';
 import { inspectOpenCodeWiring } from './opencode-wiring.mjs';
 
@@ -271,9 +271,9 @@ export function claudePluginEnablement(cwd, { managedFile = defaultClaudeManaged
 }
 
 export function codexPluginCandidates() {
-  const home = homedir();
+  const root = codexHome();
   const out = [];
-  const cache = join(home, '.codex', 'plugins', 'cache');
+  const cache = join(root, 'plugins', 'cache');
   const pushIfPlugin = (candidate) => {
     if (existsSync(join(candidate, '.codex-plugin', 'plugin.json')) && existsSync(join(candidate, 'plugin.json'))) out.push(candidate);
   };
@@ -291,7 +291,7 @@ export function codexPluginCandidates() {
     }
   } catch { /* no cache layout */ }
   try {
-    const marketplaces = join(home, '.codex', '.tmp', 'marketplaces');
+    const marketplaces = join(root, '.tmp', 'marketplaces');
     for (const marketplace of readdirSync(marketplaces, { withFileTypes: true })) {
       if (marketplace.isDirectory()) pushIfPlugin(join(marketplaces, marketplace.name, 'plugin'));
     }
@@ -305,7 +305,7 @@ export function codexPluginCandidates() {
 function codexPluginState(root) {
   const candidates = codexPluginCandidates();
   if (!candidates.length) {
-    return { state: 'missing', reason: 'no installed trust-no-agent Codex plugin payload found under ~/.codex/plugins/cache or ~/.codex/.tmp/marketplaces' };
+    return { state: 'missing', reason: `no installed trust-no-agent Codex plugin payload found under ${codexHome()}/plugins/cache or ${codexHome()}/.tmp/marketplaces` };
   }
   const states = candidates.map((candidate) => ({ candidate, ...byteCurrencyState(canonicalPluginRoot(root), candidate) }));
   const current = states.find((s) => s.state === 'current');
@@ -318,6 +318,44 @@ function treeLayerState(tree) {
   return { state: tree.state === 'current' ? 'active' : tree.state, reason: tree.reason };
 }
 
+const PLUGIN_OUTPUT_TRIM = {
+  claude: { event: 'PostToolUse', label: 'Claude', root: 'hooks' },
+  droid: { event: 'PreToolUse', label: 'droid', root: 'top' },
+  codex: { event: 'pre_tool_use', label: 'Codex', marker: 'scripts/output-trim.mjs', handler: 'output-trim' },
+};
+
+/** One manifest seam for plugin-style harnesses: event groups differ only by shape. */
+function outputTrimManifestWired(installPath, { event, label, root }) {
+  if (!installPath) return { wired: false, reason: `the ${label} plugin install path is unknown` };
+  const hooksFile = join(String(installPath), 'hooks', 'hooks.json');
+  let doc;
+  try { doc = JSON.parse(readFileSync(hooksFile, 'utf8')); }
+  catch { return { wired: false, reason: `the installed ${label} hook manifest is missing or unreadable at ${hooksFile}` }; }
+  const groups = root === 'hooks' ? doc?.hooks?.[event] : doc?.[event];
+  const wired = (Array.isArray(groups) ? groups : []).some((group) =>
+    (group?.hooks ?? []).some((h) => /scripts[\\/]output-trim\.mjs"?$/.test(String(h?.command ?? ''))));
+  if (!wired) return { wired: false, reason: `the installed ${label} hook manifest declares no ${event} output-trim handler` };
+  return { wired: true };
+}
+
+function opencodeOutputTrimDisabled() {
+  const env = process.env;
+  const home = homedir();
+  const configRoot = env.OPENCODE_CONFIG_DIR
+    ? env.OPENCODE_CONFIG_DIR
+    : join(env.XDG_CONFIG_HOME || join(home, '.config'), 'opencode');
+  const flagPath = env.OUTPUT_TRIM_FLAG_PATH || join(configRoot, '.output-trim-active');
+  try {
+    if (readFileSync(flagPath, 'utf8').trim() === 'off') return `disabled by the OpenCode flag ${flagPath}`;
+  } catch { /* no flag file */ }
+  try {
+    const cfgRoot = env.XDG_CONFIG_HOME ? join(env.XDG_CONFIG_HOME, 'output-trim') : join(home, '.config', 'output-trim');
+    const cfg = JSON.parse(readFileSync(join(cfgRoot, 'config.json'), 'utf8'));
+    if (cfg && String(cfg.defaultMode ?? '').toLowerCase() === 'off') return `disabled by defaultMode=off in ${join(cfgRoot, 'config.json')}`;
+  } catch { /* default mode on */ }
+  return '';
+}
+
 export function pluginHarnessLayerState(key, harness, cwd, root) {
   if (harness === 'opencode') {
     const wiring = inspectOpenCodeWiring(cwd);
@@ -325,14 +363,22 @@ export function pluginHarnessLayerState(key, harness, cwd, root) {
     if (wiring.state === 'unverified') return { state: 'unverified', reason: wiring.reason };
     if (wiring.state === 'inert') return { state: 'missing', reason: wiring.reason };
     if (wiring.state === 'declined') return { state: 'declined', reason: wiring.reason };
+    let base;
     if (wiring.state === 'explicit') {
       const registration = wiring.registration;
       if (!registration.target) return { state: 'unverified', reason: `explicit OpenCode registration ${registration.specifier} is not a local plugin directory, so byte currency cannot be inspected statically` };
       if (!existsSync(registration.target)) return { state: 'missing', reason: `explicit OpenCode plugin target is absent at ${registration.target}` };
       if (!registration.targetIsDirectory) return { state: 'unregistered', reason: `explicit OpenCode plugin target ${registration.target} is not a directory; OpenCode loads configured local plugin directories, so this registration is skipped` };
-      return treeLayerState(byteCurrencyState(join(root, '.opencode', 'plugins', 'tna-gate'), registration.target));
+      base = treeLayerState(byteCurrencyState(join(root, '.opencode', 'plugins', 'tna-gate'), registration.target));
+    } else {
+      base = treeLayerState(opencodePluginState(root, cwd));
     }
-    return treeLayerState(opencodePluginState(root, cwd));
+    if (key === 'outputTrim' && base.state === 'active') {
+      const off = opencodeOutputTrimDisabled();
+      if (off) return { state: 'missing', reason: off };
+      return { state: 'active', reason: `${base.reason}; OpenCode execute.after compressor is wired` };
+    }
+    return base;
   }
   if (harness === 'claude') {
     const payload = claudePluginState(root);
@@ -341,6 +387,11 @@ export function pluginHarnessLayerState(key, harness, cwd, root) {
     const enablement = claudePluginEnablement(cwd);
     if (enablement.state === 'disabled') return { state: 'declined', reason: enablement.reason };
     if (enablement.state !== 'enabled') return { state: 'missing', reason: enablement.reason };
+    if (key === 'outputTrim') {
+      const wired = outputTrimManifestWired(payload.installPath, PLUGIN_OUTPUT_TRIM.claude);
+      if (!wired.wired) return { state: 'missing', reason: wired.reason };
+      return { state: 'active', reason: `${payload.reason}; Claude enabledPlugins registration is present; PostToolUse output-trim handler is declared` };
+    }
     return { state: 'active', reason: `${payload.reason}; Claude enabledPlugins registration is present` };
   }
   if (harness === 'droid') {
@@ -349,27 +400,35 @@ export function pluginHarnessLayerState(key, harness, cwd, root) {
     if (base.state !== 'active') return base;
     const enablement = droidPluginEnablement();
     if (enablement.state !== 'enabled') return { state: 'missing', reason: enablement.reason };
+    if (key === 'outputTrim') {
+      const wired = outputTrimManifestWired(payload.installPath, PLUGIN_OUTPUT_TRIM.droid);
+      if (!wired.wired) return { state: 'missing', reason: wired.reason };
+      return { state: 'active', reason: `${payload.reason}; droid installed_plugins registration is present; PreToolUse output-trim handler is declared` };
+    }
     return { state: 'active', reason: `${payload.reason}; droid installed_plugins registration is present` };
   }
   if (harness === 'codex') {
     const payload = codexPluginState(root);
     const base = treeLayerState(payload);
     if (base.state !== 'active') return base;
-    const enablement = codexPluginEnablement(cwd);
+    const pluginId = codexPluginIdFromCachePath(payload.installPath) || 'trust-no-agent@trust-no-agent';
+    const enablement = codexPluginEnablement(cwd, pluginId);
     if (enablement.state === 'disabled') return { state: 'declined', reason: enablement.reason };
     if (enablement.state !== 'enabled') return { state: 'unverified', reason: enablement.reason };
-    const event = {
-      floor: 'session_start',
-      mandatoryGate: 'user_prompt_submit',
-      veto: 'pre_tool_use',
-      evidenceRecorder: 'post_tool_use',
-      ledgerAppendOnly: 'pre_tool_use',
+    const trimSpec = PLUGIN_OUTPUT_TRIM.codex;
+    const layer = {
+      floor: { event: 'session_start', marker: 'scripts/gate-hook.mjs', handler: 'gate-hook' },
+      mandatoryGate: { event: 'user_prompt_submit', marker: 'scripts/gate-hook.mjs', handler: 'gate-hook' },
+      veto: { event: 'pre_tool_use', marker: 'scripts/gate-hook.mjs', handler: 'gate-hook' },
+      evidenceRecorder: { event: 'post_tool_use', marker: 'scripts/gate-hook.mjs', handler: 'gate-hook' },
+      ledgerAppendOnly: { event: 'pre_tool_use', marker: 'scripts/gate-hook.mjs', handler: 'gate-hook' },
+      outputTrim: trimSpec,
     }[key];
-    if (!event) return { state: 'unsupported' };
-    const requirements = codexHookTrustRequirements(payload.installPath);
-    const requirement = requirements.find((r) => r.event === event && r.command.includes('scripts/gate-hook.mjs'));
+    if (!layer) return { state: 'unsupported' };
+    const requirements = codexHookTrustRequirements(payload.installPath, pluginId);
+    const requirement = requirements.find((r) => r.event === layer.event && r.command.includes(layer.marker));
     if (!requirement) {
-      return { state: 'missing', reason: `the installed Codex hook manifest declares no gate-hook handler for ${event}` };
+      return { state: 'missing', reason: `the installed Codex hook manifest declares no ${layer.handler} handler for ${layer.event}` };
     }
     const trust = codexHookStates();
     if (trust.malformed || trust.conflict || trust.unsupported?.length) {

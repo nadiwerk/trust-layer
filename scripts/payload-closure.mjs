@@ -6,7 +6,7 @@
  * ------------------------
  * The nested packaged payload's installer surface (skills/meta/setup-tna/
  * scripts/) was hand-maintained as a "paired list" in sync-payloads.mjs.
- * When live-host-proof.mjs gained a static dependency on action-approval.mjs,
+ * When live-host-proof.mjs gained a static dependency on another runtime module,
  * nothing propagated the new dependency into the nested surface: every
  * packaged install crashed at module load with ERR_MODULE_NOT_FOUND while
  * the user-level closure guard stayed green — the guard only walked the

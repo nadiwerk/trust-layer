@@ -25,6 +25,8 @@ Every completed unit of work gets a ledger entry — before starting the next on
 4. Confirm the ledger path is gitignored before relying on it as private.
 5. Append the entry's one-line summary to the recovery index at `.trust/index.md` (see Recovery index).
 
+**One-command close.** `node scripts/record-receipt.mjs --claim "<what changed>" --run "<declared gate>" [--loaded "<skills>"] [--doctor]` re-executes each declared gate itself, composes and validates the receipt, and appends the entry to the active ledger. Omit `--loaded` when no skill applies — the bridge writes `- Loaded: (not recorded)` instead of inventing a skill. With `--doctor` it runs the project doctor before appending and refuses closure on drift.
+
 ## Log Format
 
 ```markdown
@@ -62,6 +64,18 @@ The dimensions' floor lives in `roast-my-code/engineering-floor.md` (boundaries,
 Mark `[x]` when checked, or `[ ]` + a one-line reason when skipped. Never skip silently. The four checkboxes compose into the verdict: the entry is **loggable only when every dimension is answered** — all `[x]`, or a `[ ]` that carries its one-line reason. A self-review with any unanswered dimension is a claim, not a record.
 
 **Recipes & Rulings** — the `Recipe:` prior-mining line and the `Ruling:` decision record live in `ledger-ops.md`. Contract: an agent-made decision gets a `Ruling:` line in the entry; one that must outlive one developer is **promoted explicitly** to a tracked artifact with user sign-off — the private ledger is never published.
+
+## Improvement findings ledger
+
+An improvement audit (via `roast-my-code`) may keep its working findings,
+rejected candidates, folders read, baselines, and open measurements in a
+private working file `.trust/findings/<run-id>.md` (gitignored like the
+ledger). It is a working file, not a second memory system: when the unit
+closes, summarize its decisions — survivor baseline → after, rejected and
+held-back findings with reasons, open measurements — into the canonical
+`.trust/progress.txt` entry. In a worktree the findings file and worktree
+ledger are **provisional** until handoff; write canonical findings to the
+coordinating checkout's `.trust/findings/` so they survive worktree removal.
 
 ## Recovery index
 

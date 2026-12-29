@@ -9,10 +9,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   validate:
     name: Structural validation
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       # Pinned to full commit SHA for supply-chain integrity (immutable, unlike tag v5).
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -46,6 +51,12 @@ jobs:
       - name: Mandatory-gate classifier self-test
         run: node scripts/mandatory-gate.test.mjs
 
+      - name: Mandatory-gate adapter parity
+        run: node scripts/mandatory-gate-parity.test.mjs
+
+      - name: T4 matrix attestation self-test
+        run: node scripts/t4-matrix.test.mjs
+
       - name: Skill-registry scanner self-test
         run: node scripts/skill-registry.test.mjs
 
@@ -69,9 +80,6 @@ jobs:
 
       - name: Action-taxonomy corpus self-test
         run: node scripts/action-taxonomy.test.mjs
-
-      - name: Action-approval lifecycle self-test
-        run: node scripts/action-approval.test.mjs
 
       - name: Action-taxonomy cross-adapter parity self-test
         run: node scripts/action-taxonomy-parity.test.mjs
@@ -175,6 +183,24 @@ jobs:
       - name: Receipt enforcement self-test
         run: node scripts/receipt-enforcement.test.mjs
 
+      - name: Receipt contract self-test
+        run: node scripts/receipt-contract.test.mjs
+
+      - name: Evidence binding self-test
+        run: node scripts/evidence-binding.test.mjs
+
+      - name: Shared trust engine self-test
+        run: node scripts/shared-engine.test.mjs
+
+      - name: Hook dispatcher self-test
+        run: node scripts/hook-dispatcher.test.mjs
+
+      - name: Ledger audit CLI self-test
+        run: node scripts/ledger-audit-cli.test.mjs
+
+      - name: Enforcement surface CLI self-test
+        run: node scripts/enforcement-surface.test.mjs
+
       - name: Receipt generator self-test
         run: node scripts/receipt.test.mjs
 
@@ -193,6 +219,8 @@ jobs:
         run: node scripts/roast-first.test.mjs
       - name: output-trim compression tests
         run: node scripts/output-trim.test.mjs
+      - name: output-trim OpenCode shared-engine tests
+        run: node scripts/output-trim-opencode.test.mjs
       - name: goals file validator self-test
         run: node scripts/goals.test.mjs
       - name: automation lint self-test
@@ -208,7 +236,7 @@ jobs:
       - name: coverage checker self-test
         run: node scripts/coverage.test.mjs
       - name: plan drift check
-        run: node scripts/plan-check.mjs
+        run: node scripts/plan-check.mjs --plan scripts/fixtures/plan-check/plan.md
       - name: plan drift checker self-test
         run: node scripts/plan-check.test.mjs
       - name: secrets scan (tracked tree)
@@ -219,8 +247,6 @@ jobs:
         run: node scripts/dep-lint.mjs --gate --base HEAD~1
       - name: dep lint self-test
         run: node scripts/dep-lint.test.mjs
-      - name: would-deny self-test
-        run: node scripts/would-deny.test.mjs
       - name: tna-ci parser self-test
         run: node scripts/tna-ci.test.mjs
       - name: receipt-draft self-test
@@ -253,6 +279,16 @@ jobs:
         # negative contracts live in scripts/tickets.test.mjs (step above).
         run: node scripts/tickets.mjs scripts/tickets-fixture/issues
 
+  validate-shard-2:
+    name: Structural validation (shard 2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+
       - name: Site acceptance contract
         run: node scripts/site.test.mjs
 
@@ -267,6 +303,8 @@ jobs:
 
       - name: Antigravity CLI adapter self-test
         run: node scripts/antigravity-hook.test.mjs
+      - name: Antigravity Stop done-gate self-test
+        run: node scripts/antigravity-done-gate.test.mjs
       - name: Gemini CLI adapter self-test
         run: node scripts/gemini-hook.test.mjs
 
@@ -281,16 +319,12 @@ jobs:
         run: node scripts/codex-hook-trust.test.mjs
       - name: Marketplace + Copilot payload
         run: node scripts/marketplace-copilot.test.mjs
-      - name: File token budget guard
-        run: node scripts/file-budget.test.mjs
       - name: Payload sync (zero drift by discovery)
         run: node scripts/payload-sync.test.mjs
       - name: Skill lazy-load split (thin orchestrator)
         run: node scripts/skill-lazyload.test.mjs
-      - name: Skill index recall layer
-        run: node scripts/skill-index.test.mjs
       - name: Integrated first-install trust-layer gate
-        run: node scripts/first-install-gate.test.mjs
+        run: TNA_FIRST_INSTALL_SKIP_SUITES=1 node scripts/first-install-gate.test.mjs
 
       - name: Changelog structure guard
         run: node scripts/changelog-guard.test.mjs
@@ -303,6 +337,9 @@ jobs:
 
       - name: Workflow file guard self-test
         run: node scripts/ci-guard.test.mjs
+
+      - name: CI dedupe guard
+        run: node scripts/ci-dedupe.test.mjs
 
       # The file budget RATCHET. Before 2026-11-03 the budget guard was opt-in
       # and wired nowhere, so this repo accumulated 80 over-budget files while
@@ -334,6 +371,9 @@ jobs:
       # future unwired file even if a contributor forgot this step).
       - name: Adapter parity (pi / omp / dsh grammar vs the canonical gate)
         run: node scripts/veto-adapter.test.mjs
+
+      - name: A commit needs a receipt on every adapter (K9)
+        run: node scripts/adapter-receipt.test.mjs
 
       - name: Veto tool coverage
         run: node scripts/veto-tool-coverage.test.mjs
@@ -465,6 +505,24 @@ jobs:
       - name: Done gate claude
         run: node scripts/done-gate-claude.test.mjs
 
+      - name: Settlement verdict
+        run: node scripts/settlement.test.mjs
+
+      - name: Ledger writer
+        run: node scripts/ledger-append.test.mjs
+
+      - name: Weak-model compliance
+        run: node scripts/weak-model-compliance.test.mjs
+
+      - name: Adapter parity
+        run: node scripts/adapter-parity.test.mjs
+
+      - name: Denial templates
+        run: node scripts/denial-template.test.mjs
+
+      - name: Owner controls
+        run: node scripts/owner-controls.test.mjs
+
       - name: Overlay anchors
         run: node scripts/overlay-anchors.test.mjs
 
@@ -477,9 +535,14 @@ jobs:
       - name: Update install
         run: node scripts/update-install.test.mjs
 
+      - name: Session forensics self-test
+        run: node scripts/session-forensics.test.mjs
+
+
   hooks:
     name: Git hooks gate
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -503,8 +566,12 @@ jobs:
           git -C "$RUNNER_TEMP/hook-test" config core.hooksPath scripts/hooks
           # valid conventional message must pass both hooks
           git -C "$RUNNER_TEMP/hook-test" commit --allow-empty -m "chore(test): valid commit passes the hooks"
-          # non-conventional message must be rejected by commit-msg
-          if git -C "$RUNNER_TEMP/hook-test" commit --allow-empty -m "not a conventional message"; then
+          # non-conventional message must be rejected by commit-msg; point
+          # core.hooksPath at commit-msg only so the heavy pre-commit suite is
+          # not duplicated just to exercise the rejection path
+          mkdir -p "$RUNNER_TEMP/msg-only-hooks"
+          ln -sf "$PWD/scripts/hooks/commit-msg" "$RUNNER_TEMP/msg-only-hooks/commit-msg"
+          if git -C "$RUNNER_TEMP/hook-test" -c core.hooksPath="$RUNNER_TEMP/msg-only-hooks" commit --allow-empty -m "not a conventional message"; then
             echo "expected commit-msg rejection, but commit succeeded" >&2
             exit 1
           fi
@@ -513,8 +580,12 @@ jobs:
           echo "hooks gate: PASS"
 
   windows:
-    name: Validate on Windows
+    # Windows smoke scope: five portable core checks only. The full validate
+    # job is Linux-only; the audit runs are Linux-only and real Windows
+    # behavior is not verified here.
+    name: Windows smoke (portable core checks)
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 

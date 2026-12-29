@@ -19,6 +19,10 @@
 - Findings that are verified real get implemented under the standard gates (**`expect-fail`**, **`receipts`**).
 - Accepted findings that keep recurring become permanent router rules via rule-inheritance — the fix lands as a rule every future session inherits, not as a memory.
 
+## Improvement findings as feedback
+
+Treat an improvement finding as a hypothesis: verify it before implementing, run defend-before-cut on deletion suggestions, and require baseline → after proof for faster/cheaper/fewer-lines/fewer-queries/more-bugs-caught claims.
+
 ## Not for
 
 - Emitting review feedback — that's `roast-my-code`.

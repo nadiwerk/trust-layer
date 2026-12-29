@@ -125,6 +125,16 @@ export function buildResumeBriefFromDir(projectDir) {
       .filter(Boolean)
       .slice(0, 5);
     if (goals.length) parts.push(`Standing goals:\n${goals.join('\n')}`);
+
+    // R7: the open work board is mechanical state, not memory.
+    try {
+      const board = JSON.parse(read(join(projectDir, '.trust', 'work-board.json')));
+      const openTickets = (Array.isArray(board?.tickets) ? board.tickets : [])
+        .filter((t) => t && typeof t.id === 'string' && String(t.status ?? 'open') !== 'done');
+      if (openTickets.length) {
+        parts.push(`OPEN WORK: ${openTickets.map((t) => `${t.id} ${t.title ?? ''}`.trim()).join(' · ')}`);
+      }
+    } catch { /* no board: omission, not a guess */ }
     return parts.join('\n');
   } catch {
     return '';

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-29
+
 ### Added
 
 - **output-trim is a mandatory readiness layer (2026-12-28).** `output-trim` joins the seven required readiness layers graded by `doctor` and the harness matrix, wired by default on install/refresh for every harness with a supported seam: Claude PostToolUse `updatedToolOutput`, OpenCode `tool.execute.after`, OMP/Pi `tool_result`, DSH `tools/post-execute`, Devin PreToolUse `updatedInput` wrapper, and a plugin-manifest PreToolUse wrapper (`updatedInput` + `permissionDecision:"allow"`) for Codex 0.180.0 and Droid 1.42.0 after live probes proved the seam. Antigravity and Gemini honestly report `output-trim: unsupported`; a kill-switch-disabled layer (`OUTPUT_TRIM=0`, `.trust/output-trim.json {"enabled":false}`, OpenCode flag off/`defaultMode:"off"`) makes installation readiness `partial` instead of passing silently. Prebuilt adapters bundle the trim engine; the distributed setup-tna payload ships `plugin/scripts/output-trim*.mjs`; docs, setup-tna skill, and payload mirrors updated. Enforcement surface re-pinned with owner sign-off.
@@ -2433,7 +2435,8 @@ is pinned by a test that was observed failing before the fix.
   git hooks, CI, and full docs (design, philosophy, installation,
   compatibility, rule-inheritance, per-skill pages).
 
-[Unreleased]: https://github.com/nadiwerk/trust-no-agent/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/nadiwerk/trust-no-agent/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/nadiwerk/trust-no-agent/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/nadiwerk/trust-no-agent/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/nadiwerk/trust-no-agent/compare/v1.1.5...v1.2.0
 [1.1.5]: https://github.com/nadiwerk/trust-no-agent/compare/v1.1.4...v1.1.5

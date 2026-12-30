@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-30
+
+Patch release closing the post-1.2.2 gate and adapter quality gaps: the
+roast-first review gate no longer fails open when its state file cannot be
+persisted, and the Pi, OMP, and DSH discipline and receipts adapters no longer
+resolve a maintainer checkout as a fallback payload root. Compatibility
+evidence now records Antigravity exit-envelope behavior and the public Droid
+output-trim probe receipt. Security invariants are unchanged.
+
 ### Fixed
 
 - **roast-first state-write failure no longer skips the review gate.** When `.trust/roast-first-state.json` cannot be written (unwritable path, permissions, disk error), the canonical hook and the OpenCode adapter now deny the first churn-source commit with an explicit state-persistence message instead of silently allowing it; lookup/input errors (missing config, git failure, malformed payload) remain fail-open. Pinned by D5 in `scripts/roast-first.test.mjs` and R4 in `scripts/tna-gate-v2.test.mjs`; payload mirrors resynced.
@@ -2441,7 +2450,8 @@ is pinned by a test that was observed failing before the fix.
   git hooks, CI, and full docs (design, philosophy, installation,
   compatibility, rule-inheritance, per-skill pages).
 
-[Unreleased]: https://github.com/nadiwerk/trust-no-agent/compare/v1.2.2...HEAD
+[Unreleased]: https://github.com/nadiwerk/trust-no-agent/compare/v1.2.3...HEAD
+[1.2.3]: https://github.com/nadiwerk/trust-no-agent/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/nadiwerk/trust-no-agent/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/nadiwerk/trust-no-agent/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/nadiwerk/trust-no-agent/compare/v1.1.5...v1.2.0

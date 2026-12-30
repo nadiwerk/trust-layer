@@ -73,6 +73,17 @@ function writeTargetOf(args) {
  *   shared roots; unknown cwd leaves only absolute/`~` forms judgeable
  * @returns {{gated: boolean, reason: string}}
  */
+function shellRunsApplyPatch(command) {
+  let heredoc = null;
+  for (const line of String(command).split(/\r?\n/)) {
+    if (heredoc !== null) { if (line.trim() === heredoc) heredoc = null; continue; }
+    if (/(?:^|[;&|]\s*)(?:env\s+(?:-\S+\s+)*)?apply_patch(?:\s|$)/.test(line)) return true;
+    const h = /<<-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?/.exec(line);
+    if (h) heredoc = h[1];
+  }
+  return false;
+}
+
 export function classifyAction({ tool = '', args = {}, evidence = {}, cwd = '' } = {}) {
   const name = String(tool ?? '').toLowerCase();
   const command = typeof args?.command === 'string' ? args.command : '';
@@ -129,6 +140,16 @@ export function classifyAction({ tool = '', args = {}, evidence = {}, cwd = '' }
   // vetoed every read-only audit command (`wc -l .trust/progress.txt`, a
   // validator run, `grep -n` over the headings) — i.e. exactly the activity
   // this framework exists to encourage (F5, observed live 2026-10-21).
+  if (SHELL_TOOLS.has(name) && command && shellRunsApplyPatch(command)) {
+    const targets = patchTargets(command);
+    if (targets.find(isLedgerPath))
+      return { gated: true, reason: `the private ledger (${LEDGER_PATH}) is append-only — a shell apply_patch rewrites it and is vetoed (ledger-overwrite incident 2026-10-18); append via bash >> or a staging file instead` };
+    if (targets.find(isGateStatePath))
+      return { gated: true, reason: `the evidence state file (${GATE_STATE_PATH}) is written only by record-test-evidence.mjs — a shell apply_patch cannot forge evidence; run the test and let the recorder bind it` };
+    const sharedTarget = targets.find((t) => sharedRootHit(t, cwd));
+    if (sharedTarget && evidence?.testPassFresh !== true)
+      return { gated: true, reason: `irreversible action (shared-root write) via shell apply_patch — ${sharedTarget} is inside a shared user-level root; without fresh test evidence the gate stays closed (spec §4)` };
+  }
   if (SHELL_TOOLS.has(name) && command && /\.trust[\\/]progress\.txt/i.test(command) && !LEDGER_APPEND_SAFE.test(command)) {
     const overwriting = LEDGER_OVERWRITE_PATTERNS.some((r) => r.test(command));
     if (overwriting) {

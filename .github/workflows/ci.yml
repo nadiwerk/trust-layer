@@ -493,6 +493,9 @@ jobs:
       - name: Evidence recorder door
         run: node scripts/record-evidence.test.mjs
 
+      - name: Live-proof gap regressions
+        run: node scripts/live-proof-gaps.test.mjs
+
       - name: Recorder runners
         run: node scripts/recorder-runners.test.mjs
 

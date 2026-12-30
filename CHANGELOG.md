@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-30
+
+Patch release closing the live-proof v1.2.3 gate and harness gaps: test
+evidence now records Node 24 spec-reporter summaries without losing failure
+vetoes, wrapped Execute commands and Claude failures close the gate, Droid
+failed Execute results replay once from the session journal, transcript
+replay stays bound to its snapshot tree, nested `git -C` targets are gated
+where the action lands, and shell-invoked `apply_patch` writes to the ledger
+or gate state are vetoed. Fresh 8x13 live proof records 102 PASS, 2
+documented UNSUPPORTED (codex/K10, opencode/K10), and 0 FAIL. Security
+invariants are unchanged.
+
+### Fixed
+
+- **Node 24 test runs record as evidence without hiding failures.** The evidence recorder now accepts Node 24 spec-reporter summaries (`ℹ tests N`) and treats nonzero `ℹ fail`/`ℹ cancelled` plus `✖` test markers as failure signals, so green runs record and red runs still close the gate. Pinned by E11–E11d in `scripts/record-evidence.test.mjs`.
+- **Wrapped test commands and Claude tool failures close fresh evidence.** The PostToolUse hook decodes Droid's `output-trim.mjs --wrap --b64` wrapper before classifying a test run, and Claude's `PostToolUseFailure` event records red when a Bash/PowerShell call exits nonzero. Pinned by G1–G2b in `scripts/live-proof-gaps.test.mjs`.
+- **Droid failed Execute replay is one-shot and content-bound.** Failed Execute results from the Droid session journal are replayed once per call id with every seen id retained, and Codex transcript replay uses the tree snapshot taken at PostToolUse so an old green run cannot license a later edit. Pinned by G3–G4b, G9, and G10 in `scripts/live-proof-gaps.test.mjs`.
+- **Nested git actions are gated against their target repo.** The canonical gate and live adapters now classify `git -C <target>` actions against `<target>/.trust` rather than the outer working tree, and shell-invoked `apply_patch` writes to the ledger or gate state are vetoed. Pinned by G5–G8 in `scripts/live-proof-gaps.test.mjs` across OpenCode, DSH, Pi, and OMP.
+
 ## [1.2.3] - 2026-12-30
 
 Patch release closing the post-1.2.2 gate and adapter quality gaps: the
@@ -2450,7 +2469,8 @@ is pinned by a test that was observed failing before the fix.
   git hooks, CI, and full docs (design, philosophy, installation,
   compatibility, rule-inheritance, per-skill pages).
 
-[Unreleased]: https://github.com/nadiwerk/trust-no-agent/compare/v1.2.3...HEAD
+[Unreleased]: https://github.com/nadiwerk/trust-no-agent/compare/v1.2.4...HEAD
+[1.2.4]: https://github.com/nadiwerk/trust-no-agent/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/nadiwerk/trust-no-agent/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/nadiwerk/trust-no-agent/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/nadiwerk/trust-no-agent/compare/v1.2.0...v1.2.1

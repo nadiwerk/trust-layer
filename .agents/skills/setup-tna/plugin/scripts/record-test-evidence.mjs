@@ -50,7 +50,7 @@ const RUNNER_SIGNATURES = [
   /test result:\s+(ok|FAILED)/i,                   // cargo
   /^(ok|FAIL)\s+\S+\s+[\d.]+s$/m,                  // go test
   /\bALL PASS\b/i,                                 // node:test / project runners
-  /# tests\s+[1-9]\d*/i,                           // node --test summary (non-zero tests)
+  /(?:#|ℹ)\s+tests\s+[1-9]\d*/i,                   // node --test TAP/spec summary (non-zero tests)
 ];
 
 /** Failure markers that veto a pass even when a pass count is present. */
@@ -59,8 +59,8 @@ const FAILURE_MARKERS = [
   /test result:\s+FAILED/i,
   /^\s*FAIL\b/m,
   /\b[1-9]\d*\s+failing\b/i,
-  /#\s*(?:fail|cancelled)\s+[1-9]\d*/i,
-  /✗|✕|❯\s+\S+\.test\./,
+  /(?:#|ℹ)\s*(?:fail|cancelled)\s+[1-9]\d*/i,
+  /✗|✕|✖|❯\s+\S+\.test\./,
 ];
 
 /** A test runner must be NAMED by the command. */

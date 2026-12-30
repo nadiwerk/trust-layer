@@ -262,6 +262,18 @@ export function commandInvokesTestRunner(command) {
   return splitAttribution(text).some((part) => part.text && TEST_RUN.test(stripAttributionPrefix(part.text)));
 }
 
+/** Decode output-trim's PreToolUse wrapper so PostToolUse sees the real command. */
+export function unwrapOutputTrimCommand(command) {
+  const text = String(command ?? '').trim();
+  const hit = /output-trim\.mjs["']?\s+--wrap\b/.exec(text);
+  if (!hit) return text;
+  const tail = text.slice(hit.index + hit[0].length);
+  const m = /(?:^|\s)--b64\s+([A-Za-z0-9+/=_-]+)/.exec(tail);
+  if (m) try { const d = Buffer.from(m[1], 'base64').toString('utf8').trim(); if (d) return d; } catch {}
+  const dash = /(?:^|\s)--\s+([\s\S]+)$/.exec(tail);
+  return dash ? dash[1].trim() : text;
+}
+
 /**
  * Programs that may head a citable gate command — the recorder runners plus
  * the build/toolchain entry points a project gate legitimately uses (build,

@@ -1,48 +1,28 @@
 #!/usr/bin/env node
 /**
- * SessionStart reloads the live router on startup, resume and compaction.
- * UserPromptSubmit keyword matches are reminders, never proof or vetoes.
- * Unknown input fails open; a classified PreToolUse denial is emitted as
- * JSON on stdout at exit 0. PostToolUse records command evidence.
- *
- * Dynamic imports let us warn about incomplete installations: a missing
- * static dependency would exit before main or --self-check could report
- * the inactive gate, a non-blocking hook error on Claude Code.
+ * Hook dispatcher: SessionStart router floor, UserPromptSubmit reminders,
+ * PreToolUse deny verdicts, PostToolUse evidence recording. Dynamic imports
+ * let --self-check report an incomplete install instead of crashing silently.
  */
 let readFileSync, existsSync, writeSync, writeFileSync, mkdirSync;
 let dirname, join;
 let fileURLToPath;
-let buildSessionStartContext, selfCheck, buildPromptContext, writeEnforcementBeacon, stampDoneObligation, mandatoryDomains, buildPreToolVerdict, targetDirFor, denyPreTool, readConsent, receiptVerdict, mayGatePreTool, mayGateDelegation, toolInputOf, cwdFor, decideBefore, logVeto, observeAfter, recordedTestRun, commandInvokesTestRunner, codexTranscriptExit, reconcileTranscriptEvidence;
+let buildSessionStartContext, selfCheck, buildPromptContext, writeEnforcementBeacon, stampDoneObligation, mandatoryDomains, buildPreToolVerdict, targetDirFor, denyPreTool, readConsent, receiptVerdict, mayGatePreTool, mayGateDelegation, toolInputOf, cwdFor, decideBefore, logVeto, observeAfter, recordedTestRun, commandInvokesTestRunner, unwrapOutputTrimCommand, codexTranscriptExit, reconcileTranscriptEvidence, recordPendingTranscriptRun;
 let LOAD_ERROR = null;
 try {
   ({ readFileSync, existsSync, writeSync, writeFileSync, mkdirSync } = await import('node:fs'));
   ({ dirname, join } = await import('node:path'));
   ({ fileURLToPath } = await import('node:url'));
-  // The EAGER set is exactly what the exported SYNC functions need —
-  // scanSessionOverlays/canonicalSessionFloor are called synchronously by
-  // the doctor, so their dependencies cannot wait for a lazy load. The
-  // verdict half (tna-gate, action-gate, receipt-enforcement, onboarding)
-  // loads on demand via loadGate(): measured 2026-11-24, module import tax
-  // was ~36 ms of every ~98 ms hook call, paid by tool events that could
-  // never reach the gate.
+  // Eager set is what exported sync helpers and the gate pre-filter need;
+  // the verdict modules load lazily in loadGate().
   ({ buildSessionStartContext, selfCheck } = await import('./gate-floor.mjs'));
-  // The fastpath pre-filter loads EAGERLY, unlike every other lane: its whole
-  // purpose is proving a payload cannot gate BEFORE the verdict machinery's
-  // load tax is paid — the tax was the heavy modules, never this dependency-free
-  // sliver (measured 2026-11-24, ~36 ms of every ~98 ms hook call).
   ({ mayGatePreTool, mayGateDelegation, toolInputOf, cwdFor } = await import('./gate-fastpath.mjs'));
-  ({ commandInvokesTestRunner } = await import('./test-runners.mjs'));
+  ({ commandInvokesTestRunner, unwrapOutputTrimCommand } = await import('./test-runners.mjs'));
 } catch (err) {
   LOAD_ERROR = err;
 }
 
-/**
- * The warning a load failure emits. `systemMessage` is the documented
- * user-visible field on BOTH harnesses (Claude renders it without turning it
- * into a decision; Codex carries it as a common output field), and exit 0
- * blocks nothing. `--self-check` gets the same text as plain lines so the
- * doctor can tell "installed and quiet" from "installed and broken".
- */
+/** Warn without blocking: systemMessage on hooks, plain lines for --self-check. */
 function loadFailureMessage() {
   const detail = String(LOAD_ERROR?.message ?? LOAD_ERROR ?? 'unknown load error').split('\n')[0];
   return `[trust-no-agent] the gate hook could not load its modules (${detail}). ` +
@@ -50,15 +30,7 @@ function loadFailureMessage() {
     'Reinstall the plugin or run node plugin/scripts/doctor.mjs, then restart the session.';
 }
 
-/**
- * True when this file is the process entry point. A load failure may only
- * exit the process when the HOOK is what the harness ran: imported as a
- * library (the doctor's overlay scan), the module must fail the import so the
- * caller can catch it. Measured 2026-11-03: without this guard the load-failure
- * handler called process.exit(0) inside the doctor and truncated its report
- * halfway — the shell-configured `systemMessage` even landed in the doctor's
- * own stdout.
- */
+/** A load failure exits only when the hook itself is the entry point; importers throw. */
 const IS_ENTRY = typeof process.argv[1] === 'string' && process.argv[1].endsWith('gate-hook.mjs');
 
 /** The warn-but-allow answer for a load failure — entry point only. */
@@ -77,21 +49,14 @@ if (LOAD_ERROR) {
   emitLoadFailure();
 }
 
-/**
- * The verdict half, loaded on demand. A `false` from mayGatePreTool means
- * neither buildPreToolVerdict nor receiptVerdict could return a verdict, so
- * these modules are never imported on the fast path — and a load failure
- * found only here reports through the same warn-but-allow contract as an
- * eager one. The classifier keeps its designed-inert semantics: absent, the
- * prompt half is quiet, never a LOAD_ERROR.
- */
+/** Verdict half, loaded on demand; a failure warns without blocking the hook. */
 let GATE_READY = false;
 async function loadGate() {
   if (GATE_READY) return;
   GATE_READY = true;
   try {
     ({ decideBefore, logVeto, observeAfter, recordedTestRun } = await import('./tna-gate.mjs'));
-    ({ codexTranscriptExit, reconcileTranscriptEvidence } = await import('./transcript-evidence.mjs'));
+    ({ codexTranscriptExit, reconcileTranscriptEvidence, recordPendingTranscriptRun } = await import('./transcript-evidence.mjs'));
     ({ buildPreToolVerdict, targetDirFor, denyPreTool, readConsent, receiptVerdict } = await import('./gate-veto.mjs'));
   } catch (err) {
     LOAD_ERROR = err;
@@ -132,19 +97,9 @@ function emitPreToolDeny(reason) {
   }) + '\n');
 }
 
-/**
- * PreToolUse verdict: the same irreversible-action boundary as the opencode
- * veto (ticket 02's decideBefore over the project's recorded evidence),
- * answered in the hook runner's exit code. The tool name and input are read
- * from the harness payload (`tool_name`/`tool_input`, with `tool`/`args`
- * aliases); the evidence is read from the payload's `cwd`, so a session
- * running in a project dir shares that project's test-run record. A payload
- * too shapeless to judge returns null — deny needs a classified action, and
- * confusion is always fail-open (the contract pinned by the B-suite).
- */
-async function main() {  // Opt-in reporting path: the harness never passes --self-check, so this
-  // cannot affect a live session. The self-check still loads the verdict
-  // half first — with lazy loading an exit 0 would otherwise prove nothing.
+/** Hook entry point; shapeless payloads fail open, classified denials emit JSON at exit 0. */
+async function main() {
+  // Opt-in doctor path; loads the verdict half so exit 0 proves it can load.
   if (process.argv.includes('--self-check')) {
     await loadGate();
     if (LOAD_ERROR) emitLoadFailure();
@@ -158,13 +113,7 @@ async function main() {  // Opt-in reporting path: the harness never passes --se
     payload = {};
   }
 
-  // Onboarding consent (onboarding ticket 07): the stamp from the project
-  // cwd gates this hook. Declined hooks -> nothing runs; declined floor ->
-  // the floor is not emitted; declined evidence gate -> the veto does not
-  // fire. No stamp keeps the fail-closed default (the pre-onboarding
-  // behavior). Consent is real by construction — the menu is not decoration.
-  // The stamp is read only by paths that can do work: a skipped fast-path
-  // event exits silently either way, so the read is observably identical.
+  // Onboarding consent stamp; absent consent keeps the fail-closed default.
   const consentChecked = () => {
     const c = readConsent(cwdFor(payload));
     return { consent: c, hooksOff: !!(c && !c.components.hooks) };
@@ -193,16 +142,7 @@ async function main() {  // Opt-in reporting path: the harness never passes --se
       if (LOAD_ERROR) emitLoadFailure();
       const { consent, hooksOff } = consentChecked();
       if (hooksOff) process.exit(0);
-      // SessionStart is the ONLY delivery path for the floor, by measurement,
-      // not by preference (2026-11-03). Both harnesses fire it with
-      // `source: "compact"` after a compaction, and it accepts
-      // `hookSpecificOutput.additionalContext`; neither manifest wires
-      // PostCompact any more, because Claude discards `systemMessage`/`continue`
-      // on that event and documents additionalContext only for SessionStart,
-      // SubagentStart and PostModelSwitch, while Codex's PostCompact accepts the
-      // common output fields only. The old `|| event === 'PostCompact'` branch
-      // emitted JSON that both harnesses dropped — a hook that ran and did
-      // nothing, which reads exactly like a hook that worked.
+      // SessionStart (including compact) is the floor delivery path; PostCompact drops it.
       writeEnforcementBeacon(cwdFor(payload), event, payload);
       if (!consent || consent.components.floor !== false) emit(event, buildSessionStartContext(cwdFor(payload)));
     } else if (event === 'PreToolUse') {
@@ -248,18 +188,10 @@ async function main() {  // Opt-in reporting path: the harness never passes --se
           } catch {
             verdict = null; // unjudgeable → fail-open, same as every other error here
           }
-          // The receipt rule (receipt-enforcement ticket 05): a commit's newest
-          // ledger entry must carry a valid receipt (and a gateable claim).
-          // Consent binding 2026-12-04 (xwf-04 ruling): it rides the evidenceGate
-          // component — receipts ARE the evidence-of-claims layer, and a user
-          // declining commit-time evidence enforcement declines both. Before the
-          // strict doctrine this ran unconditionally but vacuously for no-ledger,
-          // so the binding was never observable.
+          // Commit receipt rule rides the evidenceGate consent component.
           rv = receiptVerdict(payload);
         }
-        // Compose rather than first-hit-wins: when both the receipt layer and
-        // the evidence layer refuse, the denial names BOTH — a worker fixing
-        // one hole and hitting the other reads it as a moving goalpost.
+        // Name every refusing layer, not just the first.
         const denied = [verdict, rv].filter((v) => v && !v.allow);
         if (denied.length) {
           logVeto(payload.cwd, { harness: 'gate-hook', tool: String(payload.tool_name ?? payload.tool ?? ''), command: String(payload.tool_input?.command ?? payload.args?.command ?? ''), reason: denied.map((v) => v.reason).join(' — and — ') });
@@ -272,7 +204,8 @@ async function main() {  // Opt-in reporting path: the harness never passes --se
         // evaluate (declined evidence gate, unjudgeable input, thrown error).
         process.stderr.write(`[tna] evaluated: ${verdict && verdict.allow ? 'allow' : 'unjudgeable'}\n`);
       }
-    } else if (event === 'PostToolUse') {
+    } else if (event === 'PostToolUse' || event === 'PostToolUseFailure') {
+      const failed = event === 'PostToolUseFailure';
       // Evidence recording (the opencode execute.after mirror): a finished
       // tool call whose command was a real test-run invocation records
       // testPassFresh itself — evidence from the session's own runs, not an
@@ -283,7 +216,7 @@ async function main() {  // Opt-in reporting path: the harness never passes --se
         const toolName = String(payload.tool_name ?? payload.tool ?? '');
         const input = toolInputOf(payload);
         if (toolName && input && typeof input.command === 'string') {
-          const commandText = String(input.command);
+          const commandText = unwrapOutputTrimCommand(String(input.command));
           const invokesRunner = commandInvokesTestRunner(commandText);
           const pretoolCandidate = mayGatePreTool({
             hook_event_name: 'PreToolUse', tool_name: toolName, tool_input: input, cwd: payload.cwd,
@@ -294,6 +227,9 @@ async function main() {  // Opt-in reporting path: the harness never passes --se
           const { hooksOff } = consentChecked();
           if (hooksOff) process.exit(0);
           const cwd = cwdFor(payload);
+          if (invokesRunner && payload.transcript_path && payload.tool_use_id) {
+            try { recordPendingTranscriptRun(cwd, { transcriptPath: payload.transcript_path, toolUseId: payload.tool_use_id, command: commandText }); } catch {}
+          }
           // Pass the WHOLE response through, not just an error flag.
           //
           // Origin 2026-10-25 (audit-run-blockers #2, measured): this built
@@ -364,7 +300,8 @@ async function main() {  // Opt-in reporting path: the harness never passes --se
           if (claudeFingerprint && resp.interrupted !== true) {
             output.metadata.completionSuccess = true;
           }
-          observeAfter(cwd, { tool: toolName, args: { command: input.command } }, output);
+          if (failed) { output.isError = true; output.metadata.error = payload.error ?? 'tool failed'; }
+          observeAfter(cwd, { tool: toolName, args: { command: commandText } }, output);
           // Purity feedback (F20, measured live in the dsh audit 2026-12-15):
           // agents naturally decorate the run (`node y.test.mjs; echo $?`) and
           // the exit-attribution contract refuses to record — but nothing told

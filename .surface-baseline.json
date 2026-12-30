@@ -1,8 +1,8 @@
 {
   "scripts": 132,
-  "lines": 29594,
-  "updated": "2026-12-29",
-  "reason": "roast-first state-write failure returns denial via compact catch path (-1 line)",
+  "lines": 29576,
+  "updated": "2026-12-30",
+  "reason": "Droid failed-Execute journal replay plus compact comments: net -15 lines in gate scripts",
   "history": [
     {
       "date": "2026-12-27",
@@ -181,6 +181,30 @@
         "lines": 29594
       },
       "reason": "roast-first state-write failure returns denial via compact catch path (-1 line)"
+    },
+    {
+      "date": "2026-12-30",
+      "from": {
+        "scripts": 132,
+        "lines": 29594
+      },
+      "to": {
+        "scripts": 132,
+        "lines": 29591
+      },
+      "reason": "five live-proof gap fixes compacted: net -3 lines via tighter helpers and trimmed stale narrative comments"
+    },
+    {
+      "date": "2026-12-30",
+      "from": {
+        "scripts": 132,
+        "lines": 29591
+      },
+      "to": {
+        "scripts": 132,
+        "lines": 29576
+      },
+      "reason": "Droid failed-Execute journal replay plus compact comments: net -15 lines in gate scripts"
     }
   ]
 }

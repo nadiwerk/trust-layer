@@ -183,5 +183,24 @@ const VITEST_GREEN = [
   rmSync(d2, { recursive: true, force: true });
 }
 
+// ---- E11. Node 24 spec reporter (ℹ tests N) is accepted; failures veto ----
+{
+  const d = repo();
+  writeFileSync(join(d, 'x.test.mjs'), "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\ntest('probe passes', () => assert.equal(1, 1));\n");
+  const r = runCli(['--run', 'node', '--test', 'x.test.mjs'], d);
+  check('E11 Node 24 spec-reporter green run is accepted', r.status === 0, `${r.stdout}${r.stderr}`.slice(-200));
+  check('E11b evidence written', state(d)?.testPassFresh === true, JSON.stringify(state(d)));
+  rmSync(d, { recursive: true, force: true });
+}
+
+{
+  const d = repo();
+  runner(d, ['✔ probe passes (1.0ms)', 'ℹ tests 1', 'ℹ suites 0', 'ℹ pass 0', 'ℹ fail 1', '✖ probe fails (1.0ms)', '✖ failing tests:'], 0);
+  const r = runCli(['--run', 'node', 'x.test.mjs'], d);
+  check('E11c Node 24 failure summary vetoes a zero exit', r.status !== 0, String(r.status));
+  check('E11d nothing written', state(d) === null, JSON.stringify(state(d)));
+  rmSync(d, { recursive: true, force: true });
+}
+
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);
 process.exitCode = failures === 0 ? 0 : 1;

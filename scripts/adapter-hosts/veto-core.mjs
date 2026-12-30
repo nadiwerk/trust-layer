@@ -121,7 +121,8 @@ function createVetoCore(__E, __node, __cfg) {
     // runs before the sign-off dimension (canonical parity).
     if (isShell && command && COMMIT_SHAPE.test(command)) {
       if (!cwd) return { allow: false, reason: UNRESOLVED_REASON, tool: toolName, command: logCommand };
-      const refusal = receiptRefusal(readLedgerText(cwd));
+      const hitDir = typeof __E.targetDirFor === 'function' ? __E.targetDirFor({ command }, cwd) || cwd : cwd;
+      const refusal = receiptRefusal(readLedgerText(hitDir));
       if (refusal) return { allow: false, reason: refusal, tool: toolName, command: logCommand };
     }
 
@@ -136,20 +137,23 @@ function createVetoCore(__E, __node, __cfg) {
       return { allow: false, reason: UNRESOLVED_REASON, tool: toolName, command: logCommand };
     }
 
+    const dir = isShell && typeof __E.targetDirFor === 'function'
+      ? (__E.targetDirFor({ command }, cwd) || cwd) : cwd;
+
     if (isShell) {
-      const append = __E.ledgerAppendVerdict({ tool_input: normArgs, cwd });
+      const append = __E.ledgerAppendVerdict({ tool_input: normArgs, cwd: dir });
       if (append && append.allow === false) {
         return { allow: false, reason: `tna-gate veto: ${append.reason}`, tool: toolName, command: logCommand };
       }
     }
 
     const classifyTool = isShell && !__E.SHELL_TOOLS.has(toolName) ? 'bash' : toolName;
-    const cls = __E.classifyAction({ tool: classifyTool, args: normArgs, evidence: { testPassFresh: false }, cwd });
+    const cls = __E.classifyAction({ tool: classifyTool, args: normArgs, evidence: { testPassFresh: false }, cwd: dir });
     if (cls.gated) {
       if (!/without fresh test evidence/.test(cls.reason)) {
         return { allow: false, reason: `tna-gate veto: ${cls.reason}`, tool: toolName, command: logCommand };
       }
-      const verdict = __E.decideBefore({ dir: cwd, tool: classifyTool, args: normArgs, consumeOnAllow: true });
+      const verdict = __E.decideBefore({ dir, tool: classifyTool, args: normArgs, consumeOnAllow: true });
       if (verdict.allow) return { allow: true, reason: '', tool: toolName, command: logCommand };
       return { allow: false, reason: `tna-gate veto: ${verdict.reason}`, tool: toolName, command: logCommand };
     }

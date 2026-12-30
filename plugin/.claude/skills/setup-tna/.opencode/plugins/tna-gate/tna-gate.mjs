@@ -1,33 +1,14 @@
 #!/usr/bin/env node
 /**
- * tna-gate — the veto core behind the opencode plugin.
- * Spec: docs/specs/hardening-general.md (ticket 02-veto-opencode-state, AC1).
- *
- * Two halves with one seam between them:
- *
- *   observeAfter(dir, input, output) — records session evidence: a shell-tool test
- *     command (`.test.mjs`) that exits clean sets testPassFresh true; one
- *     that errors sets it false, explicitly (a stale true after a red run is
- *     the hole this exists to close). Anything else returns null and touches
- *     nothing. State lives in <project>/.trust/ (gitignored, private) —
- *     never in model memory.
- *
- *   decideBefore({ dir, tool, args }) — classifies via action-gate.mjs
- *     (ticket 01) against the recorded evidence. Returns { allow, reason };
- *     the plugin thin layer throws on allow:false (the opencode veto
- *     contract: deny by throwing). Absent/corrupt state reads as
- *     testPassFresh:false — no evidence means deny for irreversible actions
- *     (spec self-review decision), never silent allow.
- *
- * Zero dependencies (node builtins only). The opencode plugin itself is
- * .opencode/plugins/tna-gate.js — a thin adapter over these functions, so
- * the veto is fixture-testable here without a live opencode runtime.
- *
- * Attribution: original implementation. No external code or assets used.
+ * tna-gate — veto core behind the opencode plugin (spec:
+ * docs/specs/hardening-general.md). observeAfter records shell test-run
+ * evidence in <project>/.trust/ (clean sets testPassFresh true, error sets
+ * it false); decideBefore classifies via action-gate.mjs. Absent or corrupt
+ * state reads as testPassFresh:false — never silent allow. Zero dependencies.
  */
 import { readFileSync, writeFileSync, mkdirSync, appendFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { classifyAction, SHELL_TOOLS, matchesAnyCommand, coveredActionFor } from './action-gate.mjs';
+import { classifyAction, SHELL_TOOLS, matchesAnyCommand, coveredActionFor, gitTargetDir } from './action-gate.mjs';
 import { automationAuthorization, actionVerb, selfAssignsProof } from './automation-auth.mjs';
 import { testExitAttribution } from './test-runners.mjs';
 import { bindingFields, evidenceStatus } from './evidence-binding.mjs';
@@ -71,16 +52,9 @@ function writeState(dir, state) {
 }
 
 /**
- * Append one denial to the veto-fire log (the meter's first source). Returns
- * true when the line landed, false otherwise — logging must NEVER break the
- * veto it records, so every failure is silent by contract.
- *
- * Origin 2026-10-25 (audit-run-blockers #14, measured): `join(String(dir), …)`
- * turned a non-string `cwd` from a hook payload into the literal directory
- * `[object Object]`, CREATED it in the process cwd, and returned `true` — so the
- * meter believed the denial was recorded while it landed in a junk folder. The
- * repo still carries the evidence of that run. A path that is not a non-empty
- * string is now refused instead of coerced.
+ * Append one denial to the veto-fire log; returns true when landed. Logging
+ * never breaks the veto; non-string/empty dir is refused instead of coerced
+ * to "[object Object]" (audit-run-blockers #14).
  */
 export function logVeto(dir, { harness = 'unknown', tool = '', command = '', reason = '', category = '' } = {}) {
   if (typeof dir !== 'string' || dir.trim() === '') return false;
@@ -168,22 +142,24 @@ export function decideClassified({ dir, tool = '', args = {}, hit = '', key = nu
  * the store only changes WHERE evidence persists, never what gates.
  */
 export async function decideBeforeWith(store, { tool = '', args = {}, cwd = '' } = {}) {
+  const command = typeof args?.command === 'string' ? args.command : '';
+  const dir = (() => { const t = command && matchesAnyCommand(command) ? gitTargetDir(command, cwd) : null; return t && existsSync(t) ? t : cwd; })();
   let state = { testPassFresh: false };
   try {
-    state = await store.readState();
+    state = dir !== cwd ? readState(dir) : await store.readState();
   } catch {
     /* unreadable store is not evidence */
   }
   const evidenceFresh = state.testPassFresh === true;
-  const v = classifyAction({ tool, args, evidence: { testPassFresh: false }, cwd });
+  const v = classifyAction({ tool, args, evidence: { testPassFresh: false }, cwd: dir });
   if (!v.gated) return { allow: true, reason: v.reason };
   if (!/without fresh test evidence/.test(v.reason)) return { allow: false, reason: v.reason };
-  const binding = coveredActionFor({ tool, args, cwd });
+  const binding = coveredActionFor({ tool, args, cwd: dir });
   const hit = binding?.hit ?? /irreversible action \(([^)]+)\)/.exec(v.reason)?.[1] ?? 'covered action';
   if (evidenceFresh) return { allow: true, reason: `irreversible action (${hit}) with fresh test evidence — gate open` };
   return {
     allow: false,
-    reason: `irreversible action (${hit}) — evidence missing/stale: run node scripts/record-test-evidence.mjs --run <test command> — evidence graded in ${cwd} (.trust/tna-gate-state.json); earn it where the action lands`,
+    reason: `irreversible action (${hit}) — evidence missing/stale: run node scripts/record-test-evidence.mjs --run <test command> — evidence graded in ${dir} (.trust/tna-gate-state.json); earn it where the action lands`,
   };
 }
 
@@ -223,26 +199,10 @@ export async function observeAfterWith(store, { tool = '', command = '', pass = 
 }
 
 /**
- * Read the exit signal from a finished tool call. true / false / null (unknown).
- *
- * Origin 2026-10-25 (audit-run-blockers #2, measured on gate-hook): the canonical
- * recorder derived `pass` from `!output.metadata.error`, i.e. from the ABSENCE of
- * an error marker — so a red run that carried no error metadata was recorded as
- * green. The signal is now read positively:
- *   1. a numeric `exitCode`/`exit`/`code` in the output or its metadata;
- *   2. an `[exit code: N]` marker in the output text;
- *   3. an explicit `metadata.error` / `isError` boolean;
- *   4. a runner FAILURE signature in the text (2026-10-27, measured on
- *      Claude Code 2.1.305: toolUseResult carries no exit code at all —
- *      only stdout/stderr/interrupted — so a red vitest run had NO signal and
- *      recorded nothing, leaving a stale true alive. A runner's own failure
- *      summary is a positive red signal, not a guess: the framework printed
- *      it. Pass is STILL never inferred from text — "passed" without an exit
- *      signal records nothing (record-test-evidence.mjs owns that case).)
- * No signal = null = record NOTHING (a guessed pass is the forgery hole).
- *
- * @param {object} output hook payload output
- * @returns {boolean|null}
+ * Read the exit signal from a finished tool call: true / false / null.
+ * Positive signals: numeric exit code, `[exit code: N]` marker, explicit
+ * metadata.error/isError, or a runner FAILURE signature (audit-run-blockers
+ * #2). Pass is never inferred from text; no signal = null = record NOTHING.
  */
 const TEXT_FAILURE_MARKERS = [
   /Failed Tests \d/i,              // vitest heading
@@ -278,21 +238,9 @@ export function passFromOutput(output) {
   if (typeof output?.isError === 'boolean') return output.isError === false;
   if (meta.error) return false; // an error object/string is still an error
 
-  // Harness-attested successful completion (2026-12-05, xwf closeout, measured
-  // live). Claude Code's documented contract: PostToolUse fires ONLY after a
-  // tool completes successfully — a nonzero Bash exit routes to
-  // PostToolUseFailure and never reaches this recorder (measured on print mode
-  // 2.1.334: a green run fired PostToolUse, a red run fired nothing). The
-  // payload carries no exit code, so the event's own firing IS the harness's
-  // positive exit-0 signal — fundamentally unlike the Devin adapter, where
-  // PostToolUse fires for failures too and a bare boolean must never fabricate
-  // a zero. The attestation ranks LAST by design: every explicit signal above
-  // (exit code, failure text, error markers) beats it, so a red run cannot be
-  // laundered through it. Caveat on the record: PostToolUse hooks configured
-  // in MANAGED settings can also run after some failed calls (official hooks
-  // reference) — the failure-marker precedence above is the belt for that
-  // edge, and TNA's install paths wire project/user settings, where the
-  // success-only contract holds strictly.
+  // Harness-attested completion: Claude PostToolUse fires only on success
+  // (failed Bash routes to PostToolUseFailure), so firing is a positive
+  // exit-0 signal — ranked LAST so explicit failure markers above still win.
   if (meta.completionSuccess === true || output?.completionSuccess === true) return true;
   return null;
 }
@@ -502,7 +450,7 @@ export function evidenceDirFor(dir, command) {
  * change directory move the evidence with them, and an unprovable execution
  * dir certifies nothing anywhere.
  */
-export function observeAfter(dir, input = {}, output = {}) {
+export function observeAfter(dir, input = {}, output = {}, opts = {}) {
   const name = String(input?.tool ?? '').toLowerCase();
   const command = typeof input?.args?.command === 'string' ? input.args.command : '';
   if (!SHELL_TOOLS.has(name) || !recordedTestRun(command)) return null;
@@ -511,5 +459,7 @@ export function observeAfter(dir, input = {}, output = {}) {
   if (pass === null) return null;
   const target = evidenceDirFor(dir, command);
   if (target === null) return null;
-  return writeState(target, { testPassFresh: pass, command, updatedAt: new Date().toISOString() });
+  const binding = pass && opts?.binding && /^[a-f0-9]{64}$/.test(String(opts.binding.treeHash ?? ''))
+    ? opts.binding : {};
+  return writeState(target, { testPassFresh: pass, command, updatedAt: new Date().toISOString(), ...binding });
 }

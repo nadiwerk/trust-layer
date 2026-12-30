@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **roast-first state-write failure no longer skips the review gate.** When `.trust/roast-first-state.json` cannot be written (unwritable path, permissions, disk error), the canonical hook and the OpenCode adapter now deny the first churn-source commit with an explicit state-persistence message instead of silently allowing it; lookup/input errors (missing config, git failure, malformed payload) remain fail-open. Pinned by D5 in `scripts/roast-first.test.mjs` and R4 in `scripts/tna-gate-v2.test.mjs`; payload mirrors resynced.
+- **Discipline and receipts adapters drop the maintainer-checkout fallback.** Removed hardcoded `~/projects/trust-no-agent[/plugin]` fallback roots and settlement/floor candidates from the Pi, OMP, and DSH discipline adapters and the OMP receipts adapter, so adopters resolve installed payload roots only and a local maintainer clone cannot mask a missing install. Adapters regenerated, payload mirrors resynced, and pinned by the P8 fallback check in `scripts/adapter-parity.test.mjs`.
+- **Compatibility docs close Antigravity and Droid evidence debt.** `docs/compatibility.md` now records the Antigravity `Command exited with code N` envelope parsing and missing-`invocationNum` fail-safe, and links the public Droid 1.42.0 output-trim wrapper probe receipt at `docs/evidence/droid-output-trim.md` (13,200-byte output trimmed with 6,492 chars saved; no private host data).
+
 ## [1.2.2] - 2026-12-29
 
 ### Added

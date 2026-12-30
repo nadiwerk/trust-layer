@@ -48,6 +48,21 @@ check('P1b docs record Codex lacking a supported done-gate and the Antigravity S
 check('P3 the payload mirror of the opencode plugin is byte-identical',
   read('.opencode/plugins/tna-gate/index.js') === read('skills/meta/setup-tna/.opencode/plugins/tna-gate/index.js'));
 
+const developerLocalCheckout = /projects['",\s\/\\]+trust-no-agent/;
+for (const rel of [
+  'scripts/adapter-hosts/discipline-core.mjs',
+  'scripts/adapter-hosts/discipline-dsh.mjs',
+  'scripts/adapter-hosts/discipline-omp.mjs',
+  'scripts/adapter-hosts/discipline-pi.mjs',
+  'scripts/adapter-hosts/receipts-omp.mjs',
+  'veto-hooks/dsh/tna-discipline.mjs',
+  'veto-hooks/omp/tna-discipline.ts',
+  'veto-hooks/omp/tna-receipts-gate.ts',
+  'veto-hooks/pi/tna-discipline.ts',
+]) {
+  check(`P8 ${rel} has no developer-local checkout fallback`, !developerLocalCheckout.test(read(rel)), rel);
+}
+
 const repo = mkdtempSync(join(tmpdir(), 'tna-parity-'));
 mkdirSync(join(repo, '.trust'), { recursive: true });
 writeFileSync(join(repo, 'AGENTS.md'), '# fixture\n\n```proof-commands\nnode scripts/validate.mjs\n```\n');

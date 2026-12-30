@@ -10,8 +10,6 @@ const __discCore = createDisciplineCore(__E, __node, {
     '~/.omp/agent/skills/setup-tna/references',
     '~/.pi/agent/skills/setup-tna/references',
     '~/.claude/skills/setup-tna/references',
-    '~/projects/trust-no-agent/plugin',
-    '~/projects/trust-no-agent',
   ],
   noticeIntro: 'trust-no-agent mandatory-gate flagged this request against the MANDATORY domains (keyword signal — verify, it is not proof of a violation):',
   settlementMode: 'block',

@@ -76,10 +76,9 @@ function readJsonFile(path, fallback) {
 }
 
 /**
- * Evaluate roast-first for one shell command. Returns null for every inert or
- * fail-open case; a non-null return means the first attempt at this staged
- * fileset must be denied. State is persisted before the caller throws so the
- * identical retry reaches the ordinary evidence gate.
+ * Evaluate roast-first for one shell command. Returns null for inert or
+ * lookup/input fail-open cases; non-null means deny (stateError when the
+ * state file could not be written, so the gate stays closed).
  */
 function roastFirstCheck(directory, command) {
   try {
@@ -101,14 +100,15 @@ function roastFirstCheck(directory, command) {
     const verdict = roastFirstVerdict({ stagedFiles, churnSources, seenFingerprints });
     if (!verdict.block) return null;
 
+    let stateError = '';
     try {
       state.fingerprints = [verdict.fingerprint, ...seenFingerprints].slice(0, ROAST_FIRST_STATE_MAX);
       mkdirSync(join(directory, '.trust'), { recursive: true });
       writeFileSync(statePath, JSON.stringify(state, null, 2));
-    } catch {
-      return null; // fail-open: unpersisted state would make the retry wedge
+    } catch (error) {
+      stateError = String(error?.code || error?.message || 'unknown');
     }
-    return verdict;
+    return { ...verdict, stateError };
   } catch {
     return null;
   }
@@ -188,10 +188,8 @@ export default {
         }
 
         // Roast-first runs before the evidence veto: a measured churn-source
-        // commit must stop for review even when evidence/sign-off are also
-        // missing. Everything in the check is fail-open; only a returned
-        // first-attempt verdict blocks, and its fingerprint is already
-        // persisted so the identical retry passes this layer.
+        // commit must stop for review even when evidence is also missing.
+        // Lookup/input errors fail open; state-write failure after a match denies.
         const rf = SHELL_TOOLS.has(tool) ? roastFirstCheck(directory, String(args.command ?? '')) : null;
         if (rf) {
           await logVetoWith(store, {
@@ -200,7 +198,8 @@ export default {
             command: String(args.command ?? ''),
           });
           const matched = rf.matched.slice(0, 3).join(', ') + (rf.matched.length > 3 ? ` +${rf.matched.length - 3} more` : '');
-          throw new Error(`[tna-gate] roast-first: this commit touches measured churn sources (${matched}) — run roast-my-code BEFORE committing, not after. An identical retry is allowed; whether you reviewed is your accountability.`);
+          const stateError = rf.stateError ? ` State persistence failed (${rf.stateError}) — fix .trust/roast-first-state.json and retry.` : '';
+          throw new Error(`[tna-gate] roast-first: this commit touches measured churn sources (${matched}) — run roast-my-code BEFORE committing, not after. An identical retry is allowed; whether you reviewed is your accountability.${stateError}`);
         }
 
         const v = await decideBeforeWith(store, { tool, args, cwd: directory });

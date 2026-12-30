@@ -6,7 +6,7 @@
  */
 import { matchesChurn, fingerprint, roastFirstVerdict, gitEnvWithoutHookState } from './roast-first.mjs';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -120,6 +120,31 @@ check('B2 different filesets differ', fingerprint(['a.ts']) !== fingerprint(['b.
   const r = spawnSync('node', [join(process.cwd(), 'scripts', 'roast-first.mjs')], {
     input: 'not json', encoding: 'utf8' });
   check('D4 malformed payload fails open', r.status === 0 && r.stdout.trim() === '');
+}
+
+// ---- D5. State-write failure must not silently skip the review gate ----
+{
+  const dir = mkdtempSync(join(tmpdir(), 'roast-first-state-'));
+  const env = gitEnvWithoutHookState();
+  spawnSync('git', ['init'], { cwd: dir, env });
+  mkdirSync(join(dir, 'src', 'sync'), { recursive: true });
+  writeFileSync(join(dir, 'src', 'sync', 'e.ts'), 'e');
+  mkdirSync(join(dir, '.trust'), { recursive: true });
+  writeFileSync(join(dir, '.trust', 'roast-first.json'), JSON.stringify({ churnSources: ['src/sync/**'] }));
+  mkdirSync(join(dir, '.trust', 'roast-first-state.json'));
+  spawnSync('git', ['add', '.'], { cwd: dir, env });
+  const r = spawnSync(process.execPath, [join(process.cwd(), 'scripts', 'roast-first.mjs')], {
+    input: JSON.stringify({ hookEventName: 'PreToolUse', tool_name: 'exec',
+      cwd: dir, tool_input: { command: 'git commit -m x' } }),
+    env, encoding: 'utf8',
+  });
+  const out = JSON.parse(r.stdout || '{}').hookSpecificOutput;
+  check('D5 unwritable state file still denies the first churn-source commit',
+    r.status === 0 && out?.permissionDecision === 'deny'
+      && /roast-first:/.test(out?.permissionDecisionReason || '')
+      && /state/i.test(out?.permissionDecisionReason || ''),
+    `status=${r.status} out=${r.stdout.slice(0, 260)}`);
+  rmSync(dir, { recursive: true, force: true });
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);

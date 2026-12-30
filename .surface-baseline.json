@@ -1,10 +1,8 @@
 {
   "scripts": 132,
-  "lines": 29595,
-  "updated": "2026-12-28",
-  "reason": "clean release evidence-only hardening 2026-12-28: content-bound treeHash required, legacy timestamp-only state rejected, state writes protected, recorder hardened (--from-log removed, runner summary required)",
-  "offset": "no new gate scripts (132 unchanged); net -25 lines from removing the dead evidence-age constant and parameter, with guards added inside existing shared modules and state-path patterns",
-  "signoff": "owner (Lakukan 1 + jawaban AskUser 2026-12-28: squash bersih, harden evidence-only, boleh commit lokal, jangan push)",
+  "lines": 29594,
+  "updated": "2026-12-29",
+  "reason": "roast-first state-write failure returns denial via compact catch path (-1 line)",
   "history": [
     {
       "date": "2026-12-27",
@@ -171,6 +169,18 @@
       "reason": "clean release evidence-only hardening 2026-12-28: content-bound treeHash required, legacy timestamp-only state rejected, state writes protected, recorder hardened (--from-log removed, runner summary required)",
       "offset": "no new gate scripts (132 unchanged); net -25 lines from removing the dead evidence-age constant and parameter, with guards added inside existing shared modules and state-path patterns",
       "signoff": "owner (Lakukan 1 + jawaban AskUser 2026-12-28: squash bersih, harden evidence-only, boleh commit lokal, jangan push)"
+    },
+    {
+      "date": "2026-12-29",
+      "from": {
+        "scripts": 132,
+        "lines": 29595
+      },
+      "to": {
+        "scripts": 132,
+        "lines": 29594
+      },
+      "reason": "roast-first state-write failure returns denial via compact catch path (-1 line)"
     }
   ]
 }

@@ -7,8 +7,6 @@ const __discCore = createDisciplineCore(__E, __node, {
     '~/.dsh/skills/setup-tna/references',
     '~/.claude/skills/setup-tna/references',
     '~/.agents/skills/setup-tna/references',
-    '~/projects/trust-no-agent/plugin',
-    '~/projects/trust-no-agent',
   ],
   noticeIntro: 'MANDATORY DOMAIN DETECTED — trust-no-agent mandatory-gate flagged this request (keyword signal — verify, it is not proof of a violation):',
   evidenceTools: ['bash', 'pwsh', 'powershell', 'shell', 'exec_command', 'read', 'grep', 'glob', 'eval', 'terminal_send', 'terminal_open', 'str_replace_editor', 'edit', 'write'],
@@ -35,7 +33,6 @@ function __dshCanonicalFloorText(cwd) {
       __node_path.join(__dshHome, '.claude', 'skills', 'setup-tna', 'scripts', 'reinject.mjs'),
       __node_path.join(__dshHome, '.agents', 'skills', 'setup-tna', 'scripts', 'reinject.mjs'),
       __node_path.join(__dshHome, '.tna', 'plugin', 'scripts', 'reinject.mjs'),
-      __node_path.join(__dshHome, 'projects', 'trust-no-agent', 'scripts', 'reinject.mjs'),
     ];
     const sources = ['WORKFLOW.md', 'AGENTS.md']
       .map((file) => __node_path.join(String(cwd || process.cwd()), file))

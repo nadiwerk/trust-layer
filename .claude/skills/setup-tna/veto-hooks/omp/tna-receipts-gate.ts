@@ -785,7 +785,6 @@ function settlementFromEngine(text, messages, cwd) {
     __node_path.join(cwd, 'plugin', 'scripts', 'settlement-cli.mjs'),
     __node_path.join(__receiptsHome, '.omp', 'agent', 'skills', 'setup-tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
     __node_path.join(__receiptsHome, '.claude', 'skills', 'setup-tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
-    __node_path.join(__receiptsHome, 'projects', 'trust-no-agent', 'plugin', 'scripts', 'settlement-cli.mjs'),
   ];
   const runtime = pickSettlementRuntime();
   if (!runtime) return null;

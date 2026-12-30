@@ -243,6 +243,11 @@ const throwsWith = async (fn) => {
   ));
   check('R3 identical retry passes roast-first and reaches the evidence gate',
     typeof retry === 'string' && !retry.includes('roast-first') && /evidence/i.test(retry), String(retry));
+
+  const st = join(dir, '.trust', 'roast-first-state.json');
+  rmSync(st, { force: true }); mkdirSync(st);
+  const u = await throwsWith(() => hooks['tool.execute.before']({ tool: 'bash', callID: 'r4' }, { args: { command: 'git commit -m x' } }));
+  check('R4 state denied', typeof u === 'string' && /roast-first:.*state/i.test(u));
 }
 
 // ---- I. session-start resume brief injection ----

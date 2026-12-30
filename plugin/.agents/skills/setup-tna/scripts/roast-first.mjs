@@ -14,9 +14,8 @@
  *     per staged-fileset fingerprint, with the instruction to run the review
  *     skill first. An identical retry passes — whether the agent actually
  *     reviewed is its accountability, auditable via the state file.
- *   - FAIL-OPEN on every error (no config, git absent, nothing staged,
- *     malformed payload): a guard that wedges the commit is worse than one
- *     that misses a check.
+ *   - FAIL-OPEN on lookup/input errors (no config, git absent, nothing staged,
+ *     malformed payload); after a churn match, state-write failure still DENIES.
  *
  * Config:  <project>/.trust/roast-first.json   { "churnSources": ["src/sync/**", "drizzle/**"] }
  * State:   <project>/.trust/roast-first-state.json   { "fingerprints": ["<sha1>"] }
@@ -94,17 +93,17 @@ function roastFirstDenial(payload) {
     });
     if (!block) return;
 
-    state.fingerprints = [fp, ...(state.fingerprints || [])].slice(0, STATE_MAX_FINGERPRINTS);
-    mkdirSync(join(cwd, '.trust'), { recursive: true });
-    writeFileSync(statePath, JSON.stringify(state, null, 2));
-
-    return `roast-first: this commit touches measured churn sources (${matched.slice(0, 3).join(', ')}` +
-      `${matched.length > 3 ? ` +${matched.length - 3} more` : ''}) — run the review skill ` +
-      '(`roast-my-code`) BEFORE committing, not after. Audit-measured: 5/7 non-fix commits ' +
-      'were followed by a fix within 72h because review ran post-commit. An identical retry ' +
-      'is allowed — whether you reviewed is your accountability.';
+    const reason = `roast-first: this commit touches measured churn sources (${matched.slice(0, 3).join(', ')}` +
+      `${matched.length > 3 ? ` +${matched.length - 3} more` : ''}) — run the review skill (\`roast-my-code\`) BEFORE committing, not after. Audit-measured: ` +
+      '5/7 non-fix commits were followed by a fix within 72h because review ran post-commit. An identical retry is allowed — whether you reviewed is your accountability.';
+    try {
+      state.fingerprints = [fp, ...(state.fingerprints || [])].slice(0, STATE_MAX_FINGERPRINTS);
+      mkdirSync(join(cwd, '.trust'), { recursive: true });
+      writeFileSync(statePath, JSON.stringify(state, null, 2));
+    } catch (error) { return `${reason} State persistence failed (${error?.code || 'unknown'}) — fix .trust/roast-first-state.json and retry.`; }
+    return reason;
   } catch {
-    // fail-open: malformed payload, fs errors — never wedge the commit
+    // fail-open: malformed payload or lookup errors — never wedge the commit
   }
 }
 

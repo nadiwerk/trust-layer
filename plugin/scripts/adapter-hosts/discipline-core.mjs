@@ -177,7 +177,6 @@ function createDisciplineCore(__E, __node, __cfg) {
         join(cwd, 'plugin', 'scripts', 'settlement-cli.mjs'),
         join(home, '.dsh', 'skills', 'setup-tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
         join(home, '.claude', 'skills', 'setup-tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
-        join(home, 'projects', 'trust-no-agent', 'plugin', 'scripts', 'settlement-cli.mjs'),
       ];
     }
     return [
@@ -185,7 +184,6 @@ function createDisciplineCore(__E, __node, __cfg) {
       join(cwd, 'plugin', 'scripts', 'settlement-cli.mjs'),
       join(home, '.omp', 'agent', 'skills', 'setup-tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
       join(home, '.claude', 'skills', 'setup-tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
-      join(home, 'projects', 'trust-no-agent', 'plugin', 'scripts', 'settlement-cli.mjs'),
     ];
   }
 

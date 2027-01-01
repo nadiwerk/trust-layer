@@ -1,10 +1,8 @@
 {
   "scripts": 139,
-  "lines": 30613,
+  "lines": 30611,
   "updated": "2027-01-01",
-  "reason": "trust-layer installed-runtime integrity pins, symlink-safe git exclude, real veto/receipt/consent/ledger doctor probes, and overlay validation in trust-layer mode",
-  "offset": "extracted shared overlay validation used by both doctor paths; installed runtime doctor no longer duplicates source/template comparison; added one shared integrity helper (trust-layer-integrity.mjs) reused by CLI check and doctor instead of per-command hash logic",
-  "signoff": "owner (session directive 2026-12-31: Perbaiki dan lakukan sesuai rekomendasi terbaik; pastikan tidak ada pekerjaan lokal yang ikut masuk ke GitHub dan repo ini untuk user trust-layer)",
+  "reason": "compact trust-layer mirror routing in sync-payloads.mjs reduced enforcement surface by 2 lines",
   "history": [
     {
       "date": "2026-12-27",
@@ -249,6 +247,18 @@
       "reason": "trust-layer installed-runtime integrity pins, symlink-safe git exclude, real veto/receipt/consent/ledger doctor probes, and overlay validation in trust-layer mode",
       "offset": "extracted shared overlay validation used by both doctor paths; installed runtime doctor no longer duplicates source/template comparison; added one shared integrity helper (trust-layer-integrity.mjs) reused by CLI check and doctor instead of per-command hash logic",
       "signoff": "owner (session directive 2026-12-31: Perbaiki dan lakukan sesuai rekomendasi terbaik; pastikan tidak ada pekerjaan lokal yang ikut masuk ke GitHub dan repo ini untuk user trust-layer)"
+    },
+    {
+      "date": "2027-01-01",
+      "from": {
+        "scripts": 139,
+        "lines": 30613
+      },
+      "to": {
+        "scripts": 139,
+        "lines": 30611
+      },
+      "reason": "compact trust-layer mirror routing in sync-payloads.mjs reduced enforcement surface by 2 lines"
     }
   ]
 }

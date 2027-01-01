@@ -196,6 +196,45 @@ const temps = [];
     `exit=${unExclude.status} victim=${readFileSync(victimExclude2, 'utf8')} out=${(unExclude.stdout + unExclude.stderr).slice(-400)}`);
 }
 
+// Plugin payload: the trust-layer CLI and shipped manifests carry the same
+// verification, evals, receipt, and ledger positioning.
+{
+  const home = fresh('tl-home-plugin-');
+  const { dir } = initProject('tl-proj-plugin-', home);
+  temps.push(home, dir);
+  const pluginCli = join(ROOT, 'plugin', 'scripts', 'trust-layer.mjs');
+  const init = run([pluginCli, 'init', '--project', dir], { cwd: dir, home });
+  check('PLG plugin payload ships trust-layer templates and initializes a project',
+    init.status === 0 && existsSync(join(dir, '.trust', 'trust-layer', 'manifest.json')),
+    `exit=${init.status} out=${(init.stdout + init.stderr).slice(-500)}`);
+  const checkRun = run([pluginCli, 'check', '--project', dir], { cwd: dir, home });
+  check('PLG plugin payload trust-layer CLI checks the installed runtime',
+    checkRun.status === 0 && /check: OK/.test(checkRun.stdout),
+    `exit=${checkRun.status} out=${(checkRun.stdout + checkRun.stderr).slice(-500)}`);
+  const doctorRun = run([pluginCli, 'doctor', '--project', dir], { cwd: dir, home });
+  check('PLG plugin payload trust-layer doctor reports full readiness',
+    doctorRun.status === 0 && /installation readiness full/i.test(doctorRun.stdout),
+    `exit=${doctorRun.status} out=${(doctorRun.stdout + doctorRun.stderr).slice(-800)}`);
+
+  const manifests = [
+    '.claude-plugin/marketplace.json',
+    '.github/plugin/marketplace.json',
+    '.agents/plugins/copilot-marketplace.json',
+    'plugin/.claude-plugin/plugin.json',
+    'plugin/.codex-plugin/plugin.json',
+    'plugin/plugin.json',
+    'plugin/copilot/plugin.json',
+  ];
+  const weak = manifests.filter((rel) => {
+    const text = readFileSync(join(ROOT, rel), 'utf8');
+    return !/verification/i.test(text) || !/evals/i.test(text)
+      || !/receipt/i.test(text) || !/ledger/i.test(text)
+      || !/10 discipline skills/i.test(text);
+  });
+  check('PLG shipped manifests position the plugin around verification, evals, receipts, and ledger',
+    weak.length === 0, weak.join(', '));
+}
+
 // Workflow adaptability: bring-your-own overlays validate in the installed
 // runtime and doctor fails on registry defects in trust-layer mode.
 {

@@ -1,7 +1,7 @@
 {
   "name": "trust-no-agent",
   "version": "1.2.4",
-  "description": "Trust over speed for coding agents — the router (AGENTS.md + WORKFLOW.md), 10 discipline skills, and the mechanical enforcement layer: floor re-injection, per-prompt MANDATORY classification, and the evidence-gated tool veto.",
+  "description": "Trust layer for coding agents — verification gates, guardrail evals, receipts, and an append-only ledger, with mechanical hooks and an optional bundle of 10 discipline skills.",
   "author": {
     "name": "nadiwerk"
   },
@@ -16,7 +16,10 @@
     "discipline",
     "agents-md",
     "trust",
-    "verification"
+    "verification",
+    "evals",
+    "receipts",
+    "ledger"
   ],
   "skills": "./skills/",
   "hooks": [
@@ -24,8 +27,8 @@
   ],
   "interface": {
     "displayName": "Trust No Agent",
-    "shortDescription": "Discipline the agent will not skip",
-    "longDescription": "Four Iron Laws, 10 discipline skills, and a mechanical boundary the model does not have to remember: the session-start floor is re-injected from the router, every prompt is classified against the MANDATORY domains (expect-fail, root-cause, receipts) with a LOAD directive injected when one is touched, and irreversible tool calls without fresh evidence are vetoed. Self-trigger measured 0/3 — the hooks exist because relying on the model to remember fails silently.",
+    "shortDescription": "Trust layer for coding agents",
+    "longDescription": "The trust layer for coding agents: verification gates that reject done/commit claims without fresh evidence, guardrail evals that prove the gates fire, four-block receipts, and an append-only ledger. Ships the four Iron Laws, mechanical hooks that veto irreversible tool calls without fresh evidence, and an optional bundle of 10 discipline skills. Self-trigger measured 0/3 — the hooks exist because relying on the model to remember fails silently.",
     "developerName": "nadiwerk",
     "category": "Developer Tools"
   },

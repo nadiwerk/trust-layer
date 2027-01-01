@@ -6,17 +6,17 @@ file is the source of visual truth for everything in `site/`.
 
 ## Reading this as
 
-Documentation landing for **developers and agent users evaluating a discipline
-framework**, in a **terminal / work-log language**, dial
+Documentation landing for **developers and agent users evaluating a trust
+layer**, in a **terminal / work-log language**, dial
 **ENERGY 2 / RHYTHM 2 / MOTION 1**.
 
 ## Information architecture
 
 The page sells five connected ideas in this order:
 
-1. **The core**: claims become evidence, evidence becomes receipts, and accepted findings become future guardrails.
-2. **The chain**: large work crosses `breakpoint`, `save-as`, `fork-it`, `make-it-so`, `roast-my-code`, and `ship-log` in order.
-3. **Verification gates**: four real repository commands turn a completion claim into an observable exit code.
+1. **The core loop**: claim → verify → receipt → ledger → guardrail evals.
+2. **The chain**: large work crosses `breakpoint`, `slice-it`, `make-it-so`, `roast-my-code`, and `receipts` in order.
+3. **Verification gates**: real repository commands and guardrail evals turn a completion claim or tampered runtime into an observable exit code.
 4. **The iron laws**: four boundaries protect fail-first testing, root-cause investigation, receipts, and human sign-off.
 5. **The ledger**: `.trust/progress.txt` carries state, rulings, recipes, and open evidence across sessions.
 

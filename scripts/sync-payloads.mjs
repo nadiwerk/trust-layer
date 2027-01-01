@@ -31,7 +31,7 @@
  * and the silent drift — run `--write` after editing any shared file.
  */
 import { existsSync, readdirSync, readFileSync, mkdirSync, copyFileSync, lstatSync } from 'node:fs';
-import { join, dirname, relative, isAbsolute } from 'node:path';
+import { join, dirname, relative, isAbsolute, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { moduleClosureNames } from './payload-closure.mjs';
 
@@ -202,6 +202,7 @@ const PAYLOAD_MAP = [
   ['plugin/scripts/trust-layer-commit-gate.mjs', join(ROOT, 'scripts', 'trust-layer-commit-gate.mjs')],
   ['plugin/scripts/trust-layer-meta.mjs', join(ROOT, 'scripts', 'trust-layer-meta.mjs')],
   ['plugin/scripts/trust-layer-integrity.mjs', join(ROOT, 'scripts', 'trust-layer-integrity.mjs')],
+  ...['AGENTS.md', 'WORKFLOW.md'].map((f) => [`plugin/trust-layer/${f}`, join(ROOT, 'trust-layer', f)]),
   ['.opencode/plugins/tna-gate/runtime-doors.mjs', join(ROOT, 'scripts', 'runtime-doors.mjs')],
   // The action-gate lane split — same closure argument as the F29 and
   // orchestrator-brief lanes above: the byte-identical entrypoint imports
@@ -394,12 +395,9 @@ const discoverRouterMirrors = () => {
       let st;
       try { st = lstatSync(p); } catch { continue; }
       if (st.isSymbolicLink()) continue;
-      // The fork's trust-layer/AGENTS.md and WORKFLOW.md are the standalone
-      // CLI templates, not copies of the upstream root router.
-      if (dir === ROOT && name === 'trust-layer') continue;
       if (st.isDirectory()) { walkAll(p); continue; }
       if (name === 'AGENTS.md' || name === 'WORKFLOW.md') {
-        const canonical = join(ROOT, name);
+        const canonical = dir !== ROOT && basename(dir) === 'trust-layer' ? join(ROOT, 'trust-layer', name) : join(ROOT, name);
         if (p !== canonical) out.push({ mirror: p, canonical });
       }
     }

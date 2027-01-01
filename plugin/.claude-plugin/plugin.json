@@ -1,7 +1,7 @@
 {
   "name": "trust-no-agent",
   "version": "1.2.4",
-  "description": "Trust over speed for coding agents — the router (AGENTS.md + WORKFLOW.md), 10 discipline skills, and the mechanical enforcement layer: re-injection after compaction, per-prompt MANDATORY classification, and a fail-first test for every gate.",
+  "description": "Trust layer for coding agents — verification gates, guardrail evals, receipts, and an append-only ledger, with mechanical hooks and an optional bundle of 10 discipline skills.",
   "author": {
     "name": "nadiwerk"
   },

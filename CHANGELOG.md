@@ -13,8 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Zero-skill discipline behavior.** Missing runtime/evidence messages name the installed helpers, prompt gates inject inline fallback rules instead of asking for absent skills, and doctor verifies runtime bytes, hook bodies, plus isolated veto/evidence/receipt/consent/prompt/ledger behavior.
 - **Bring-your-own workflow documentation.** `docs/trust-layer.md` documents trust-layer-only install and add-only `.trust/skills-overlay/` overlays validated by `overlay-registry.mjs` and doctor.
 
+### Changed
+
+- **Trust-layer positioning.** README, `docs/trust-layer.md`, `docs/installation.md`, `site/index.html`, and every shipped marketplace/plugin manifest now lead with verification, guardrail evals, receipts, and the ledger; the 10-skill bundle is labeled optional upstream workflow content, and upstream live-host evidence is kept distinct from the trust-layer-only `liveHostProof: unattested` state.
+
 ### Fixed
 
+- **Plugin payload ships the trust-layer templates.** `plugin/trust-layer/` and every setup-tna payload mirror now carry `AGENTS.md` and `WORKFLOW.md`, so `node plugin/scripts/trust-layer.mjs init/check/doctor` works from an installed plugin payload without a source checkout.
 - **Installed runtime doctor and self-check.** Installed `doctor.mjs` and `trust-layer.mjs check` verify runtime and hook bytes against integrity pins recorded at install instead of comparing the installed payload against itself or a missing source-relative template path.
 - **Workflow overlays in trust-layer mode.** Installed runtimes carry the derived anchor catalog, so anchored user overlays validate at session start and doctor validates overlays in trust-layer mode, failing on registry defects.
 - **Doctor behavior probes.** Readiness now probes a real irreversible-action veto, the evidence-to-receipt commit path, all five prompt inline fallbacks, consent off/on behavior, and ledger overwrite rejection.

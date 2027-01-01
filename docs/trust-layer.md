@@ -18,6 +18,30 @@ of the installed runtime and hooks; both `check` and `doctor` reject altered
 bytes. Hooks resolve the project root, so enforcement works from any
 subdirectory.
 
+Plugin payloads ship the same CLI and `trust-layer/` templates under
+`plugin/scripts/` and `plugin/trust-layer/`, so
+`node <plugin-root>/scripts/trust-layer.mjs <command> --project <dir>` works
+from the plugin install path without a source checkout.
+
+## What the trust layer proves
+
+- **Verification** — `doctor` probes real behavior in an isolated project:
+  the installed hook's destructive-action veto, commit denial without evidence,
+  receipt enforcement, prompt inline fallbacks, consent on/off, and ledger
+  append-only refusal. Missing evidence or a tampered runtime blocks the gate.
+- **Guardrail evals** — tests prove the guardrails fire against tampered
+  runtime bytes, inert hooks, symlinked excludes, and invalid overlays; the
+  installed runtime is checked against the integrity pins recorded at install.
+- **Receipts and ledger** — each work unit closes with Verdict / Evidence /
+  Open / Next and appends to `.trust/progress.txt`; malformed claims are
+  rejected before they can gate a commit.
+- **Bring your own workflow** — user skill roots are read-only; add-only
+  overlays join the canonical floor and never relax a gate.
+
+A trust-layer-only install starts with `liveHostProof: unattested`; its own
+live-host proof is recorded separately and is never inferred from upstream
+adapter evidence.
+
 ## Bring your own workflow
 
 Your existing skills or workflow can join the floor without modifying the trust

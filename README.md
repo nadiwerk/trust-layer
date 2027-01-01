@@ -5,23 +5,22 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
 </p>
 
-Your agent says "done." But did you **verify** it — mechanically, not by
-trusting the model's tone?
+Your agent says "done." Make it **prove it** — mechanically, not by
+trusting the model's tone.
 
-trust-no-agent is a **trust layer** for AI coding agents. It answers four
-questions every developer has after an agent finishes:
+trust-no-agent is a **trust layer** for AI coding agents. It does four jobs:
 
-1. **"Is it actually correct?"** — Every "done" claim must carry fresh
-   verification evidence. A commit without it is **rejected mechanically** —
-   not by asking the model nicely.
-2. **"What do I do next?"** — Every work unit closes with a receipt that
-   names the next concrete step. You are never left guessing.
-3. **"Why does the same bug keep coming back?"** — A fix without a lesson is
-   a repeat in waiting. Recurring failures become permanent rules — the fix
-   outlives the session.
-4. **"Can I trust the agent with destructive actions?"** — Commit, push,
-   publish, and delete are **blocked before they run** until fresh test
-   evidence exists; Iron Law 4 still keeps the human sign-off decision with you.
+1. **Verification** — every "done" claim needs fresh evidence. Missing
+   evidence blocks the commit gate, and the upstream harness adapters veto
+   push, publish, and recursive delete. Human sign-off stays with you.
+2. **Guardrail evals** — the trust layer proves itself: doctor behavior
+   probes and fail-first evals show the gates actually deny and allow. A
+   rule that only exists in prose is not trusted.
+3. **Receipts** — every work unit closes with a four-block receipt:
+   Verdict / Evidence / Open / Next. No vague progress reports.
+4. **Ledger** — receipts append to a private, gitignored ledger
+   (`.trust/progress.txt`), so decisions, handoff, and lessons survive
+   compaction and fresh sessions. Recurring failures become rules.
 
 Built for developers who run coding agents daily — and have been burned
 by a confident "done" that wasn't.
@@ -48,7 +47,12 @@ skills installed. To bring your own workflow, add add-only overlays under
 [Trust-layer-only install](docs/trust-layer.md)); `doctor` validates them and
 reports defects by name.
 
-### Full upstream plugin install (includes the skill catalog)
+### Optional upstream plugin bundle (automatic harness hooks + skill bundle)
+
+The upstream plugin paths below ship the trust layer's hook manifests alongside
+the optional 10-skill workflow; harnesses that load those hooks enforce the
+boundary automatically, and `/setup-tna` handles the rest. The verification
+gates, receipts, and ledger are the same as the trust-layer-only path.
 
 **Claude Code**
 
@@ -83,8 +87,8 @@ your own, or collections like
 [obra/superpowers](https://github.com/obra/superpowers),
 [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills), or
 [pstack](https://github.com/cursor/plugins/tree/main/pstack) — install alongside
-TNA, and the receipts, the veto, and the consent gate apply regardless of
-which workflow produced the code.
+TNA, and verification gates, guardrail evals, receipts, the ledger, and the
+consent gate apply regardless of which workflow produced the code.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/trust-layer-overview.dark.png">
@@ -103,18 +107,19 @@ breakpoint → slice-it → make-it-so → roast-my-code → receipts
 Bugs take their own path: `root-cause` → `expect-fail` → fix → `receipts`.
 Small work skips the chain but never the gates.
 
-## The core
+## The core loop
 
 Most agent workflows stop at output. This one stops at a **proof boundary**.
-Every unit of work travels the same loop — **claim → evidence → receipt →
-guardrail**:
+Every unit of work travels the same loop — **claim → verify → receipt →
+ledger → guardrail evals**:
 
 | Stage | What happens |
 |---|---|
-| **claim** | The agent says what changed — specific, named files and commands, never a vibe of progress. |
-| **evidence** | A test, command, or rendered result checks the claim — run fresh in this session, never quoted from an earlier run. |
+| **claim** | The agent names what changed — specific files and commands, never a vibe of progress. |
+| **verify** | Tests, commands, or rendered results check the claim fresh in this session; missing evidence blocks irreversible actions. |
 | **receipt** | The outcome is recorded: what passed, what failed, what stays open — visible in chat, appended to the ledger. |
-| **guardrail** | Accepted findings become router rules for the next session — the same failure cannot silently recur. |
+| **ledger** | The durable record survives compaction and fresh sessions; handoff resumes from evidence, not partial memory. |
+| **guardrail evals** | Accepted findings become rules, and evals prove the gates still fire; the same failure cannot silently recur. |
 
 The point is not ceremony. It is to make the expensive failure visible while
 it is still cheap to change ([docs/design.md](docs/design.md)).
@@ -146,11 +151,13 @@ The parts that never depend on the model choosing to comply:
 - **Veto** — irreversible actions are denied, not discouraged: `git commit`,
   `git push`, `npm publish`, `rm -rf` are blocked until fresh test evidence
   exists, and the denial names `record-test-evidence.mjs --run` as the door.
-  Live-proven on
-  **8 harnesses** — OpenCode, Claude Code, Codex,
-  OMP, Pi, DeepSeek Harness, Devin, Antigravity CLI — each with
-  deny-then-allow receipts ([docs/compatibility.md](docs/compatibility.md));
-  platform and shell states: [docs/platform-matrix.md](docs/platform-matrix.md).
+  Upstream adapter evidence records live deny-then-allow proofs on **8
+  harnesses** — OpenCode, Claude Code, Codex, OMP, Pi, DeepSeek Harness, Devin,
+  Antigravity CLI — each with deny-then-allow receipts
+  ([docs/compatibility.md](docs/compatibility.md)); platform and shell states:
+  [docs/platform-matrix.md](docs/platform-matrix.md). A trust-layer-only install
+  starts `liveHostProof: unattested` and claims no live row until its own proof
+  is recorded.
 - **Receipt enforcement** — a "done" claim without a valid receipt is
   rejected at commit time; cited commands must be repo gates, and claims
   older than 14 days are stale by computation.
@@ -176,7 +183,7 @@ node scripts/tickets.test.mjs    # tickets: the ticket-graph validator behaves a
 node scripts/doctor.test.mjs     # doctor: the install self-check behaves as specified
 ```
 
-Beyond the core four, CI runs **170 steps on every push** — coverage,
+Beyond the core four, CI runs **180+ steps on every push** — coverage,
 secrets, dependency drift, plan-vs-actual, eval canaries. Every rule in the
 router is pinned by a check that was proven able to fail; parse pins must
 prove they can match anything at all; the enforcement scripts themselves
@@ -186,10 +193,14 @@ including an installer payload gap that would have broken fresh installs.
 A trust layer that does not audit itself is marketing — this one is
 measured, on itself first.
 
-## The Evals
+## Guardrail evals
 
-The evals exist so you can check the framework, rather than trust it.
+The evals exist so you can check the framework, rather than trust it — and
+prove the trust layer's own gates fire.
 
+- **The gates are exercised, not described.** Isolated zero-skill projects and
+  HOMEs prove commit denial, receipt enforcement, runtime tamper rejection,
+  symlink refusal, overlay validation, and the doctor's behavior probes.
 - **The rules on your next task were measured, not assumed.** The discipline
   skills the router puts in front of your agent were run on the same fixed
   tasks with and without the skill, and graded on what actually changed in the
@@ -204,7 +215,11 @@ The evals exist so you can check the framework, rather than trust it.
   context and never ship in the plugin: the always-on surface is budgeted and
   pinned separately, and an adopter who never runs an arm loses no enforcement.
 
-## The 10 skills
+## Optional upstream skill bundle (10 skills)
+
+The upstream bundle is optional workflow content, not the trust layer itself.
+Trust-layer-only installs work with zero skills and inline fallback; bring your
+own workflow with overlays or skip this section entirely.
 
 ### Engineering
 
@@ -231,16 +246,18 @@ The evals exist so you can check the framework, rather than trust it.
 | ---             | ---        | ---                                                                                              | ---                                                          |
 | `setup-tna`     | user       | Chat-guided onboarding — router copy, consent, workflow choice, skill mapping, doctor-lite proof | [docs/skills/setup-tna.md](docs/skills/setup-tna.md)         |
 
-## The ledger
+## Receipts and ledger
 
-Every completed unit is appended to a private, gitignored ledger
-(`.trust/progress.txt`) — append-only, one dated entry per unit: the
-verdict, the evidence, and the next step. It is the memory that survives
+Every completed unit closes with a four-block receipt — Verdict / Evidence /
+Open / Next — in chat, and is appended to a private, gitignored ledger
+(`.trust/progress.txt`) — append-only, one dated entry per unit. The receipt
+closes the unit for the human; the ledger is the memory that survives
 compaction and fresh sessions: work resumes from the record, never from
 partial memory. Recovered findings become router rules — gated, scoped,
 reversible ([docs/rule-inheritance.md](docs/rule-inheritance.md)). The core
-ships as markdown: no MCP servers, no background tasks; it works on any
-harness that reads `AGENTS.md`.
+ships as markdown with no MCP servers or background tasks; the trust-layer
+CLI and hooks are zero-dependency Node scripts. It works on any harness that
+reads `AGENTS.md`.
 
 ## Honest limits
 
@@ -249,10 +266,12 @@ harness that reads `AGENTS.md`.
 - **It does not make a weak model strong.** It catches silent failures and
   forbids dishonest claims; output quality still comes from the model.
 - **It does not enforce itself.** Skills are text; what never depends on the
-  model is the mechanical layer above — hooks, CI, and the doctor.
-- **Its veto is proven where it was tested.** Live denial proofs exist on
-  eight harnesses; any harness without a live row stays marked doc-first
-  until one fires.
+  model is the mechanical layer above — hooks, CI, the doctor, and the
+  trust-layer CLI commit gate.
+- **Live proof is scoped.** Upstream adapter evidence records eight harness
+  live rows; a trust-layer-only install stays `liveHostProof: unattested`
+  until its own two-sided proof is recorded. Any harness without a live row
+  stays marked doc-first until one fires.
 
 ## Contributing
 

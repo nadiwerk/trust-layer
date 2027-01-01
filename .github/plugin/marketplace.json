@@ -4,14 +4,14 @@
     "name": "nadiwerk"
   },
   "metadata": {
-    "description": "Trust over speed: a discipline framework for coding agents — four Iron Laws, 10 discipline skills, and a mechanical enforcement layer (evidence-gated commit veto) that does not rely on the model choosing to load anything.",
+    "description": "Trust layer for coding agents: verification gates, guardrail evals, receipts, and an append-only ledger — plus mechanical hooks and an optional bundle of 10 discipline skills.",
     "version": "1.2.4"
   },
   "plugins": [
     {
       "name": "trust-no-agent",
       "source": "./plugin",
-      "description": "Trust over speed: a discipline framework for coding agents — four Iron Laws, 10 discipline skills, and a mechanical enforcement layer (evidence-gated commit veto) that does not rely on the model choosing to load anything.",
+      "description": "Trust layer for coding agents: verification gates, guardrail evals, receipts, and an append-only ledger — plus mechanical hooks and an optional bundle of 10 discipline skills.",
       "version": "1.2.4",
       "author": {
         "name": "nadiwerk"

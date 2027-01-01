@@ -2,15 +2,11 @@
 /**
  * coverage.mjs — absence-coverage checker (roast r1 follow-up, coverage-check ticket 01).
  *
- * Every set that must contain all canonical artifacts is checked for silent
- * absence — the bug class that bit twice in the slice-it release (trigger-eval
- * had no vocabulary for the new skill; the sync walk never saw a wholly
- * missing mirror skill).
+ * Canonical artifacts remaining in the tree are checked for silent absence.
  *
  * Two checks:
  *   (a) registries — every declared registry must name every canonical skill:
- *       trigger-eval TRIGGERS, doctor FALLBACK_SKILLS, skills-lock.json,
- *       README.md + docs/skills/README.md skill tables.
+ *       skills-lock.json, README.md + docs/skills/README.md skill tables.
  *   (b) mirror roots — a `skills` dir that holds >=1 canonical skill must hold
  *       ALL of them, and each mirrored skill's file set must be a superset of
  *       canonical (SKILL.md, agents/openai.yaml, ...). Discovery is a walk,
@@ -135,10 +131,7 @@ export function checkCoverage(root, { registries = true } = {}) {
 
   // ---- (a) registries must name every canonical skill ----
   if (registries) {
-    const registryChecks = [
-      { file: join(root, 'scripts', 'trigger-eval.mjs'), marker: 'const TRIGGERS', label: 'TRIGGERS' },
-      { file: join(root, 'scripts', 'doctor.mjs'), marker: 'const FALLBACK_SKILLS', label: 'FALLBACK_SKILLS' },
-    ];
+    const registryChecks = [];
     let inspected = 0;
     for (const { file, marker, label } of registryChecks) {
       if (!existsSync(file)) {

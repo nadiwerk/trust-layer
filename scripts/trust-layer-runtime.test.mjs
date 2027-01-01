@@ -235,6 +235,41 @@ const temps = [];
     weak.length === 0, weak.join(', '));
 }
 
+// Inline-only surface: the installed runtime, generated adapters, and OpenCode
+// host carry no skill registry/recommendation machinery or setup-tna paths.
+{
+  const home = fresh('tl-home-inline-');
+  const { dir } = initProject('tl-proj-inline-', home);
+  temps.push(home, dir);
+  cli(['init', '--project', dir], ROOT, home);
+  const runtime = join(dir, '.trust', 'trust-layer', 'runtime', 'scripts');
+  const removed = [
+    'skill-registry.mjs', 'skill-matcher.mjs', 'skill-recommendation.mjs',
+    'skill-arm.mjs', 'skill-desc-audit.mjs', 'stack-select.mjs', 'stacks-gate.mjs',
+    'trigger-eval.mjs', 'doctor-skill-checks.mjs',
+  ].filter((f) => existsSync(join(runtime, f)));
+  check('INLINE installed runtime carries no skill-only automation modules',
+    removed.length === 0, removed.join(', '));
+
+  const adapters = [
+    'veto-hooks/pi/tna-discipline.ts',
+    'veto-hooks/omp/tna-discipline.ts',
+    'veto-hooks/dsh/tna-discipline.mjs',
+  ];
+  const dirtyAdapters = adapters.filter((rel) => {
+    const text = readFileSync(join(ROOT, rel), 'utf8');
+    return /setup-tna|skillRecommendationText|<tna-skill-rec>|skill-recommendation\.mjs/.test(text)
+      || !/inline fallback/i.test(text);
+  });
+  check('INLINE generated adapters carry inline contracts without skill recommendation paths',
+    dirtyAdapters.length === 0, dirtyAdapters.join(', '));
+
+  const opencode = readFileSync(join(ROOT, '.opencode', 'plugins', 'tna-gate', 'index.js'), 'utf8');
+  check('INLINE OpenCode host appends no stack or skill recommendation',
+    !/stack-select|skill-recommendation|<tna-stack>|<tna-skill-rec>/.test(opencode),
+    opencode.match(/stack-select|skill-recommendation|<tna-stack>|<tna-skill-rec>/)?.[0] ?? '');
+}
+
 // Workflow adaptability: bring-your-own overlays validate in the installed
 // runtime and doctor fails on registry defects in trust-layer mode.
 {

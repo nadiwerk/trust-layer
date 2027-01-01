@@ -18,7 +18,7 @@
  * Exit 0 = every expectation holds. Exit 1 = adapter drift or a gap.
  */
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -156,12 +156,12 @@ try {
 
 {
   const ctx = JSON.stringify({ hookSpecificOutput: {
-    hookEventName: 'UserPromptSubmit', additionalContext: 'skill recommendations: slice-it',
+    hookEventName: 'UserPromptSubmit', additionalContext: 'inline fallback: root-cause',
   } });
   const t = translateChildOutput(ctx, 0, 'BeforeAgent');
   const out = JSON.parse(t.stdout || '{}');
   check('G7c additionalContext passes through for a prompt event',
-    out.hookSpecificOutput && out.hookSpecificOutput.additionalContext === 'skill recommendations: slice-it',
+    out.hookSpecificOutput && out.hookSpecificOutput.additionalContext === 'inline fallback: root-cause',
     t.stdout.slice(0, 200));
   check('G7d hookEventName is rewritten to the gemini event',
     out.hookSpecificOutput && out.hookSpecificOutput.hookEventName === 'BeforeAgent',
@@ -174,30 +174,14 @@ try {
 
 const projectG7 = mkdtempSync(join(tmpdir(), 'gem-hook-g7-'));
 try {
-  const payloadDir = join(projectG7, '.agents', 'skills', 'setup-tna', 'scripts');
-  mkdirSync(payloadDir, { recursive: true });
-  for (const f of ['skill-registry.mjs', 'skill-matcher.mjs', 'skill-recommendation.mjs']) {
-    copyFileSync(join(ROOT, 'scripts', f), join(payloadDir, f));
-  }
-  const skillDir = join(projectG7, '.agents', 'skills', 'slice-it');
-  mkdirSync(skillDir, { recursive: true });
-  writeFileSync(join(skillDir, 'SKILL.md'), [
-    '---',
-    'name: slice-it',
-    "description: Use when splitting work into tickets, creating branches, creating worktrees, starting full/loop work, 'slice this work', or planning cleanup.",
-    '---',
-    '',
-    '# fixture body never injected',
-    '',
-  ].join(String.fromCharCode(10)));
   const rec = run({
-    hook_event_name: 'BeforeAgent', prompt: 'buat branch dan worktree untuk fitur ini',
+    hook_event_name: 'BeforeAgent', prompt: 'fix the bug in login',
     cwd: projectG7, session_id: 's1',
   }, { cwd: projectG7 });
   const recOut = JSON.parse(rec.stdout || '{}');
   const injected = recOut.hookSpecificOutput && recOut.hookSpecificOutput.additionalContext || '';
-  check('G7f e2e: branch/worktree prompt surfaces slice-it through the gemini adapter',
-    rec.status === 0 && /slice-it/.test(injected) && !/fixture body never injected/.test(injected),
+  check('G7f e2e: mandatory prompt surfaces inline fallback through the gemini adapter',
+    rec.status === 0 && /inline fallback/i.test(injected) && /root-cause/.test(injected),
     `status=${rec.status} out=${(rec.stdout || '').slice(0, 250)}`);
   check('G7g e2e: hookEventName is the gemini event end to end',
     recOut.hookSpecificOutput && recOut.hookSpecificOutput.hookEventName === 'BeforeAgent',
@@ -206,7 +190,7 @@ try {
     hook_event_name: 'BeforeAgent', prompt: 'what is the weather like today',
     cwd: projectG7, session_id: 's1',
   }, { cwd: projectG7 });
-  check('G7h e2e: neutral prompt stays silent', neutral.status === 0 && !(neutral.stdout || '').includes('slice-it'),
+  check('G7h e2e: neutral prompt stays silent', neutral.status === 0 && !(neutral.stdout || '').includes('inline fallback'),
     `out=${(neutral.stdout || '').slice(0, 150)}`);
 } finally {
   rmSync(projectG7, { recursive: true, force: true });

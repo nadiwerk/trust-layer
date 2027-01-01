@@ -17,7 +17,6 @@ import { resolveFloor } from './doctor-checks.mjs';
 import { preCommitScript, commitMsgScript } from './trust-layer-hooks.mjs';
 import { verifyPayloadIntegrity } from './trust-layer-integrity.mjs';
 import { runOverlayChecks } from './doctor-runtime-checks.mjs';
-import { defaultSkillRoots, scanSkillDirs } from './skill-registry.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE_SCRIPTS = HERE;
@@ -308,13 +307,6 @@ export async function runTrustLayerDoctor({ cwd, pass, warn, fail }) {
     warn,
     fail: (msg) => block('overlay', msg),
   });
-
-  try {
-    const found = scanSkillDirs(defaultSkillRoots({ projectDir: project }));
-    pass(`user-owned skill scan: ${found.length} skill(s) found (read-only; none bundled or modified)`);
-  } catch {
-    warn('user-owned skill scan skipped — roots unreadable; no skill files were written');
-  }
 
   if (!blockers.length) pass('trust-layer core active without bundling any skill files');
   return emptyReadiness(rows, blockers);

@@ -3,11 +3,6 @@ const __discCore = createDisciplineCore(__E, __node, {
   traceBeforeParts: true,
   settle: false,
   arming: false,
-  fallbackRoots: [
-    '~/.dsh/skills/setup-tna/references',
-    '~/.claude/skills/setup-tna/references',
-    '~/.agents/skills/setup-tna/references',
-  ],
   noticeIntro: 'MANDATORY DOMAIN DETECTED — trust-no-agent mandatory-gate flagged this request (keyword signal — verify, it is not proof of a violation):',
   evidenceTools: ['bash', 'pwsh', 'powershell', 'shell', 'exec_command', 'read', 'grep', 'glob', 'eval', 'terminal_send', 'terminal_open', 'str_replace_editor', 'edit', 'write'],
   settlementMode: 'warn',
@@ -28,10 +23,6 @@ function __dshCanonicalFloorText(cwd) {
   try {
     const candidates = [
       __node_path.join(__dshPluginDir, '..', '..', 'scripts', 'reinject.mjs'),
-      __node_path.join(__dshHome, '.dsh', 'skills', 'setup-tna', 'scripts', 'reinject.mjs'),
-      __node_path.join(__dshHome, '.dsh', 'skills', 'setup-tna', 'plugin', 'scripts', 'reinject.mjs'),
-      __node_path.join(__dshHome, '.claude', 'skills', 'setup-tna', 'scripts', 'reinject.mjs'),
-      __node_path.join(__dshHome, '.agents', 'skills', 'setup-tna', 'scripts', 'reinject.mjs'),
       __node_path.join(__dshHome, '.tna', 'plugin', 'scripts', 'reinject.mjs'),
     ];
     const sources = ['WORKFLOW.md', 'AGENTS.md']
@@ -159,9 +150,9 @@ function __dshCompletionNotice(claimText, messages, cwd) {
         '## receipts gate — completion claim with no verification in this turn',
         '',
         `The closing text asserts completion (matched: "${claim}"), but no tool call ran in`,
-        'this turn that could be its evidence. The `receipts` skill is explicit: the',
-        'verification command must run in THIS message — a run from an earlier message',
-        'proves nothing about the current state.',
+        'this turn that could be its evidence. The `receipts` inline contract requires fresh',
+        'verification output from THIS message — a run from an earlier message proves',
+        'nothing about the current state.',
         '',
         'Either run the proof command now and cite its output, or state plainly which part',
         'is unverified and why the claim still holds.',
@@ -196,8 +187,6 @@ export function apply(ctx) {
         const prompt = __dshLastUserText(messages);
         const notice = __discCore.buildPromptNotice(prompt);
         if (notice !== null) parts.push(notice);
-        const recommendation = __discCore.skillRecommendationText(prompt, cwd, __discCore.mandatoryHits(prompt));
-        if (recommendation) parts.push(recommendation);
       }
       const claimText = __dshLastAssistantText(messages);
       if (claimText !== '') {

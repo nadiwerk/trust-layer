@@ -16,7 +16,7 @@
  * Expected values are hand-written from intent, never from observed output.
  * Run: node scripts/tna-parity-v2.test.mjs   (exit 0 = green)
  */
-import { mkdtempSync, mkdirSync, writeFileSync, statSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, statSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -82,14 +82,6 @@ if (pg) {
   const { default: pluginP } = await import(plug('index.js'));
   let promptCb;
   const promptDir = mkdtempSync(join(tmpdir(), 'tna-parity-prompt-'));
-  const sliceDir = join(promptDir, '.agents', 'skills', 'slice-it');
-  mkdirSync(sliceDir, { recursive: true });
-  writeFileSync(join(sliceDir, 'SKILL.md'), `---
-name: slice-it
-description: Use when splitting work into tickets, creating branches, creating worktrees, starting full/loop work, or 'slice this work' — propose the split table before file changes.
----
-Classify says what kind of work this is; this body must never be injected wholesale.
-`);
   // Stable-line seam (F9 port): the prompt surface is chat.message — output.parts
   // carries the mutable text parts.
   const hooksP = await pluginP.server({ directory: promptDir, worktree: promptDir });
@@ -105,34 +97,31 @@ Classify says what kind of work this is; this body must never be injected wholes
     check('A10 prompt hook injects the flagged instruction into the draft', /<tna-mandatory\b/.test(draft.prompt.text), draft.prompt.text);
     const splitDraft = { prompt: { text: 'pecah pekerjaan ini jadi tiket', skills: [] }, metadata: {} };
     await promptCb(splitDraft);
-    check('A16 prompt hook names the relevant package-owned skill in text (never mutates skills — causes HTTP 500)', /slice-it/.test(splitDraft.prompt.text) && (splitDraft.prompt.skills ?? []).length === 0, JSON.stringify({ text: splitDraft.prompt.text?.slice(-160), skills: splitDraft.prompt.skills }));
+    check('A16 unclassified prompt stays unchanged and never mutates skills',
+      splitDraft.prompt.text === 'pecah pekerjaan ini jadi tiket' && (splitDraft.prompt.skills ?? []).length === 0,
+      JSON.stringify({ text: splitDraft.prompt.text?.slice(-160), skills: splitDraft.prompt.skills }));
     const branchDraft = { prompt: { text: 'buat branch dan worktree untuk fitur ini' }, metadata: {} };
     await promptCb(branchDraft);
-    check('A18 prompt hook injects registry-driven lifecycle recommendation', /skill recommendations/i.test(branchDraft.prompt.text) && /slice-it/.test(branchDraft.prompt.text), branchDraft.prompt.text);
-    check('A19 registry recommendation carries no skill body or path', !/Classify says|SKILL\.md|\.agents[\/]skills/.test(branchDraft.prompt.text), branchDraft.prompt.text);
-    const advisory = branchDraft.prompt.text.match(/trust-no-agent skill recommendations[\s\S]*$/)?.[0] ?? '';
-    check('A20 registry recommendation block stays inside its strict budget', advisory.length > 0 && advisory.length <= 500, `len=${advisory.length}`);
-    const beforeRetry = branchDraft.prompt.text;
-    await promptCb(branchDraft);
-    check('A21 registry recommendation is retry-safe/idempotent', branchDraft.prompt.text === beforeRetry, branchDraft.prompt.text);
+    check('A18 branch/worktree prompt carries no recommendation or stack',
+      branchDraft.prompt.text === 'buat branch dan worktree untuk fitur ini'
+        && !/<tna-skill-rec>|<tna-stack>/.test(branchDraft.prompt.text), branchDraft.prompt.text);
+    const mandatoryDraft = { prompt: { text: 'write a test for the parser bug' }, metadata: {} };
+    await promptCb(mandatoryDraft);
+    check('A19 mandatory prompt injects inline fallback without skill paths',
+      /inline fallback/i.test(mandatoryDraft.prompt.text) && !/SKILL\.md|\.agents[\/]skills/.test(mandatoryDraft.prompt.text),
+      mandatoryDraft.prompt.text);
+    check('A20 mandatory inline block stays inside its strict budget',
+      /<tna-mandatory/.test(mandatoryDraft.prompt.text) && mandatoryDraft.prompt.text.length <= 600,
+      `len=${mandatoryDraft.prompt.text.length}`);
+    const beforeRetry = mandatoryDraft.prompt.text;
+    await promptCb(mandatoryDraft);
+    check('A21 mandatory decoration is retry-safe/idempotent', mandatoryDraft.prompt.text === beforeRetry, mandatoryDraft.prompt.text);
   }
 }
 
-// ---- A1b. Automatic stack-skill selection (per-prompt routing; external names never ship)
+// ---- A1b. Automatic stack-skill selection is removed (inline contracts only)
 const ss = await import(plug('stack-select.mjs')).catch(() => null);
-check('A11 stack-select module exists', !!ss && typeof ss.stackSkillsForPrompt === 'function');
-if (ss && typeof ss.stackSkillsForPrompt === 'function') {
-  check('A12 split prompt selects package-owned slice-it', ss.stackSkillsForPrompt('pecah pekerjaan ini jadi tiket').includes('slice-it'));
-  check('A13 PR prompt selects nothing — PR routing lives in the adopter local seam', ss.stackSkillsForPrompt('Tolong buat PR ini').length === 0);
-  check('A14 delegation prompt selects nothing — external skills are never defaults', ss.stackSkillsForPrompt('boleh delegasi ke subagent?').length === 0);
-  check('A15 unrelated prompt selects nothing', ss.stackSkillsForPrompt('buka halaman settings').length === 0);
-  if (ss.RULES) {
-    const owned = new Set();
-    const walk = (dir) => { for (const e of readdirSync(dir, { withFileTypes: true })) { const p = join(dir, e.name); if (e.isDirectory()) walk(p); else if (e.name === 'SKILL.md') owned.add(dir.split(/[\\/]/).pop()); } };
-    walk(fileURLToPath(new URL('../skills', import.meta.url)));
-    check('A17 every RULES entry routes only to skills this package ships', ss.RULES.every(([, names]) => names.every((n) => owned.has(n))), JSON.stringify(ss.RULES.flatMap(([, n]) => n).filter((n) => !owned.has(n))));
-  }
-}
+check('A11 stack-select module is removed from the OpenCode plugin', ss === null);
 
 // ---- A2. Receipt 4-block check on commit (Claude receipt-gate parity)
 const rc = await import(plug('receipt-check.mjs')).catch(() => null);
@@ -167,24 +156,9 @@ if (rc) {
   // the allow arm they covered is pinned end-to-end in tna-gate-v2 (C1/F1).
 }
 
-// ---- C. Four stacks installed on OpenCode (Claude four-stacks parity)
+// ---- C. Stack availability gate removed (inline contracts need no skill tree)
 const sg = await import(plug('stacks-gate.mjs')).catch(() => null);
-check('C stacks-gate module exists', !!sg && typeof sg.stacksVerdict === 'function');
-if (sg) {
-  const empty = mkdtempSync(join(tmpdir(), 'tna-stacks-empty-'));
-  const ev = sg.stacksVerdict(empty);
-  check('C2 upstream ships no external requirement — empty default list passes even an empty dir', ev.required.length === 0 && ev.ok === true, JSON.stringify(ev));
-  const fullDir = mkdtempSync(join(tmpdir(), 'tna-stacks-full-'));
-  const adopterRequired = ['adopter-skill-a', 'adopter-skill-b'];
-  mkdirSync(join(fullDir, 'adopter-skill-a'));
-  writeFileSync(join(fullDir, 'adopter-skill-a', 'SKILL.md'), `---\nname: adopter-skill-a\n---\n`);
-  const partial = sg.stacksVerdict(fullDir, adopterRequired);
-  check('C3 adopter-supplied requirement reports exactly the missing skill', partial.ok === false && partial.missing.length === 1 && partial.missing[0] === 'adopter-skill-b', JSON.stringify(partial));
-  mkdirSync(join(fullDir, 'adopter-skill-b'));
-  writeFileSync(join(fullDir, 'adopter-skill-b', 'SKILL.md'), `---\nname: adopter-skill-b\n---\n`);
-  const ok = sg.stacksVerdict(fullDir, adopterRequired);
-  check('C4 complete adopter list passes', ok.ok === true && ok.missing.length === 0, JSON.stringify(ok));
-}
+check('C stacks-gate module is removed from the OpenCode plugin', sg === null);
 
 // ---- D. Restore-tooling decision guard (Claude SessionStart parity)
 const rg = await import(plug('restore-guard.mjs')).catch(() => null);

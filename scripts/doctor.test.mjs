@@ -12,7 +12,7 @@
  */
 import { checkStarve, checkStale } from './corrective-tier.mjs';
 import { ledgerVerdict } from './ledger-audit.mjs';
-import { hookVerdict, pickLedgerPath, blindSpotWarning, gateVerdict, manifestVerdict, gateFindingVerdict, extractHookTargets, hookTargetVerdict, floorVerdict, resolveFloor, adapterVerdict, overlayVerdict, grandfatherVerdict, rollupLedgerFindings, resolveHooksDir, shimHookVerdict, SHIM_SIGNATURE, collectPayloadPairs } from './doctor-checks.mjs';
+import { hookVerdict, pickLedgerPath, blindSpotWarning, gateVerdict, manifestVerdict, gateFindingVerdict, extractHookTargets, hookTargetVerdict, floorVerdict, resolveFloor, adapterVerdict, overlayVerdict, grandfatherVerdict, rollupLedgerFindings, resolveHooksDir, shimHookVerdict, SHIM_SIGNATURE } from './doctor-checks.mjs';
 import { existsSync, readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, cpSync, chmodSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,7 +52,6 @@ const doctorSurfaceSource = () => [
   'doctor.mjs',
   'doctor-report.mjs',
   'doctor-structure-checks.mjs',
-  'doctor-skill-checks.mjs',
   'doctor-ledger-checks.mjs',
   'doctor-runtime-checks.mjs',
   'doctor-readiness.mjs',
@@ -1122,33 +1121,11 @@ exec node scripts/tna-ci.mjs`;
 }
 
 
-// ---- BC: byte currency across the whole payload (ticket 9 v1.1.0, G3) ----
-// Measured 2026-12-08: doctor reported "plugin current (v0.1.71)" on the
-// version label while byte comparison proved the installed payload carried
-// pre-rebirth skill prose (root-cause 6463B installed vs 6619B canonical).
-// The four-file fixed rel list never looked at prose. The collector must
-// walk the shipped tree and compare every file present in both.
+// ---- BC. Doctor no longer compares bundled skill payload copies ----
 {
-  const fx = mkdtempSync(join(tmpdir(), 'tna-bc-'));
-  const shipped = join(fx, 'shipped');
-  const installed = join(fx, 'installed');
-  for (const base of [shipped, installed]) {
-    mkdirSync(join(base, 'skills', 'engineering', 'root-cause'), { recursive: true });
-    mkdirSync(join(base, 'scripts'), { recursive: true });
-  }
-  writeFileSync(join(shipped, 'skills', 'engineering', 'root-cause', 'SKILL.md'), 'canonical prose v2');
-  writeFileSync(join(installed, 'skills', 'engineering', 'root-cause', 'SKILL.md'), 'stale prose v1');
-  writeFileSync(join(shipped, 'scripts', 'onboarding.mjs'), 'same-bytes');
-  writeFileSync(join(installed, 'scripts', 'onboarding.mjs'), 'same-bytes');
-  // a file present only in shipped (not yet installed) must not count as drift
-  writeFileSync(join(shipped, 'scripts', 'new-file.mjs'), 'new');
-  const pairs = collectPayloadPairs({ shippedRoot: shipped, installedRoot: installed });
-  const drift = pairs.filter((x) => x.state === 'drift');
-  const current = pairs.filter((x) => x.state === 'current');
-  check('BC1 prose drift is surfaced byte-wise', drift.length === 1 && /root-cause/.test(drift[0].installed.split(String.fromCharCode(92)).join('/')), JSON.stringify(pairs));
-  check('BC2 byte-identical files are current', current.length === 1 && /onboarding/.test(current[0].installed.split(String.fromCharCode(92)).join('/')), JSON.stringify(pairs));
-  check('BC3 files missing from the install are not graded drift', !pairs.some((x) => /new-file/.test(x.installed)), JSON.stringify(pairs));
-  rmSync(fx, { recursive: true, force: true });
+  const checks = await import('./doctor-checks.mjs');
+  check('BC1 skill payload drift verdict is removed from doctor',
+    checks.payloadDriftVerdict === undefined && checks.collectPayloadPairs === undefined);
 }
 
 
@@ -1216,7 +1193,6 @@ exec node scripts/tna-ci.mjs`;
     ROOT: fileURLToPath(new URL('..', import.meta.url)),
     repoMode: false,
     hooksWired: false,
-    skillsFound: false,
     pass: (m) => passesStale.push(m),
     warn: (m) => warnsStale.push(m),
     fail: () => {},

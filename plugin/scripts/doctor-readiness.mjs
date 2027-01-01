@@ -9,14 +9,12 @@
  * exported run/check seams are the only mechanical additions. No behavior
  * change is intended or permitted here.
  */
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { codexHome } from './codex-readiness.mjs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { createHash } from 'node:crypto';
 import { detectHarness, detectInstalledAdapters, parseStamp } from './onboarding.mjs';
 import { buildHarnessReadinessMatrix, renderHarnessReadinessMatrix, reportAdapterState } from './harness-readiness-matrix.mjs';
-import { payloadDriftVerdict, installedPluginVerdict, collectPayloadPairs } from './doctor-checks.mjs';
+import { installedPluginVerdict } from './doctor-checks.mjs';
 
 export function runHarnessReadiness({ cwd, pass, warn, gateHookAdapterSelfTest }) {
 // ---- AD. Per-harness adapter state (C10, 2026-10-25) ----
@@ -60,69 +58,6 @@ let liveHostProof = { state: 'unattested', reason: 'no live harness-session proo
 }
 
   return { readinessRows, readinessMatrix, liveHostProof };
-}
-
-export function checkPayloadFreshness({ cwd, ROOT, pass, warn }) {
-// ---- PL. Installed skill payload freshness (C11, omp fix-list #3) ----
-// The payload under ~/.agents/skills/setup-tna (and each harness's skills dir) is
-// what a FRESH install copies from. Doctor used to PASS on the live adapters
-// while that payload shipped a pre-2026-10-25 veto with no recorder — a wall for
-// anyone who followed the skill's own instruction.
-{
-  const payloadPairs = [];
-  const home = homedir();
-  const shippedRoot = join(ROOT, 'skills', 'meta', 'setup-tna');
-  const installedRoots = [
-    join(home, '.agents', 'skills', 'setup-tna'),
-    join(home, '.omp', 'agent', 'skills', 'setup-tna'),
-    join(home, '.pi', 'agent', 'skills', 'setup-tna'),
-    join(home, '.claude', 'skills', 'setup-tna'),
-    join(home, '.dsh', 'skills', 'setup-tna'),
-    // P1-1 (2026-12-22): mirrors that fresh installs copy from were outside
-    // this scope — codex/opencode user dirs, the project-local copy, and the
-    // Droid claude-shape marketplace + installed cache payloads.
-    join(codexHome(), 'skills', 'setup-tna'),
-    join(home, '.config', 'opencode', 'skills', 'setup-tna'),
-    join(cwd, '.agents', 'skills', 'setup-tna'),
-    join(cwd, '.claude', 'skills', 'setup-tna'),
-    join(cwd, '.opencode', 'skills', 'setup-tna'),
-  ];
-  try {
-    for (const mkt of readdirSync(join(home, '.tna', 'marketplaces'), { withFileTypes: true })) {
-      if (mkt.isDirectory()) installedRoots.push(join(home, '.tna', 'marketplaces', mkt.name, 'payload', 'skills', 'setup-tna'));
-    }
-  } catch { /* no marketplaces dir */ }
-  try {
-    const droidCache = join(home, '.factory', 'plugins', 'cache');
-    for (const vendor of readdirSync(droidCache, { withFileTypes: true })) {
-      if (!vendor.isDirectory() || !vendor.name.includes('trust-no-agent')) continue;
-      const vendorDir = join(droidCache, vendor.name);
-      for (const plugin of readdirSync(vendorDir, { withFileTypes: true })) {
-        if (!plugin.isDirectory()) continue;
-        const pluginDir = join(vendorDir, plugin.name);
-        for (const ver of readdirSync(pluginDir, { withFileTypes: true })) {
-          if (ver.isDirectory()) installedRoots.push(join(pluginDir, ver.name, 'skills', 'setup-tna'));
-        }
-      }
-    }
-  } catch { /* no droid cache */ }
-  const sha = (p) => {
-    try { return createHash('sha256').update(readFileSync(p)).digest('hex'); } catch { return ''; }
-  };
-  // Whole-tree byte currency (ticket 9, G3): the fixed four-file rel list
-  // never looked at skill prose, so a payload could sit a release behind on
-  // the version label's green face (measured 2026-12-08: root-cause 6463B
-  // installed vs 6619B canonical, doctor said current). Currency is a byte
-  // property — walk the shipped tree and grade every file present in both.
-  for (const root of installedRoots) {
-    if (!existsSync(root)) continue;
-    payloadPairs.push(...collectPayloadPairs({ shippedRoot, installedRoot: root }));
-  }
-  const pv = payloadDriftVerdict({ pairs: payloadPairs });
-  if (pv.level === 'warn') warn(pv.message);
-  else pass(pv.message);
-}
-
 }
 
 export function checkInstalledPluginFreshness({ ROOT, pass, warn }) {

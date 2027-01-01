@@ -36,9 +36,6 @@ jobs:
       - name: Eval consistency
         run: node scripts/eval.mjs
 
-      - name: Trigger-eval floor (skill descriptions)
-        run: node scripts/trigger-eval.mjs
-
       - name: Vacuous-success guard self-test
         run: node scripts/vacuous-success-guard.test.mjs
 
@@ -59,18 +56,6 @@ jobs:
 
       - name: T4 matrix attestation self-test
         run: node scripts/t4-matrix.test.mjs
-
-      - name: Skill-registry scanner self-test
-        run: node scripts/skill-registry.test.mjs
-
-      - name: Skill matcher self-test
-        run: node scripts/skill-matcher.test.mjs
-
-      - name: Skill recommendation formatter self-test
-        run: node scripts/skill-recommendation.test.mjs
-
-      - name: Skill recommendation security regression self-test
-        run: node scripts/skill-recommendation-security.test.mjs
 
       - name: Hook trust-boundary regression self-test
         run: node scripts/hook-trust-boundary.test.mjs
@@ -128,9 +113,6 @@ jobs:
 
       - name: Declared calibration run
         run: node scripts/eval-kappa.mjs --labels evals/agentic/labels/2026-12-20-declared.jsonl
-
-      - name: Skill arm self-test
-        run: node scripts/skill-arm.test.mjs
 
       - name: Eval results gate self-test
         run: node scripts/eval-gate.test.mjs
@@ -230,8 +212,6 @@ jobs:
         run: node scripts/automation-lint.test.mjs
       - name: orchestrator brief gate self-test
         run: node scripts/orchestrator-brief.test.mjs
-      - name: stack select self-test
-        run: node scripts/stack-select.test.mjs
       - name: slice-it skill self-test
         run: node scripts/slice-it.test.mjs
       - name: coverage check

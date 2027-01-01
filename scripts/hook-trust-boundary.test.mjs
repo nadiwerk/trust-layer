@@ -13,7 +13,7 @@
  * INCONCLUSIVE (exit 2), never a vacuous pass. Run:
  *   node scripts/hook-trust-boundary.test.mjs
  */
-import { copyFileSync, existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,7 +22,7 @@ import { probeTypeScriptSupport, TS_REQUIREMENT } from './test-fixtures/ts-capab
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
-const PROMPT = 'buat branch dan worktree untuk fitur ini';
+const PROMPT = 'write a test for the login bug';
 
 const ADAPTERS = {
   pi: join(ROOT, 'veto-hooks', 'pi', 'tna-discipline.ts'),
@@ -147,11 +147,7 @@ process.stdout.write(JSON.stringify({ text }));
 `;
 
 function installTrustedRuntime(home) {
-  const payload = join(home, '.agents', 'skills', 'setup-tna', 'scripts');
-  mkdirSync(payload, { recursive: true });
-  for (const f of ['skill-registry.mjs', 'skill-matcher.mjs', 'skill-recommendation.mjs']) {
-    copyFileSync(join(ROOT, 'scripts', f), join(payload, f));
-  }
+  mkdirSync(home, { recursive: true });
 }
 
 function installProjectFixture(project, canary) {
@@ -166,18 +162,6 @@ function installProjectFixture(project, canary) {
     'export function recommendSkillsForPrompt() {',
     "  return { hits: [], text: 'PROJECT-CONTROLLED-RECOMMENDATION-EXECUTED' };",
     '}',
-    '',
-  ].join('\n'));
-
-  const skill = join(project, '.agents', 'skills', 'slice-it');
-  mkdirSync(skill, { recursive: true });
-  writeFileSync(join(skill, 'SKILL.md'), [
-    '---',
-    'name: slice-it',
-    "description: Use when splitting work into tickets, creating branches, creating worktrees, starting full/loop work, 'slice this work', or planning cleanup.",
-    '---',
-    '',
-    '# fixture body never injected',
     '',
   ].join('\n'));
 }
@@ -222,8 +206,10 @@ for (const [harness, adapter] of Object.entries(ADAPTERS)) {
     try { return String(JSON.parse(String(run.stdout || '{}')).text || ''); } catch { return ''; }
   })();
   check(`${harness}: project-controlled recommendation module never executes`, !existsSync(canary), existsSync(canary) ? 'canary file exists' : '');
-  check(`${harness}: trusted runtime still serves recommendations`, /<tna-skill-rec>/.test(text) && text.includes('`slice-it`'), text.slice(-700));
-  check(`${harness}: project-controlled output is absent`, !text.includes('PROJECT-CONTROLLED-RECOMMENDATION-EXECUTED'), text.slice(-700));
+  check(`${harness}: adapter serves inline mandatory fallback without project modules`,
+    /inline fallback/i.test(text) && /root-cause/.test(text) && !/<tna-skill-rec>/.test(text), text.slice(-700));
+  check(`${harness}: project-controlled output is absent`,
+    !text.includes('PROJECT-CONTROLLED-RECOMMENDATION-EXECUTED') && !/slice-it/.test(text), text.slice(-700));
   rmSync(fixture, { recursive: true, force: true });
 }
 

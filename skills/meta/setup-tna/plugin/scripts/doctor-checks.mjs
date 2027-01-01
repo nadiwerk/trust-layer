@@ -30,9 +30,8 @@
  *
  * @returns {{level: 'pass'|'warn'|'fail', message: string}}
  */
-import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createHash } from 'node:crypto';
 
 import { resolve as resolvePath } from 'node:path';
 
@@ -351,93 +350,6 @@ export function adapterVerdict({ harness = 'unknown', adapters = [] } = {}) {
 }
 
 /**
- * C11 — is the INSTALLED skill payload current? (omp fix-list #3, 2026-10-25.)
- *
- * The payload under `~/.agents/skills/setup-tna/` (and `~/.omp/agent/skills/`)
- * is what a fresh install actually copies from. Measured: it held a 3382-byte
- * `tna-veto.ts` from before 2026-10-25 (only `toolName === "bash"`, no recorder)
- * and an `onboarding.mjs` with no `--refresh`, while doctor PASSed on the live
- * adapters and said nothing about the payload the NEXT install would use. An
- * adopter following the skill's own instruction therefore got a veto that could
- * never open — a wall, not a gate.
- *
- * WARN, never fail: the live install may be perfectly current; what is stale is
- * the distribution copy. The repair is a sync, which writes to a shared dir and
- * is the operator's decision.
- *
- * @param {{pairs?: Array<{installed: string, state: 'current'|'drift'|'missing', installedHash?: string, shippedHash?: string}>}} input
- * @returns {{level: 'pass'|'warn', message: string}}
- */
-/** The install root of a payload file — the path through its `setup-tna` dir. */
-function payloadRootOf(installed) {
-  const m = /^(.*?setup-tna)[\\/]/.exec(String(installed).replace(/\\/g, '/'));
-  return m ? m[1] : String(installed);
-}
-
-/**
- * Byte currency across the WHOLE payload (ticket 9 v1.1.0, G3) — the
- * pre-ticket-9 check compared four fixed enforcement files, so skill prose
- * could sit a release behind while doctor reported the version label as
- * current (measured 2026-12-08: root-cause 6463B installed vs 6619B
- * canonical, doctor green). Currency is a byte property, not a version
- * property: walk the shipped tree, and for every file that exists in both,
- * grade current/drift by hash. Files present only in shipped are NOT drift
- * — a partial install is a different finding than a stale one; files
- * present only in the install are local additions, equally not drift.
- *
- * Cost bound: the shipped tree is ~115 files / 1.3MB — hashing it per
- * installed root is noise next to the rest of the doctor suite.
- */
-export function collectPayloadPairs({ shippedRoot, installedRoot }) {
-  const pairs = [];
-  const sha = (p) => {
-    try { return createHash('sha256').update(readFileSync(p)).digest('hex'); } catch { return ''; }
-  };
-  const walk = (dir, rel) => {
-    let entries = [];
-    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    for (const e of entries) {
-      const r = rel ? rel + '/' + e.name : e.name;
-      if (e.isDirectory()) { walk(join(dir, e.name), r); continue; }
-      if (!e.isFile()) continue;
-      const installed = join(installedRoot, ...r.split('/'));
-      if (!existsSync(installed)) continue;
-      const a = sha(installed);
-      const b = sha(join(dir, e.name));
-      pairs.push({ installed, state: a === b ? 'current' : 'drift', installedHash: a.slice(0, 12), shippedHash: b.slice(0, 12) });
-    }
-  };
-  walk(shippedRoot, '');
-  return pairs;
-}
-
-export function payloadDriftVerdict({ pairs = [] } = {}) {
-  if (!pairs.length) {
-    return { level: 'pass', message: 'installed skill payload: not present on this machine (nothing to compare)' };
-  }
-  const bad = pairs.filter((p) => p.state !== 'current');
-  if (!bad.length) {
-    return { level: 'pass', message: `installed skill payload: ${pairs.length} file(s) current` };
-  }
-  // Sync-offer (T6, 2026-11-29): group drift by install root so the repair
-  // names each stale location — a single generic line sent the operator
-  // hunting across every skills dir on the machine.
-  const byRoot = new Map();
-  for (const p of bad) {
-    const root = payloadRootOf(p.installed);
-    if (!byRoot.has(root)) byRoot.set(root, []);
-    byRoot.get(root).push(p.installed);
-  }
-  const names = bad.slice(0, 3).map((p) => p.installed).join(', ');
-  const repairs = [...byRoot.entries()].map(([root, files]) =>
-    `Repair: re-copy skills/meta/setup-tna/ over ${root} from a trust-no-agent checkout (${files.length} file(s) stale)`);
-  return {
-    level: 'warn',
-    message: `installed skill payload is STALE at ${byRoot.size} location(s) (${bad.length} of ${pairs.length} file(s)): ${names}${bad.length > 3 ? ', …' : ''} — an install from this payload would copy an old adapter. ${repairs.join('; ')}, then re-run node scripts/onboarding.mjs --refresh.`,
-  };
-}
-
-/**
  * C12 — the REAL installed Claude Code plugin, compared to the repo version.
  * (audit-run-blockers #9, measured 2026-10-25.)
  *
@@ -475,9 +387,9 @@ export function installedPluginVerdict({ repoVersion = '', installed = [] } = {}
  * fail, so the update never reddens a machine that already works. A fresh
  * tree (no stamp, no working signal) is silent.
  */
-export function grandfatherVerdict({ hooksWired = false, skillsFound = false } = {}) {
-  if (hooksWired || skillsFound)
-    return { level: 'warn', message: 'type /setup-tna in your chat session to onboard (terminal fallback: node scripts/onboarding.mjs) — a working install has no consent stamp yet' };
+export function grandfatherVerdict({ hooksWired = false } = {}) {
+  if (hooksWired)
+    return { level: 'warn', message: 'a working install has no consent stamp yet — run node scripts/onboarding.mjs to record consent' };
   return { level: 'pass', message: 'no onboarding stamp and no working-install signal (fresh tree)' };
 }
 

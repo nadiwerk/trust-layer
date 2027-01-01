@@ -106,14 +106,10 @@ const PAYLOAD_MAP = [
   // resolve by sibling name.
   ['scripts/doctor-report.mjs', join(ROOT, 'scripts', 'doctor-report.mjs')],
   ['scripts/doctor-structure-checks.mjs', join(ROOT, 'scripts', 'doctor-structure-checks.mjs')],
-  ['scripts/doctor-skill-checks.mjs', join(ROOT, 'scripts', 'doctor-skill-checks.mjs')],
   ['scripts/doctor-ledger-checks.mjs', join(ROOT, 'scripts', 'doctor-ledger-checks.mjs')],
   ['scripts/doctor-runtime-checks.mjs', join(ROOT, 'scripts', 'doctor-runtime-checks.mjs')],
   ['scripts/doctor-readiness.mjs', join(ROOT, 'scripts', 'doctor-readiness.mjs')],
   ['scripts/mandatory-gate.mjs', join(ROOT, 'scripts', 'mandatory-gate.mjs')],
-  ['scripts/skill-matcher.mjs', join(ROOT, 'scripts', 'skill-matcher.mjs')],
-  ['scripts/skill-registry.mjs', join(ROOT, 'scripts', 'skill-registry.mjs')],
-  ['scripts/skill-recommendation.mjs', join(ROOT, 'scripts', 'skill-recommendation.mjs')],
   ['scripts/evidence-binding.mjs', join(ROOT, 'scripts', 'evidence-binding.mjs')],
   ['scripts/receipt-contract.mjs', join(ROOT, 'scripts', 'receipt-contract.mjs')],
   ['.opencode/plugins/tna-gate/evidence-binding.mjs', join(ROOT, 'scripts', 'evidence-binding.mjs')],
@@ -228,7 +224,6 @@ const PAYLOAD_MAP = [
   // load exactly when its diagnosis matters.
   ['plugin/scripts/doctor-report.mjs', join(ROOT, 'scripts', 'doctor-report.mjs')],
   ['plugin/scripts/doctor-structure-checks.mjs', join(ROOT, 'scripts', 'doctor-structure-checks.mjs')],
-  ['plugin/scripts/doctor-skill-checks.mjs', join(ROOT, 'scripts', 'doctor-skill-checks.mjs')],
   ['plugin/scripts/doctor-ledger-checks.mjs', join(ROOT, 'scripts', 'doctor-ledger-checks.mjs')],
   ['plugin/scripts/doctor-runtime-checks.mjs', join(ROOT, 'scripts', 'doctor-runtime-checks.mjs')],
   ['plugin/scripts/doctor-readiness.mjs', join(ROOT, 'scripts', 'doctor-readiness.mjs')],
@@ -238,9 +233,6 @@ const PAYLOAD_MAP = [
   ['plugin/scripts/corrective-tier.mjs', join(ROOT, 'scripts', 'corrective-tier.mjs')],
   ['plugin/scripts/ledger-audit.mjs', join(ROOT, 'scripts', 'ledger-audit.mjs')],
   ['plugin/scripts/mandatory-gate.mjs', join(ROOT, 'scripts', 'mandatory-gate.mjs')],
-  ['plugin/scripts/skill-matcher.mjs', join(ROOT, 'scripts', 'skill-matcher.mjs')],
-  ['plugin/scripts/skill-registry.mjs', join(ROOT, 'scripts', 'skill-registry.mjs')],
-  ['plugin/scripts/skill-recommendation.mjs', join(ROOT, 'scripts', 'skill-recommendation.mjs')],
 ];
 
 // Modules shared by plugin/scripts and scripts/ are paired — one forgotten

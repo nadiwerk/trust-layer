@@ -1,8 +1,8 @@
 {
-  "scripts": 139,
-  "lines": 30608,
+  "scripts": 129,
+  "lines": 28955,
   "updated": "2027-01-01",
-  "reason": "doctor payload mode skips bundled skill checks without requiring extra lines",
+  "reason": "Ticket 2 removed skill-only modules and tests",
   "history": [
     {
       "date": "2026-12-27",
@@ -271,6 +271,18 @@
         "lines": 30608
       },
       "reason": "doctor payload mode skips bundled skill checks without requiring extra lines"
+    },
+    {
+      "date": "2027-01-01",
+      "from": {
+        "scripts": 139,
+        "lines": 30608
+      },
+      "to": {
+        "scripts": 129,
+        "lines": 28955
+      },
+      "reason": "Ticket 2 removed skill-only modules and tests"
     }
   ]
 }

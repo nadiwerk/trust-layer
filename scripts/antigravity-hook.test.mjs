@@ -19,7 +19,7 @@
  * Exit 0 = every expectation holds. Exit 1 = adapter drift or a gap.
  */
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -203,13 +203,13 @@ try {
 
 {
   const ctx = JSON.stringify({ hookSpecificOutput: {
-    hookEventName: 'UserPromptSubmit', additionalContext: 'skill recommendations: slice-it',
+    hookEventName: 'UserPromptSubmit', additionalContext: 'inline fallback: root-cause',
   } });
   const t = translateChildOutput(ctx, 0, 'PreInvocation');
   const out = JSON.parse(t.stdout || '{}');
   const step = out.injectSteps && out.injectSteps[0];
   check('G8c additionalContext becomes an injectSteps systemMessage',
-    step && step.systemMessage && step.systemMessage.systemMessage === 'skill recommendations: slice-it',
+    step && step.systemMessage && step.systemMessage.systemMessage === 'inline fallback: root-cause',
     t.stdout.slice(0, 220));
   check('G8d output carries no unknown top-level keys (strict schema)',
     out && Object.keys(out).every((k) => ['injectSteps', 'terminationBehavior'].includes(k)),
@@ -222,32 +222,15 @@ try {
 
 const projectG8 = mkdtempSync(join(tmpdir(), 'agy-hook-g8-'));
 try {
-  const payloadDir = join(projectG8, '.agents', 'skills', 'setup-tna', 'scripts');
-  mkdirSync(payloadDir, { recursive: true });
-  for (const f of ['skill-registry.mjs', 'skill-matcher.mjs', 'skill-recommendation.mjs']) {
-    copyFileSync(join(ROOT, 'scripts', f), join(payloadDir, f));
-  }
-  const skillDir = join(projectG8, '.agents', 'skills', 'slice-it');
-  mkdirSync(skillDir, { recursive: true });
-  writeFileSync(join(skillDir, 'SKILL.md'), [
-    '---',
-    'name: slice-it',
-    "description: Use when splitting work into tickets, creating branches, creating worktrees, starting full/loop work, 'slice this work', or planning cleanup.",
-    '---',
-    '',
-    '# fixture body never injected',
-    '',
-  ].join(String.fromCharCode(10)));
-
   const turn = run({
     hookEventName: 'PreInvocation', invocationNum: 0,
-    lastUserInput: 'buat branch dan worktree untuk fitur ini',
+    lastUserInput: 'fix the bug in login',
     cwd: projectG8, conversationId: 'c1',
   }, { cwd: projectG8 });
   const turnOut = JSON.parse(turn.stdout || '{}');
   const injected = turnOut?.injectSteps?.[0]?.systemMessage?.systemMessage ?? '';
-  check('G8f e2e: turn-start prompt surfaces slice-it through the agy adapter',
-    turn.status === 0 && /slice-it/.test(injected) && !/fixture body never injected/.test(injected),
+  check('G8f e2e: turn-start mandatory prompt surfaces inline fallback through the agy adapter',
+    turn.status === 0 && /inline fallback/i.test(injected) && /root-cause/.test(injected),
     `status=${turn.status} out=${(turn.stdout || '').slice(0, 260)}`);
   check('G9a e2e: turn-start injection also carries the canonical discipline floor',
     /No acting until the user confirms shared understanding/.test(injected)
@@ -256,7 +239,7 @@ try {
 
   const mid = run({
     hookEventName: 'PreInvocation', invocationNum: 2,
-    lastUserInput: 'buat branch dan worktree untuk fitur ini',
+    lastUserInput: 'fix the bug in login',
     cwd: projectG8, conversationId: 'c1',
   }, { cwd: projectG8 });
   check('G8g e2e: mid-turn invocations are NOT re-injected (debounce per the contract)',
@@ -268,7 +251,7 @@ try {
     lastUserInput: 'what is the weather like today',
     cwd: projectG8, conversationId: 'c1',
   }, { cwd: projectG8 });
-  check('G8h e2e: a neutral prompt stays silent', neutral.status === 0 && !(neutral.stdout || '').includes('slice-it'),
+  check('G8h e2e: a neutral prompt gets no domain directive', neutral.status === 0 && !/mandatory-gate flagged|MANDATORY DOMAIN DETECTED/.test(neutral.stdout || ''),
     `out=${(neutral.stdout || '').slice(0, 150)}`);
   const neutralInjected = JSON.parse(neutral.stdout || '{}')?.injectSteps?.[0]?.systemMessage?.systemMessage ?? '';
   check('G9b e2e: a neutral turn-start still receives the canonical floor',
@@ -277,12 +260,12 @@ try {
 
   const noNum = run({
     hookEventName: 'PreInvocation',
-    lastUserInput: 'buat branch dan worktree untuk fitur ini',
+    lastUserInput: 'fix the bug in login',
     cwd: projectG8, conversationId: 'c1',
   }, { cwd: projectG8 });
   const noNumInjected = JSON.parse(noNum.stdout || '{}')?.injectSteps?.[0]?.systemMessage?.systemMessage ?? '';
   check('G9c e2e: PreInvocation without invocationNum fails safe to turn-start injection',
-    noNum.status === 0 && /slice-it/.test(noNumInjected)
+    noNum.status === 0 && /inline fallback/i.test(noNumInjected)
       && /No acting until the user confirms shared understanding/.test(noNumInjected),
     `status=${noNum.status} out=${(noNum.stdout || '').slice(0, 300)}`);
 } finally {

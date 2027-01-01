@@ -158,14 +158,16 @@ check('U1 the extension exports a default factory', typeof mod.default === 'func
     prompt: 'fix this failing test, it is broken',
   }, { cwd: dir });
   const testText = String(testPrompt?.message?.content ?? '');
-  check('V1 a bug/test prompt gets a LOAD directive', /expect-fail|root-cause/i.test(testText), testText.slice(-400));
+  check('V1 a bug/test prompt gets inline fallback directives',
+    /expect-fail|root-cause/i.test(testText) && /inline fallback/i.test(testText), testText.slice(-400));
 
   const [donePrompt] = await h.fire('before_agent_start', {
     systemPrompt: 'BASE',
     prompt: 'ship it, mark it done',
   }, { cwd: dir });
   const doneText = String(donePrompt?.message?.content ?? '');
-  check('V2 a completion prompt gets the receipts directive', /receipts/i.test(doneText), doneText.slice(-400));
+  check('V2 a completion prompt gets the receipts inline fallback',
+    /receipts/i.test(doneText) && /inline fallback/i.test(doneText), doneText.slice(-400));
 
   const h2 = makeHarness();
   mod.default(h2.pi);
@@ -226,7 +228,7 @@ check('U1 the extension exports a default factory', typeof mod.default === 'func
   rmSync(dir, { recursive: true, force: true });
 }
 
-// ---- V4. Registry recommendations reach the pi prompt seam ----
+// ---- V4. Inline prompt admission never reads project skill files ----
 {
   const dir = makeRepo();
   installRecommendationFixture(dir);
@@ -237,12 +239,16 @@ check('U1 the extension exports a default factory', typeof mod.default === 'func
     prompt: 'buat branch dan worktree untuk fitur ini',
   }, { cwd: dir });
   const text = String(result?.message?.content ?? '');
-  check('V4 pi surfaces the registry recommendation for a branch/worktree prompt',
-    /<tna-skill-rec>/.test(text) && /`slice-it`/.test(text), text.slice(-700));
-  check('V5 pi recommendation is names-only and budgeted',
-    !/fixture body never injected|SKILL\.md/.test(text) &&
-    (text.match(/trust-no-agent skill recommendations[\s\S]*$/)?.[0] ?? '').length <= 500,
-    text.slice(-700));
+  check('V4 branch/worktree prompt carries no registry recommendation',
+    !/<tna-skill-rec>|skill recommendations/i.test(text) && !/slice-it/.test(text), text.slice(-700));
+  const [mandatory] = await h.fire('before_agent_start', {
+    systemPrompt: 'BASE',
+    prompt: 'write a test for the parser bug',
+  }, { cwd: dir });
+  const mandatoryText = String(mandatory?.message?.content ?? '');
+  check('V5 mandatory prompt uses inline fallback and injects no skill body or path',
+    /inline fallback/i.test(mandatoryText) && !/fixture body never injected|SKILL\.md|\.agents[\/]skills/.test(mandatoryText),
+    mandatoryText.slice(-700));
 
   const h2 = makeHarness();
   mod.default(h2.pi);
@@ -251,8 +257,8 @@ check('U1 the extension exports a default factory', typeof mod.default === 'func
     prompt: 'what is the weather like today',
   }, { cwd: dir });
   const neutralText = String(neutral?.message?.content ?? '');
-  check('V6 pi neutral prompt carries no registry recommendation',
-    !/<tna-skill-rec>/.test(neutralText), neutralText.slice(-300));
+  check('V6 pi neutral prompt carries no recommendation or domain directive',
+    !/<tna-skill-rec>|MANDATORY DOMAIN DETECTED/i.test(neutralText), neutralText.slice(-300));
   rmSync(dir, { recursive: true, force: true });
 }
 

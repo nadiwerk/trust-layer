@@ -115,9 +115,9 @@ function ompMerge(original, handlerResult) {
     Array.isArray(merged2?.input?.tasks) && merged2.input.tasks.every((t) => /delegated-execution contract/i.test(String(t.task ?? ''))),
     JSON.stringify(merged2).slice(0, 200));
   const armText = String(merged1?.input?.task ?? '');
-  check('O1d the delegation arm names omp\'s installed skill root (~/.omp/agent/skills), not a stale .omo path',
-    /~\/\.omp\/agent\/skills\/<name>\/SKILL\.md/.test(armText) && !/~\/\.omo\//.test(armText),
-    armText.match(/MANDATORY skill files:[^\n]*/)?.[0] ?? armText.slice(0, 300));
+  check('O1d the delegation arm uses inline fallback contracts, not skill file paths',
+    /inline fallback/i.test(armText) && !/SKILL\.md|~\/\.omo\/|setup-tna/.test(armText),
+    armText.slice(0, 500));
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -271,10 +271,10 @@ function ompMerge(original, handlerResult) {
   const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-receipts-gate.ts')).href);
   const rootA = mkdtempSync(join(tmpdir(), 'tna-omp14-a-'));
   const rootB = mkdtempSync(join(tmpdir(), 'tna-omp14-b-'));
-  const cli = (root) => join(root, '.omp', 'agent', 'skills', 'setup-tna', 'plugin', 'scripts', 'settlement-cli.mjs');
+  const cli = (root) => join(root, '.trust', 'trust-layer', 'runtime', 'scripts', 'settlement-cli.mjs');
   const script = (allow, reason) => `process.stdin.resume(); let s = ''; process.stdin.on('data', (d) => { s += d; }); process.stdin.on('end', () => process.stdout.write(JSON.stringify({ allow: ${allow}, claim: 'Done.', reason: ${JSON.stringify(reason)} })));\n`;
-  mkdirSync(join(rootA, '.omp', 'agent', 'skills', 'setup-tna', 'plugin', 'scripts'), { recursive: true });
-  mkdirSync(join(rootB, '.omp', 'agent', 'skills', 'setup-tna', 'plugin', 'scripts'), { recursive: true });
+  mkdirSync(join(rootA, '.trust', 'trust-layer', 'runtime', 'scripts'), { recursive: true });
+  mkdirSync(join(rootB, '.trust', 'trust-layer', 'runtime', 'scripts'), { recursive: true });
   writeFileSync(cli(rootA), script(true, 'session cwd allowed'));
   writeFileSync(cli(rootB), script(false, 'wrong-cwd settlement'));
   const oldCwd = process.cwd();
@@ -350,7 +350,7 @@ function ompMerge(original, handlerResult) {
 }
 
 
-// ---- O12. Registry recommendations reach the omp prompt seam ----
+// ---- O12. omp prompt seam uses inline contracts, never project skill files ----
 {
   const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-discipline.ts')).href);
   const dir = mkdtempSync(join(tmpdir(), 'tna-omp-rec-'));
@@ -368,19 +368,19 @@ function ompMerge(original, handlerResult) {
   mod.default(h.pi);
   const r = await h.call('before_agent_start', { prompt: 'buat branch dan worktree untuk fitur ini' }, { cwd: dir });
   const text = String(r?.message?.content ?? '');
-  check('O12a omp surfaces the registry recommendation for a branch/worktree prompt',
-    /<tna-skill-rec>/.test(text) && /`slice-it`/.test(text), text.slice(-700));
-  const at = text.indexOf('trust-no-agent skill recommendations');
-  const advisory = at >= 0 ? text.slice(at) : '';
-  check('O12b omp recommendation is names-only and budgeted',
-    advisory.length > 0 && advisory.length <= 500 && !/fixture body never injected|SKILL\.md/.test(text),
-    `len=${advisory.length} :: ${text.slice(-500)}`);
+  check('O12a branch/worktree prompt carries no registry recommendation',
+    !/<tna-skill-rec>|skill recommendations/i.test(text) && !/slice-it/.test(text), text.slice(-700));
+  const mandatory = await h.call('before_agent_start', { prompt: 'write a test for the parser bug' }, { cwd: dir });
+  const mandatoryText = String(mandatory?.message?.content ?? '');
+  check('O12b mandatory prompt carries inline fallback without skill bodies or paths',
+    /inline fallback/i.test(mandatoryText) && !/fixture body never injected|SKILL\.md|\.agents[\/]skills/.test(mandatoryText),
+    mandatoryText.slice(-500));
 
   const h2 = makeHarness();
   mod.default(h2.pi);
   const neutral = await h2.call('before_agent_start', { prompt: 'what is the weather like today' }, { cwd: dir });
-  check('O12c omp neutral prompt carries no registry recommendation',
-    !/<tna-skill-rec>/.test(String(neutral?.message?.content ?? '')), String(neutral?.message?.content ?? '').slice(-300));
+  check('O12c omp neutral prompt carries no recommendation or domain directive',
+    !/<tna-skill-rec>|MANDATORY DOMAIN DETECTED/i.test(String(neutral?.message?.content ?? '')), String(neutral?.message?.content ?? '').slice(-300));
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -481,44 +481,11 @@ function ompMerge(original, handlerResult) {
   rmSync(dir, { recursive: true, force: true });
 }
 
-// ---- O3. The installed skill payload is not stale ----
-// Measured 2026-10-25 (fix-list #3): `~/.agents/skills/setup-tna/veto-hooks/omp/`
-// held ONLY a 3382-byte tna-veto.ts (pre-2026-10-25: `toolName !== "bash"`, no
-// recorder, no discipline adapter), and its onboarding.mjs was 32102 bytes with
-// no `--refresh`. An adopter following the official skill instruction therefore
-// installed a veto that could never OPEN. Doctor PASSed on the live adapters
-// while saying nothing about the payload the next install would use.
+// ---- O3. Doctor no longer carries bundled skill payload freshness ----
 {
-  const { payloadDriftVerdict } = await import(pathToFileURL(join(ROOT, 'scripts', 'doctor-checks.mjs')).href);
-  const stale = payloadDriftVerdict({
-    pairs: [{ installed: '/h/.agents/skills/setup-tna/veto-hooks/omp/tna-veto.ts', state: 'drift', installedHash: '9e143c540210', shippedHash: '391535585f0b' }],
-  });
-  check('O3a a stale installed payload is a WARN', stale.level === 'warn', JSON.stringify(stale));
-  check('O3b the message names the payload path and the refresh command',
-    /setup-tna/.test(stale.message) && /--refresh|sync-payloads/.test(stale.message), stale.message);
-
-  const current = payloadDriftVerdict({
-    pairs: [{ installed: '/h/.agents/skills/setup-tna/veto-hooks/omp/tna-veto.ts', state: 'current' }],
-  });
-  check('O3c a current payload passes', current.level === 'pass', JSON.stringify(current));
-
-  const none = payloadDriftVerdict({ pairs: [] });
-  check('O3d no installed payload is a pass (not installed here)', none.level === 'pass', JSON.stringify(none));
-
-  // T6 sync-offer (2026-11-29): a STALE warning that does not name WHICH install
-  // location is stale sends the operator hunting across 8 dirs. The verdict must
-  // group drift by install root and offer the repair per location.
-  const multi = payloadDriftVerdict({
-    pairs: [
-      { installed: '/h/.agents/skills/setup-tna/veto-hooks/omp/tna-veto.ts', state: 'drift', installedHash: 'a1', shippedHash: 'b1' },
-      { installed: '/h/.pi/agent/skills/setup-tna/scripts/onboarding.mjs', state: 'drift', installedHash: 'a2', shippedHash: 'b2' },
-      { installed: '/h/.dsh/skills/setup-tna/veto-hooks/omp/tna-veto.ts', state: 'current' },
-    ],
-  });
-  check('O3e a multi-location drift names each stale install root',
-    multi.level === 'warn' && /\.agents/.test(multi.message) && /\.pi/.test(multi.message), multi.message);
-  check('O3f the repair offer is per location, not one generic line',
-    (multi.message.match(/Repair:/g) || []).length >= 2, multi.message);
+  const checks = await import(pathToFileURL(join(ROOT, 'scripts', 'doctor-checks.mjs')).href);
+  check('O3a skill payload drift verdict is removed from doctor',
+    checks.payloadDriftVerdict === undefined && checks.collectPayloadPairs === undefined);
 }
 
 // ---- X. Enforcement-liveness beacon at session_start (2026-12-22) ----

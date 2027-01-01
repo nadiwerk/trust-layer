@@ -37,7 +37,7 @@ export async function runOverlayChecks({ cwd, pass, warn, fail }) {
   }
 }
 
-export async function runRuntimeChecks({ cwd, ROOT, repoMode, hooksWired, skillsFound, pass, warn, fail }) {
+export async function runRuntimeChecks({ cwd, ROOT, repoMode, hooksWired, pass, warn, fail }) {
 await runOverlayChecks({ cwd, pass, warn, fail });
 
 let gateHookAdapterSelfTest = 'not run';
@@ -94,7 +94,7 @@ let gateHookAdapterSelfTest = 'not run';
   let stamp = null;
   try { stamp = parseStamp(readFileSync(join(cwd, '.trust', 'onboarding.json'), 'utf8')); } catch { /* no stamp */ }
   if (!stamp) {
-    const gv = grandfatherVerdict({ hooksWired, skillsFound });
+    const gv = grandfatherVerdict({ hooksWired });
     if (gv.level === 'warn') warn(gv.message);
     else pass(gv.message);
   } else {

@@ -5,11 +5,10 @@
  * Exit 0 = all expectations hold. Exit 1 = checker behavior drift.
  *
  * Seam: checkCoverage(root) over a fixture tree — canonical skills under
- * skills/<cat>/<name>/, registries (trigger-eval TRIGGERS, doctor
- * FALLBACK_SKILLS, skills-lock.json, README skill tables), and mirror roots
- * (any `skills` dir holding >=1 canonical skill must hold all + per-skill
- * file superset). Boundary rule: a `skills` dir with ZERO canonical skills
- * is a warn, never an error (partial adopter installs are legitimate).
+ * skills/<cat>/<name>/, registries (skills-lock.json, README skill tables),
+ * and mirror roots (any `skills` dir holding >=1 canonical skill must hold
+ * all + per-skill file superset). Boundary rule: a `skills` dir with ZERO
+ * canonical skills is a warn, never an error.
  */
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -92,18 +91,6 @@ const base = () => {
   rmSync(root, { recursive: true, force: true });
 }
 
-// ---- E. Registry missing a skill name is reported ----
-{
-  const root = base();
-  mkdirSync(join(root, 'scripts'), { recursive: true });
-  writeFileSync(join(root, 'scripts', 'trigger-eval.mjs'),
-    "const TRIGGERS = {\n  'alpha': ['x'],\n};\n");
-  const { errors } = checkCoverage(root, { registries: true });
-  check('E TRIGGERS missing beta is reported',
-    errors.some((e) => e.includes('TRIGGERS') && e.includes('beta')), JSON.stringify(errors));
-  rmSync(root, { recursive: true, force: true });
-}
-
 // ---- F. Nested payload inside a skill dir may omit its parent (self-exclusion) ----
 {
   const root = base();
@@ -121,27 +108,10 @@ const base = () => {
 }
 
 // ---- H. Registries and markers must exist and parse non-vacuously ----
-const writeRegistries = (root, overrides = {}) => {
-  mkdirSync(join(root, 'scripts'), { recursive: true });
+const writeRegistries = (root) => {
   mkdirSync(join(root, 'docs', 'skills'), { recursive: true });
-  if (!('trigger' in overrides)) {
-    writeFileSync(join(root, 'scripts', 'trigger-eval.mjs'),
-      "const TRIGGERS = {\n  'alpha': ['x'],\n  'beta': ['y'],\n};\n");
-  } else if (overrides.trigger !== null) {
-    writeFileSync(join(root, 'scripts', 'trigger-eval.mjs'), overrides.trigger);
-  }
-  if (!('doctor' in overrides)) {
-    writeFileSync(join(root, 'scripts', 'doctor.mjs'),
-      "const FALLBACK_SKILLS = ['alpha', 'beta'];\n");
-  } else if (overrides.doctor !== null) {
-    writeFileSync(join(root, 'scripts', 'doctor.mjs'), overrides.doctor);
-  }
-  if (!('lock' in overrides)) {
-    writeFileSync(join(root, 'skills-lock.json'),
-      JSON.stringify({ skills: { alpha: {}, beta: {} } }));
-  } else if (overrides.lock !== null) {
-    writeFileSync(join(root, 'skills-lock.json'), overrides.lock);
-  }
+  writeFileSync(join(root, 'skills-lock.json'),
+    JSON.stringify({ skills: { alpha: {}, beta: {} } }));
   writeFileSync(join(root, 'README.md'), '| `alpha` |\n| `beta` |\n');
   writeFileSync(join(root, 'docs', 'skills', 'README.md'), '| `alpha` |\n| `beta` |\n');
 };
@@ -150,30 +120,6 @@ const writeRegistries = (root, overrides = {}) => {
   writeRegistries(root);
   const { errors } = checkCoverage(root, { registries: true });
   check('H1 complete registry fixture reports no errors', errors.length === 0, JSON.stringify(errors));
-  rmSync(root, { recursive: true, force: true });
-}
-{
-  const root = base();
-  writeRegistries(root, { trigger: "const OTHER = { 'alpha': [] };\n" });
-  const { errors } = checkCoverage(root, { registries: true });
-  check('H2 a missing TRIGGERS marker is an error, not skipped',
-    errors.some((e) => /TRIGGERS/.test(e) && /marker/i.test(e)), JSON.stringify(errors));
-  rmSync(root, { recursive: true, force: true });
-}
-{
-  const root = base();
-  writeRegistries(root, { trigger: null });
-  const { errors } = checkCoverage(root, { registries: true });
-  check('H3 a missing registry file is an error, not skipped',
-    errors.some((e) => /trigger-eval\.mjs/.test(e)), JSON.stringify(errors));
-  rmSync(root, { recursive: true, force: true });
-}
-{
-  const root = base();
-  writeRegistries(root, { trigger: "const TRIGGERS = {\n};\n" });
-  const { errors } = checkCoverage(root, { registries: true });
-  check('H4 a registry marker that parses zero names is an error',
-    errors.some((e) => /TRIGGERS/.test(e) && /zero|vacuous/i.test(e)), JSON.stringify(errors));
   rmSync(root, { recursive: true, force: true });
 }
 {

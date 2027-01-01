@@ -59,46 +59,17 @@ export function extractFloor(agentsText) {
 }
 
 /**
- * Where are the skills, really?
- *
- * Both candidate roots ship with the plugin, and the personal dir is where the
- * documented manual install copies them. The floor used to assert the personal
- * dir unconditionally — an assumption, and the plugin install does not put
- * skills there, so on a machine that installed only through the marketplace the
- * sentence pointed the agent at an empty directory. Check, then say only what
- * exists (2026-09-30, gap found by walking the install paths of a fresh
- * adopter).
+ * Inline contracts are always present in the router; no skill directory is
+ * required or inspected. User-owned skill roots remain untouched.
  *
  * @returns {{roots: string[], text: string}}
  */
 export function resolveSkillRoots() {
-  const candidates = [
-    join(PLUGIN_ROOT, 'skills'),
-    join(process.env.CLAUDE_CONFIG_DIR || join(process.env.HOME || process.env.USERPROFILE || '', '.claude'), 'skills'),
-  ];
-  const roots = candidates.filter((p) => p && existsSync(p));
-  const trustLayerRuntime = existsSync(join(PLUGIN_ROOT, 'trust-layer-runtime.json'));
-  if (roots.length)
-    return {
-      roots,
-      text: trustLayerRuntime
-        ? `User skill directories found at: ${roots.join(', ')} (read-only; no bundled skill catalog is required). Use confirmed device mappings, otherwise follow the canonical contract fallback inline.`
-        : `Skills are available at: ${roots.join(', ')}. Check the trigger matrix before ` +
-          'responding; the three MANDATORY skills load on their domain, not on self-trigger.',
-    };
-  if (trustLayerRuntime)
-    return {
-      roots: [],
-      text:
-        'No bundled skill directory is required: the trust layer carries the canonical contract ' +
-        'fallback inline, and user-owned skill roots are never modified.',
-    };
   return {
     roots: [],
     text:
-      'No skill directory found next to the router or in the personal skills dir — the ' +
-      'router is active but the skills may not be installed; verify the install ' +
-      '(docs/installation.md) before relying on a skill load.',
+      'No bundled skill directory is required: every contract carries an inline ' +
+      'fallback, and user-owned skill roots are never modified.',
   };
 }
 
@@ -173,14 +144,8 @@ export function canonicalSessionFloor(routerRoot = null, projectRoot = null) {
  */
 export function selfCheck() {
   const routerRoot = ROUTER_ROOTS.find((r) => r && existsSync(join(r, 'WORKFLOW.md')) && existsSync(join(r, 'AGENTS.md')));
-  const skills = resolveSkillRoots();
-  const trustLayerRuntime = existsSync(join(PLUGIN_ROOT, 'trust-layer-runtime.json'));
   const classifier = existsSync(join(HERE, 'mandatory-gate.mjs'));
-  const skillsLine = trustLayerRuntime
-    ? skills.roots.length
-      ? `skills: FOUND at ${skills.roots.join(', ')} (user-owned; no bundled catalog required)`
-      : 'skills: none required (trust-layer; user skill roots are read-only)'
-    : `skills: ${skills.roots.length ? 'FOUND at ' + skills.roots.join(', ') : 'NOT FOUND'}`;
+  const skillsLine = 'skills: none required (inline fallbacks; user skill roots are read-only)';
   const lines = [
     `router: ${routerRoot ? 'FOUND at ' + routerRoot : 'NOT FOUND (looked in: ' + ROUTER_ROOTS.filter(Boolean).join(', ') + ')'}`,
     skillsLine,

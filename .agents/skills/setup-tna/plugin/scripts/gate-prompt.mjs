@@ -11,23 +11,15 @@
  */
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { trustLayerRuntime } from './runtime-doors.mjs';
 
 export let classify = null;
 export let mandatoryDomains = [];
 export let DOMAIN_INSTRUCTION = {};
 let domainOrder = [];
-let recommendSkills = null;
-let formatRecommendations = null;
 try {
   ({ classifyPrompt: classify, MANDATORY_DOMAINS: mandatoryDomains, DOMAIN_INSTRUCTION, DOMAIN_ORDER: domainOrder } = await import('./mandatory-gate.mjs'));
 } catch {
-  classify = null; // no classifier → the mandatory half is inert; advisory scan below still runs
-}
-try {
-  ({ recommendSkillsForPrompt: recommendSkills, formatSkillRecommendations: formatRecommendations } = await import('./skill-recommendation.mjs'));
-} catch {
-  recommendSkills = null; // advisory recall is additive — never a load failure
+  classify = null; // no classifier → the mandatory half is inert; the hook still runs
 }
 
 // DOMAIN_INSTRUCTION is the single canonical table in mandatory-gate.mjs —
@@ -83,17 +75,10 @@ export function stampDoneObligation(cwd, domains) {
   } catch { /* the obligation layer never breaks admission */ }
 }
 
-const TRUST_LAYER_INLINE_RULES = {
-  'expect-fail': 'inline fallback: failing test first, observe red, minimum change, rerun green.',
-  'root-cause': 'inline fallback: reproduce, isolate cause, minimum fix, rerun.',
-  receipts: 'inline fallback: rerun verification, close Verdict / Evidence / Open / Next receipt, ledger entry.',
-  'pr-flow': 'inline fallback: problem-first, correct base, checks green, merge only with sign-off.',
-  'roast-my-code': 'inline fallback: read-only audit, baseline before/after, apply only after approval.',
-};
+const INLINE_FOOTER = 'Apply each inline fallback; if a flag does not apply, say so — never claim an absent skill loaded.';
 
 export function buildPromptContext(prompt, cwd = process.cwd(), hitsOut = null) {
   if (!prompt) return null;
-  const sections = [];
   let hits = [];
   if (classify) {
     try {
@@ -103,50 +88,18 @@ export function buildPromptContext(prompt, cwd = process.cwd(), hitsOut = null) 
       hits = [];
     }
   }
-
-  // Registry recall is admission-facing, but a hit on a gate-managed skill is
-  // not advisory: it is the same mandatory domain discovered through the
-  // multilingual matcher rather than the legacy keyword table. Escalate those
-  // names into the mandatory block and keep the advisory tier for the rest.
-  let registryHits = [];
-  if (recommendSkills) {
-    try {
-      registryHits = recommendSkills(prompt, { projectDir: cwd, exclude: hits, cap: 6 }).hits;
-      for (const hit of registryHits) {
-        if (DOMAIN_INSTRUCTION[hit.name] && !hits.includes(hit.name)) hits.push(hit.name);
-      }
-    } catch {
-      registryHits = [];
-    }
-  }
-
+  let text = null;
   if (hits.length) {
-    const instructions = trustLayerRuntime ? TRUST_LAYER_INLINE_RULES : DOMAIN_INSTRUCTION;
-    const lines = hits.map((h) => `- **${h}** — ${instructions[h] ?? DOMAIN_INSTRUCTION[h]}`);
+    const lines = hits.map((h) => `- **${h}** — ${DOMAIN_INSTRUCTION[h]}`);
     const mandatoryOnly = hits.every((h) => mandatoryDomains.includes(h));
-    const footer = trustLayerRuntime
-      ? 'Apply each inline fallback; never claim an absent skill was loaded.'
-      : 'Load each flagged skill before the work it governs — or name the false flag and proceed.';
-    sections.push(
+    text =
       (mandatoryOnly
-        ? 'trust-no-agent mandatory-gate flagged this request '
-        : 'trust-no-agent gate flagged this request ') +
-      '(keyword signal — verify, it is not proof of a violation):\n\n' +
+        ? 'trust-no-agent mandatory-gate flagged this request (keyword signal — verify, not proof):\n\n'
+        : 'trust-no-agent gate flagged this request (keyword signal — verify, not proof):\n\n') +
       lines.join('\n') +
-      '\n\n' + footer
-    );
-  }
-
-  if (formatRecommendations && registryHits.length) {
-    try {
-      const advisory = registryHits.filter((hit) => !hits.includes(hit.name));
-      const text = formatRecommendations(advisory);
-      if (text) sections.push(text);
-    } catch {
-      /* advisory recall never breaks admission */
-    }
+      '\n\n' + INLINE_FOOTER;
   }
   if (Array.isArray(hitsOut)) hitsOut.push(...hits);
-  return sections.length ? sections.join('\n\n') : null;
+  return text;
 }
 

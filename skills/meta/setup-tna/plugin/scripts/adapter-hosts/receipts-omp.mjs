@@ -21,10 +21,9 @@ export function pickSettlementRuntime({
 
 function settlementFromEngine(text, messages, cwd) {
   const candidates = [
-    __node_path.join(cwd, '.omp', 'agent', 'skills', 'setup-tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
+    __node_path.join(cwd, '.trust', 'trust-layer', 'runtime', 'scripts', 'settlement-cli.mjs'),
     __node_path.join(cwd, 'plugin', 'scripts', 'settlement-cli.mjs'),
-    __node_path.join(__receiptsHome, '.omp', 'agent', 'skills', 'setup-tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
-    __node_path.join(__receiptsHome, '.claude', 'skills', 'setup-tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
+    __node_path.join(__receiptsHome, '.tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
   ];
   const runtime = pickSettlementRuntime();
   if (!runtime) return null;
@@ -110,9 +109,9 @@ export default function factory(pi) {
             '## receipts gate — completion claim with no verification in this turn',
             '',
             `This turn's closing text asserts completion (matched: "${claim}"), but no tool call ran in`,
-            'this turn that could be its evidence. The `receipts` skill is explicit: the verification',
-            'command must run in THIS message — "a run from an earlier message proves nothing about the',
-            'current state."',
+            'this turn that could be its evidence. The `receipts` inline contract requires fresh',
+            'verification output from THIS message — "a run from an earlier message proves nothing',
+            'about the current state."',
             '',
             'Either:',
             '- run the proof command now and cite its output, or',

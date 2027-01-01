@@ -33,7 +33,7 @@ function fixtureFor(script) {
   return dir;
 }
 
-for (const script of ['validate.mjs', 'trigger-eval.mjs']) {
+for (const script of ['validate.mjs']) {
   const dir = fixtureFor(script);
   const r = spawnSync(process.execPath, [join(dir, 'scripts', script)], { encoding: 'utf8' });
   const text = `${r.stdout}\n${r.stderr}`;

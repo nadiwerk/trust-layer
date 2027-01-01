@@ -42,16 +42,13 @@
 import { decideBeforeWith, logVeto, logVetoWith, observeAfterWith } from './tna-gate.mjs';
 import { doneGateVerdict } from './done-gate.mjs';
 import { evaluateSettlement } from './settlement.mjs';
-import { stackSkillsForPrompt, mergeStackSkills } from './stack-select.mjs';
 import { buildFloorFromRouter, buildResumeBriefFromDir, resolveRouterDir } from './reinjection.mjs';
 import { delegateVerdict } from './delegation-gate.mjs';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { decoratePrompt, promptGateVerdict } from './prompt-gate.mjs';
-import { recommendSkillsForPrompt } from './skill-recommendation.mjs';
+import { decoratePrompt } from './prompt-gate.mjs';
 import { matchesAnyCommand } from './action-gate.mjs';
 import { restorePlan } from './restore-guard.mjs';
 
@@ -139,18 +136,6 @@ export default {
     const directory = input?.directory ?? input?.worktree ?? process.cwd();
     const store = makeStore({ fsDir: directory, storage: null });
     const routerDir = resolveRouterDir(directory);
-
-    // Local stack rules resolved once at startup (the prompt path is hot):
-    // <project>/.opencode/stack-select.local.mjs exporting
-    // stackSkillsLocalForPrompt(text). Absent or broken -> upstream routes only.
-    let localStackFn = null;
-    try {
-      const localPath = join(directory, '.opencode', 'stack-select.local.mjs');
-      if (existsSync(localPath)) {
-        ({ stackSkillsLocalForPrompt: localStackFn } = await import(pathToFileURL(localPath).href));
-        if (typeof localStackFn !== 'function') localStackFn = null;
-      }
-    } catch { /* fail-open */ }
 
     const sessionsFloored = new Set();
     // Done-gate state (stable-line mechanism, F9 port): no hook can read a
@@ -265,35 +250,7 @@ export default {
       // ---- prompt seam: MANDATORY routing --------------------------------
       async 'chat.message'(input, output) {
         try {
-          mutateFirstTextPart(output?.parts, (originalText) => {
-            let text = originalText;
-            const gateDomains = promptGateVerdict(originalText).domains;
-            const decorated = decoratePrompt(text);
-            if (decorated !== text) text = decorated;
-            // Four-stack mandate made operational: select the matching skill
-            // at admission so every relevant activity carries its stack guard.
-            try {
-              const extras = mergeStackSkills(
-                stackSkillsForPrompt(originalText),
-                localStackFn ? localStackFn(originalText) : null,
-              );
-              if (extras.length && !text.includes('<tna-stack>')) {
-                // Name the skill in the prompt text — the beta-era note stands:
-                // resolver-level injection can fail the whole admission.
-                text += `\n\n<tna-stack>Stack relevan: ${extras.join(', ')}. Muat sebelum langkah terkait — atau deklarasikan \`Dismissed: <nama>\` di tool call bila deskripsinya sudah jelas tidak berlaku.</tna-stack>`;
-              }
-              if (!text.includes('<tna-skill-rec>')) {
-                const rec = recommendSkillsForPrompt(originalText, {
-                  projectDir: directory,
-                  exclude: [...extras, ...gateDomains].filter(Boolean),
-                });
-                if (rec.text) text += `\n\n${rec.text}`;
-              }
-            } catch {
-              /* skill selection never breaks admission */
-            }
-            return text;
-          });
+          mutateFirstTextPart(output?.parts, (originalText) => decoratePrompt(originalText));
         } catch {
           /* admission must never break because a decorator failed */
         }

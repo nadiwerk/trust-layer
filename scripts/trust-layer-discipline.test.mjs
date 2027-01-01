@@ -199,6 +199,27 @@ const temps = [];
     `exit=${on.status} out=${on.stdout.slice(-300)}`);
 }
 
+// Inline admission contracts require no skill registry or installed skill tree.
+{
+  const { buildPromptContext } = await import('./gate-prompt.mjs');
+  const { canonicalSessionFloor } = await import('./gate-floor.mjs');
+  const dir = fresh('tl-proj-inline-');
+  temps.push(dir);
+  const ctx = String(buildPromptContext('write tests for the parser fix bug then commit', dir) ?? '');
+  check('INLINE Claude prompt context uses inline fallbacks only',
+    /inline fallback/i.test(ctx) && !/Load each flagged skill/i.test(ctx) && !/<tna-skill-rec>/.test(ctx),
+    ctx);
+  const recommended = String(buildPromptContext('audit quality and cut cost', dir) ?? '');
+  check('INLINE recommended domain prompt context is inline and within budget',
+    /roast-my-code/i.test(recommended) && /inline fallback/i.test(recommended)
+      && !/Load each flagged skill/i.test(recommended) && recommended.length <= 500,
+    `len=${recommended.length} ${recommended}`);
+  const floor = String(canonicalSessionFloor(join(ROOT, 'trust-layer')) ?? '');
+  check('INLINE session floor states inline fallback without advertising absent skill dirs',
+    /inline fallback/i.test(floor) && !/Skills are available at|No skill directory found/i.test(floor),
+    floor.slice(-500));
+}
+
 for (const t of temps) rmSync(t, { recursive: true, force: true });
 
 console.log('');

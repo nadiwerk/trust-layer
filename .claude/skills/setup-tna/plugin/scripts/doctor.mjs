@@ -3,8 +3,7 @@
  * trust-no-agent doctor — installation self-check for adopters.
  * Pure Node, zero dependencies. Run: node scripts/doctor.mjs
  *   (from inside the project whose installation you want to check; the script
- *   may live in a trust-no-agent clone — canonical skill names are read from
- *   its own ../skills when present, so a clone can doctor any project.)
+ *   may live in a trust-no-agent clone and can doctor any project.)
  * Exit 0 = installation healthy. Exit 1 = an enforcement gap found.
  *
  * Checks an adopter's installation against the documented install contract:
@@ -13,9 +12,7 @@
  *  C2. Git hooks active: core.hooksPath set to a dir holding pre-commit +
  *      commit-msg (and, in repo mode, every tracked hook present and identical
  *      to its tracked copy).
- *  C3. Every canonical skill exists in at least one harness discovery path:
- *      ./skills (repo / clone-on-demand), project .agents/.opencode/.claude/
- *      skills dirs, or ~/.agents/skills (agentskills.io standard).
+ *  C3. Skills are user-owned: no bundled skill catalog is expected or modified.
  *  C4. Ledger ready: .trust/ either absent-but-creatable on first ship-log
  *      (warn) or present and confirmed gitignored.
  *  C5. Corrective tier enforced: a ledger with entries but no .trust/lessons.md
@@ -33,53 +30,28 @@
  *
  * Lane split (whale paydown, the F29 pattern of gate-hook.mjs -> gate-floor/
  * gate-prompt/gate-fastpath/gate-veto): output rendering lives in
- * doctor-report.mjs, structural checks in doctor-structure-checks.mjs, skill
- * discovery/currency in doctor-skill-checks.mjs, ledger audits in
- * doctor-ledger-checks.mjs, runtime/floor probes in doctor-runtime-checks.mjs,
- * and harness readiness/install currency in doctor-readiness.mjs. This
- * entrypoint keeps only canonical skill discovery plus the original ordering
- * of those checks — the CLI surface, exit codes, and output bytes are the
- * compatibility contract pinned by the doctor tests.
+ * doctor-report.mjs, structural checks in doctor-structure-checks.mjs, ledger
+ * audits in doctor-ledger-checks.mjs, runtime/floor probes in
+ * doctor-runtime-checks.mjs, and harness readiness/install currency in
+ * doctor-readiness.mjs. This entrypoint keeps the original ordering of those
+ * checks — the CLI surface, exit codes, and output bytes are the compatibility
+ * contract pinned by the doctor tests.
  */
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDoctorReport, printDoctorSummary } from './doctor-report.mjs';
 import { runStructureChecks } from './doctor-structure-checks.mjs';
-import { runSkillChecks } from './doctor-skill-checks.mjs';
 import { runLedgerChecks } from './doctor-ledger-checks.mjs';
 import { runRuntimeChecks } from './doctor-runtime-checks.mjs';
-import { runHarnessReadiness, checkPayloadFreshness, checkInstalledPluginFreshness } from './doctor-readiness.mjs';
+import { runHarnessReadiness, checkInstalledPluginFreshness } from './doctor-readiness.mjs';
 import { runTrustLayerDoctor } from './doctor-trust-layer.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const REPO_SKILLS = join(ROOT, 'skills');
-// Used only when doctor runs outside a trust-no-agent clone (no ../skills to
-// read). Kept in sync with the repo layout; a clone run reads the filesystem.
-const FALLBACK_SKILLS = [
-  'breakpoint', 'make-it-so',
-  'expect-fail', 'root-cause', 'roast-my-code', 'receipts', 'no-thanks',
-  'pr-flow', 'setup-tna', 'slice-it',
-];
 
 const cwd = process.cwd();
 const report = createDoctorReport(cwd);
 const { problems, notes, knownPinned, knownPins, pass, warn, fail } = report;
-
-// ---- canonical skill names: filesystem truth in repo mode, fallback list otherwise ----
-let skillNames = FALLBACK_SKILLS;
-if (existsSync(REPO_SKILLS)) {
-  const names = [];
-  for (const cat of readdirSync(REPO_SKILLS)) {
-    const catDir = join(REPO_SKILLS, cat);
-    if (!statSync(catDir).isDirectory()) continue;
-    for (const skill of readdirSync(catDir)) {
-      if (statSync(join(catDir, skill)).isDirectory() && existsSync(join(catDir, skill, 'SKILL.md')))
-        names.push(skill);
-    }
-  }
-  if (names.length) skillNames = names.sort();
-}
 
 const trustLayerRoot = (() => {
   let dir = resolve(cwd);
@@ -90,7 +62,6 @@ const trustLayerRoot = (() => {
     dir = parent;
   }
 })();
-const trustLayerOnly = !trustLayerRoot && existsSync(join(cwd, 'trust-layer', 'AGENTS.md')) && !existsSync(join(cwd, 'skills'));
 if (trustLayerRoot) {
   console.log(`trust-layer doctor — checking ${trustLayerRoot}`);
   console.log('mode: trust-layer (skills are user-owned; none bundled)');
@@ -99,15 +70,11 @@ if (trustLayerRoot) {
   printDoctorSummary({ problems, notes, knownPinned, knownPins, warn, ...readiness });
 } else {
   console.log(`trust-no-agent doctor — checking ${cwd}`);
-  if (trustLayerOnly) console.log('skills are user-owned; no bundled skill catalog expected');
-  else console.log(`expects ${skillNames.length} skills (${skillNames.join(', ')})`);
-
+  console.log('skills are user-owned; no bundled skill catalog expected');
   const { repoMode, hooksWired } = runStructureChecks({ cwd, ROOT, pass, warn, fail });
-  const { skillsFound } = trustLayerOnly ? (pass('skills are user-owned; no bundled skill catalog to check'), { skillsFound: false }) : runSkillChecks({ cwd, ROOT, skillNames, pass, warn, fail });
   await runLedgerChecks({ cwd, ROOT, repoMode, pass, warn, fail });
-  const { gateHookAdapterSelfTest } = await runRuntimeChecks({ cwd, ROOT, repoMode, hooksWired, skillsFound, pass, warn, fail });
+  const { gateHookAdapterSelfTest } = await runRuntimeChecks({ cwd, ROOT, repoMode, hooksWired, pass, warn, fail });
   const readiness = runHarnessReadiness({ cwd, pass, warn, gateHookAdapterSelfTest });
-  checkPayloadFreshness({ cwd, ROOT, pass, warn });
   checkInstalledPluginFreshness({ ROOT, pass, warn });
   printDoctorSummary({ problems, notes, knownPinned, knownPins, warn, ...readiness });
 }

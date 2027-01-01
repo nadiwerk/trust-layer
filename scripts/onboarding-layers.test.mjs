@@ -190,10 +190,11 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     env: { ...process.env, DEVIN_PROJECT_DIR: dir },
   });
   const promptProbe = hookRun('gate-hook', {
-    hook_event_name: 'UserPromptSubmit', prompt: 'buat branch dan worktree untuk fitur ini', cwd: dir,
+    hook_event_name: 'UserPromptSubmit', prompt: 'write a test for the login bug', cwd: dir,
   });
-  check('AC6i2 the installed devin prompt gate surfaces a registry recommendation',
-    /slice-it/.test(promptProbe.stdout ?? '') && /skill recommendations/i.test(promptProbe.stdout ?? ''),
+  check('AC6i2 the installed devin prompt gate injects inline fallback',
+    /inline fallback/i.test(promptProbe.stdout ?? '') && /expect-fail|root-cause/.test(promptProbe.stdout ?? '')
+      && !/<tna-skill-rec>/.test(promptProbe.stdout ?? ''),
     `status=${promptProbe.status} out=${(promptProbe.stdout ?? '').slice(0, 300)}`);
   const deny = hookRun('gate-hook', {
     hook_event_name: 'PreToolUse', tool_name: 'exec', tool_input: { command: 'git commit -m x' }, cwd: dir,
@@ -369,17 +370,18 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
   writeFileSync(join(dir, 'WORKFLOW.md'), readFileSync(join(ROOT, 'WORKFLOW.md'), 'utf8'));
   const rec = hookRun({
     hookEventName: 'PreInvocation', invocationNum: 0,
-    lastUserInput: 'buat branch dan worktree untuk fitur ini', cwd: dir,
+    lastUserInput: 'fix the bug in login', cwd: dir,
   });
   const recOut = JSON.parse(rec.stdout ?? '{}');
   const injected = recOut?.injectSteps?.[0]?.systemMessage?.systemMessage ?? '';
-  check('AC7i the installed agy prompt wiring surfaces a registry recommendation and the floor',
-    /slice-it/.test(injected) && /No acting until the user confirms shared understanding/.test(injected)
+  check('AC7i the installed agy prompt wiring injects inline fallback and the floor',
+    /inline fallback/i.test(injected) && /root-cause/.test(injected)
+      && /No acting until the user confirms shared understanding/.test(injected)
       && !/SKILL\.md|\.agents[\/]skills/.test(injected),
     `status=${rec.status} out=${(rec.stdout ?? '').slice(0, 250)}`);
   const midTurn = hookRun({
     hookEventName: 'PreInvocation', invocationNum: 3,
-    lastUserInput: 'buat branch dan worktree untuk fitur ini', cwd: dir,
+    lastUserInput: 'fix the bug in login', cwd: dir,
   });
   check('AC7j mid-turn invocations stay silent on the installed wiring',
     !JSON.parse(midTurn.stdout ?? '{}').injectSteps, (midTurn.stdout ?? '').slice(0, 150));
@@ -388,9 +390,9 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     lastUserInput: 'what is the weather like today', cwd: dir,
   });
   const neutralAgyInjected = JSON.parse(neutralAgy.stdout ?? '{}')?.injectSteps?.[0]?.systemMessage?.systemMessage ?? '';
-  check('AC7k a neutral prompt gets the floor without a registry recommendation on the installed wiring',
+  check('AC7k a neutral prompt gets the floor without a domain directive on the installed wiring',
     /No acting until the user confirms shared understanding/.test(neutralAgyInjected)
-      && !/slice-it/.test(neutralAgyInjected), (neutralAgy.stdout ?? '').slice(0, 200));
+      && !/mandatory-gate flagged|MANDATORY DOMAIN DETECTED/i.test(neutralAgyInjected), (neutralAgy.stdout ?? '').slice(0, 200));
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -439,12 +441,13 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     /veto-hooks[\/]gemini[\/]hook\.mjs/.test(JSON.stringify(cfg?.hooks?.BeforeAgent ?? [])),
     JSON.stringify(cfg?.hooks ?? null).slice(0, 400));
   const rec = hookRun({
-    hook_event_name: 'BeforeAgent', prompt: 'buat branch dan worktree untuk fitur ini', cwd: dir,
+    hook_event_name: 'BeforeAgent', prompt: 'fix the bug in login', cwd: dir,
   });
   const recOut = JSON.parse(rec.stdout ?? '{}');
   const injected = recOut?.hookSpecificOutput?.additionalContext ?? '';
-  check('AC8h the installed gemini prompt wiring surfaces a registry recommendation',
-    /slice-it/.test(injected) && !/SKILL\.md|\.agents[\/]skills/.test(injected),
+  check('AC8h the installed gemini prompt wiring injects inline fallback',
+    /inline fallback/i.test(injected) && /root-cause/.test(injected)
+      && !/SKILL\.md|\.agents[\/]skills/.test(injected),
     `status=${rec.status} out=${(rec.stdout ?? '').slice(0, 250)}`);
   check('AC8i the injected block is tagged as the gemini event',
     recOut?.hookSpecificOutput?.hookEventName === 'BeforeAgent', (rec.stdout ?? '').slice(0, 200));
@@ -452,7 +455,7 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     hook_event_name: 'BeforeAgent', prompt: 'what is the weather like today', cwd: dir,
   });
   check('AC8j a neutral prompt stays silent on the installed wiring',
-    !(neutral.stdout ?? '').includes('slice-it'), (neutral.stdout ?? '').slice(0, 150));
+    !(neutral.stdout ?? '').includes('inline fallback'), (neutral.stdout ?? '').slice(0, 150));
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -526,15 +529,9 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     const runtime = scan.groups.find((g) => g.harness === 'tna-runtime');
     const missingGateHook = join(home, '.tna', 'plugin', 'scripts', 'gate-hook.mjs');
     const missingReinject = join(home, '.tna', 'scripts', 'reinject.mjs');
-    // 71 = one row per GATE_RUNTIME module (70) + the scripts/reinject row.
-    // The count is the hand-written install contract — growing GATE_RUNTIME
-    // without updating it fails here, deliberately (2026-12-12: +7 for the
-    // denial-text closure — would-deny, doctor and its transitive deps;
-    // 2026-12-14: +2 for the T09 install-closure repair — hook-composition and
-    // gate-meter, the modules the end-to-end smoke test measured missing).
-    // 2026-12-15: +1 for byte-verification, the T-A position-independent
-    // verification substrate — registered in GATE_RUNTIME because the installed
-    // runtime copies must carry it or every installed doctor/import crashes.
+    // 74 = one row per GATE_RUNTIME module (73) + the scripts/reinject row.
+    // The hand-written count guards the install contract; update it deliberately.
+    // Earlier growth: denial-text closure, install closure, byte-verification.
     // 2026-12-15 (F9 payload closure): +1 for transcript-evidence — gate-hook
     // dynamically imports it, so a runtime missing it silently degrades the
     // recorder path (measured live before the GATE_RUNTIME fix).
@@ -583,7 +580,7 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     // from the installed runtime, and output-trim imports its core by name.
     // trust-layer fork closure: +3 runtime-doors, doctor-trust-layer, trust-layer-hooks; +1 trust-layer-integrity.
     check('T02a runtime evidence makes every required missing runtime file visible',
-      Boolean(runtime) && runtime.adapters.filter((a) => a.state === 'missing').length === 78,
+      Boolean(runtime) && runtime.adapters.filter((a) => a.state === 'missing').length === 74,
       `count=${runtime?.adapters?.filter((a) => a.state === 'missing').length} ` + JSON.stringify(runtime ?? null).slice(0, 300));
     check('T02b missing runtime rows carry their exact destination paths',
       Boolean(runtime) && runtime.adapters.some((a) => a.state === 'missing' && a.path === missingGateHook)

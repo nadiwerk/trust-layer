@@ -133,40 +133,20 @@ const run = (stdin, env) => {
 }
 
 
-// ---- F. The floor states where skills ACTUALLY are (gap 1, 2026-09-30) ----
-// The floor used to end with a hardcoded claim: "Skills are installed globally
-// (~/.claude/skills)". That is an ASSUMPTION, not a fact — the marketplace
-// installer puts skills under the plugin root, and on a machine that never
-// copied them to the personal dir the sentence points the agent at a directory
-// with nothing in it. An instruction that assumes an unverified state is the
-// exact silent failure this framework exists to kill, so the hook now CHECKS
-// and only names directories that exist; when none exists it says so instead of
-// inventing one.
+// ---- F. The floor carries inline contracts without advertising absent dirs ----
 {
   const { code, stdout } = run(JSON.stringify({ hook_event_name: 'SessionStart', cwd: SCRATCH }));
   const ctx = JSON.parse(stdout).hookSpecificOutput?.additionalContext ?? '';
-  // The floor must name a location for EACH skill root the hook found, and what
-  // it names has to be a real place: assert against the resolved roots, not
-  // against a literal from the assertion (the first version of this case
-  // hardcoded the repo path and failed on a correct fix — the check was wrong,
-  // not the artifact).
-  // The sentence continues past the list, so cut the list at its terminator
-  // before splitting — the first version split the whole sentence and treated
-  // prose as paths (the check was wrong again; the artifact was correct).
-  const skillLine = (ctx.split('\n').find((l) => /^Skills are available at:/.test(l)) || '');
-  const listPart = skillLine.replace('Skills are available at: ', '').split('. Check the trigger matrix')[0];
-  const named = listPart.split(', ').filter(Boolean);
-  check('F1 the floor names at least one skill location',
-    named.length > 0 && skillLine.length > 0,
+  check('F1 the floor states that contracts carry inline fallbacks',
+    code === 0 && /inline fallback/i.test(ctx), ctx.slice(-260));
+  check('F1b the floor never claims a skill directory is installed or missing',
+    !/Skills are available at|No skill directory found|skills may not be installed/i.test(ctx),
     ctx.slice(-260));
-  check('F1b every location it names actually exists',
-    named.length > 0 && named.every((p) => existsSync(p)),
-    JSON.stringify(named));
   check('F2 the floor does not assert the personal dir unconditionally',
     !/Skills are installed globally \(~\.claude\/skills\)/.test(ctx),
     ctx.slice(-260));
-  check('F3 the floor tells the agent what to do when no skill dir is found',
-    /no skill directory found|verify the install/.test(ctx) || /Skills are available at/.test(ctx),
+  check('F3 the floor says user-owned skill roots stay untouched',
+    /user-owned skill roots|never modified/i.test(ctx),
     ctx.slice(-260));
 }
 
@@ -1343,32 +1323,18 @@ const codexRollout = (dir, callId, code) => {
 }
 
 
-// ---- T. Registry-driven advisory recommendations are prompt-injected under budget ----
-// v1.1.0 ticket 3: the hook is the admission seam. It recommends skill names
-// only — the SKILL.md body never rides in the prompt — and the recommendation
-// block is capped independently of the mandatory-gate flag.
+// ---- T. Prompt admission uses inline contracts, never project skill files ----
 {
-  const root = mkdtempSync(join(tmpdir(), 'gate-hook-skillrec-'));
+  const root = mkdtempSync(join(tmpdir(), 'gate-hook-inline-'));
   const skillDir = join(root, '.agents', 'skills', 'slice-it');
   mkdirSync(skillDir, { recursive: true });
   writeFileSync(join(skillDir, 'SKILL.md'), `---
 name: slice-it
-description: Use for 'slice this work' or when splitting work into tickets, creating branches, creating worktrees, or starting full/loop work — propose the split table before file changes.
+description: Use for 'slice this work' or when splitting work into tickets, creating branches, creating worktrees, starting full/loop work — propose the split table before file changes.
 ---
 Classify says what kind of work this is; this body must never be injected wholesale.
 `);
-  const expectFailDir = join(root, '.agents', 'skills', 'expect-fail');
-  mkdirSync(expectFailDir, { recursive: true });
-  writeFileSync(join(expectFailDir, 'SKILL.md'), `---
-name: expect-fail
-description: "Test-driven development — write the failing expectation first, then make it pass. Use when the user asks to write tests, verify behavior, or prove something is correct."
----
-The failing expectation goes first; this body must never be injected wholesale.
-`);
   const payload = (prompt) => JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt, cwd: root });
-  // Isolate HOME/USERPROFILE at the fixture root: the registry also scans
-  // user-level skill roots, and an inherited HOME would let a machine's own
-  // installs decide T5's outcome instead of the fixtures this case declares.
   const hookEnv = { ...process.env, HOME: root, USERPROFILE: root };
   const ctxFor = (prompt) => {
     const r = run(payload(prompt), hookEnv);
@@ -1378,27 +1344,29 @@ The failing expectation goes first; this body must never be injected wholesale.
   };
 
   const hit = ctxFor('buat branch dan worktree untuk fitur ini');
-  check('T1 lifecycle prompt emits a registry skill recommendation',
-    hit.code === 0 && /skill recommendations/i.test(hit.ctx) && /slice-it/.test(hit.ctx),
+  check('T1 branch/worktree prompt carries no registry skill recommendation',
+    hit.code === 0 && !/<tna-skill-rec>|skill recommendations/i.test(hit.ctx),
     `exit=${hit.code} ctx=${JSON.stringify(hit.ctx.slice(0, 240))}`);
-  check('T2 recommendation injects no skill body or local path',
+  check('T2 project skill body is never read into the prompt',
     !/Classify says|SKILL\.md|\.agents[\/]skills/.test(hit.ctx),
     hit.ctx.slice(0, 300));
-  check('T3 recommendation-only output stays inside the strict budget',
-    hit.ctx.length > 0 && hit.ctx.length <= 500,
-    `len=${hit.ctx.length}`);
+  const recommended = ctxFor('open a pull request for this branch');
+  check('T3 recommended contract injects inline fallback within budget',
+    recommended.code === 0 && /pr-flow/i.test(recommended.ctx)
+      && /inline fallback/i.test(recommended.ctx) && recommended.ctx.length <= 500,
+    `len=${recommended.ctx.length} ctx=${recommended.ctx}`);
 
   const negated = ctxFor('jangan buat branch atau worktree dulu');
   check('T4 negated lifecycle request stays silent',
     negated.code === 0 && negated.stdout.trim() === '',
     `exit=${negated.code} stdout=${JSON.stringify(negated.stdout.slice(0, 160))}`);
 
-  const mandatory = ctxFor('write the test for this parser');
-  check('T5 a registry-matched mandatory skill escalates into the mandatory block',
-    mandatory.ctx.includes('**expect-fail**'),
+  const mandatory = ctxFor('write a test for this parser');
+  check('T5 mandatory domain prompt carries its inline fallback',
+    mandatory.ctx.includes('**expect-fail**') && /inline fallback/i.test(mandatory.ctx),
     mandatory.ctx);
-  check('T6 the escalated skill is not duplicated as advisory noise',
-    !/skill recommendations[\s\S]*`expect-fail`/.test(mandatory.ctx),
+  check('T6 mandatory prompt carries no advisory recommendation noise',
+    !/<tna-skill-rec>|skill recommendations/i.test(mandatory.ctx),
     mandatory.ctx);
   rmSync(root, { recursive: true, force: true });
 }

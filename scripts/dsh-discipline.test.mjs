@@ -137,7 +137,8 @@ check('X2 the plugin registers an agent/pre-step listener', (() => {
 
   const text = JSON.stringify(withPrompt ?? {});
   check('Y1 a MANDATORY-domain prompt gets a LOAD directive', /MANDATORY DOMAIN DETECTED/i.test(text), text.slice(0, 400));
-  check('Y2 the directive names the flagged skills', /expect-fail|root-cause/i.test(text), text.slice(0, 400));
+  check('Y2 the directive names flagged contracts with inline fallback',
+    /expect-fail|root-cause/i.test(text) && /inline fallback/i.test(text), text.slice(0, 400));
 
   const neutral = await h.fire('agent/pre-step', {
     agent,
@@ -155,7 +156,7 @@ check('X2 the plugin registers an agent/pre-step listener', (() => {
 }
 
 
-// ---- Y5. Registry recommendations reach the dsh opening step ----
+// ---- Y5. dsh opening step uses inline contracts, never project skill files ----
 {
   const dir = makeRepo();
   installRecommendationFixture(dir);
@@ -167,12 +168,17 @@ check('X2 the plugin registers an agent/pre-step listener', (() => {
     step: 1, turn: 1,
   }, async () => ({ kind: 'continue', messages: [] }));
   const text = JSON.stringify(withPrompt ?? {});
-  check('Y5 dsh surfaces the registry recommendation for a branch/worktree prompt',
-    /<tna-skill-rec>/.test(text) && /slice-it/.test(text), text.slice(-700));
-  check('Y6 dsh recommendation is names-only and budgeted',
-    !/fixture body never injected|SKILL\.md/.test(text) &&
-    (text.match(/trust-no-agent skill recommendations[\s\S]*$/)?.[0] ?? '').length <= 500,
-    text.slice(-700));
+  check('Y5 branch/worktree prompt carries no registry recommendation',
+    !/<tna-skill-rec>|skill recommendations/i.test(text) && !/slice-it/.test(text), text.slice(-700));
+  const mandatory = await h.fire('agent/pre-step', {
+    agent,
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'write a test for the parser bug' }] }],
+    step: 1, turn: 1,
+  }, async () => ({ kind: 'continue', messages: [] }));
+  const mandatoryText = JSON.stringify(mandatory ?? {});
+  check('Y6 mandatory prompt uses inline fallback without skill bodies or paths',
+    /inline fallback/i.test(mandatoryText) && !/fixture body never injected|SKILL\.md|\.agents[\/]skills/.test(mandatoryText),
+    mandatoryText.slice(-700));
 
   const h2 = makeCtx(dir);
   mod.apply(h2.ctx);
@@ -181,8 +187,8 @@ check('X2 the plugin registers an agent/pre-step listener', (() => {
     messages: [{ role: 'user', content: [{ type: 'text', text: 'what is the weather today' }] }],
     step: 1, turn: 1,
   }, async () => ({ kind: 'continue', messages: [] }));
-  check('Y7 dsh neutral prompt carries no registry recommendation',
-    !/<tna-skill-rec>/.test(JSON.stringify(neutral ?? {})), JSON.stringify(neutral ?? {}).slice(-300));
+  check('Y7 dsh neutral prompt carries no recommendation or domain directive',
+    !/<tna-skill-rec>|MANDATORY DOMAIN DETECTED/i.test(JSON.stringify(neutral ?? {})), JSON.stringify(neutral ?? {}).slice(-300));
   rmSync(dir, { recursive: true, force: true });
 }
 

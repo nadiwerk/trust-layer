@@ -19,9 +19,6 @@
  * code or assets used.
  */
 
-import { clauseSpans, isNegated, matchIndex } from './skill-matcher.mjs';
-export { matchSkillTriggers } from './skill-matcher.mjs';
-
 export const MANDATORY_DOMAINS = ['expect-fail', 'root-cause', 'receipts'];
 
 /**
@@ -43,11 +40,11 @@ export const DOMAIN_ORDER = [...MANDATORY_DOMAINS, ...RECOMMENDED_DOMAINS];
  * a second copy in an adapter drifts and makes the two harnesses disagree.
  */
 export const DOMAIN_INSTRUCTION = {
-  'expect-fail': 'no production code or test without a failing test first',
-  'root-cause': 'find the root cause before proposing a fix',
-  receipts: 'no done-claim, commit, or PR without fresh in-session verification',
-  'pr-flow': 'PR lifecycle discipline (recommended domain, not an Iron-Law gate)',
-  'roast-my-code': 'broad improvement pass: audit read-only with baseline→after proof before changing existing code',
+  'expect-fail': 'inline fallback: failing test first, observe red, minimal fix, rerun green.',
+  'root-cause': 'inline fallback: reproduce, isolate cause, minimal fix, rerun.',
+  receipts: 'inline fallback: rerun verification, close receipt, ledger.',
+  'pr-flow': 'inline fallback: problem-first, correct base, checks green, merge only with sign-off.',
+  'roast-my-code': 'inline fallback: read-only audit, baseline before/after, apply only after approval.',
 };
 
 /**
@@ -75,10 +72,8 @@ export const INVOCATION_SUPPRESSION = {
   receipts: ['receipts', 'verification-before-completion'],
 };
 
-// One source for PR-lifecycle routing vocabulary: the mechanical keyword
-// table below and trigger-eval's description floor both read it. The skill's
-// own frontmatter contributes registry triggers; the parity test pins all
-// three surfaces to the same lifecycle language.
+// One source for PR-lifecycle routing vocabulary in the mechanical keyword
+// table below.
 export const PR_FLOW_RULES = Object.freeze({
   vocabulary: Object.freeze(['pull request', 'pr', 'merge', 'review']),
   // pr-flow is RECOMMENDED, not MANDATORY — the words are PR-lifecycle-
@@ -137,6 +132,53 @@ const REFERENTIAL_AFTER = ['tadi', 'itu', 'ini', 'tersebut', 'kemarin', 'terakhi
 /** Referential clitics attach to the noun itself, so adjacency is the test — a marker two tokens out belongs to the object ("commit pekerjaan ini" is an action on this work, not a reference). Tighter than the negation window. */
 const REFERENTIAL_BEFORE_WINDOW = 3;
 const REFERENTIAL_AFTER_WINDOW = 1;
+
+// Match declined requests in English and Indonesian, not bare “no”:
+// “no, the tests are failing” is a complaint, not a refusal. Check both
+// phrases within the clause window and particles attached to the keyword.
+const NEGATION_MARKERS = [
+  'no need', 'no commit', 'no commits', 'no test', 'no tests', 'no spec', 'no bug', 'no bugs', 'no error',
+  'no errors', 'no fix', 'no fixes',
+  'not', 'dont', "don't", 'do not', 'without', 'never', 'nothing to',
+  'jangan', 'tanpa', 'belum', 'tidak perlu', 'ga perlu', 'gak perlu', 'nggak perlu',
+];
+const NEGATION_WINDOW_WORDS = 6;
+const CLAUSE_BOUNDARY = /[.,;:!?()\n]|\s(?:but|tapi|however|namun|though|meskipun)\s/;
+
+/** Split text into clause spans, so a negation cannot suppress across one. */
+function clauseSpans(text) {
+  const spans = [];
+  let start = 0;
+  const re = new RegExp(CLAUSE_BOUNDARY.source, 'gi');
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    spans.push([start, m.index]);
+    start = m.index + m[0].length;
+  }
+  spans.push([start, text.length]);
+  return spans;
+}
+
+function matchIndex(text, kw) {
+  const esc = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = new RegExp(`\\b${esc}\\b`, 'i').exec(text);
+  return m ? m.index : -1;
+}
+
+/** True when a negation marker suppresses the match at `at` inside its clause. */
+function isNegated(text, at, kw, spans) {
+  const span = spans.find(([s, e]) => at >= s && at < e);
+  if (!span) return false;
+  const [s] = span;
+  const through = text.slice(s, at + kw.length);
+  const words = through.split(/\s+/).filter(Boolean);
+  const tail = words.slice(-NEGATION_WINDOW_WORDS).join(' ');
+  return NEGATION_MARKERS.some((marker) => {
+    const esc = marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`(^|\\s)${esc}(\\s|$)`, 'i').test(tail)) return true;
+    return new RegExp(`(^|\\s)${esc}$`, 'i').test(through);
+  });
+}
 
 /** Strip edge punctuation so "commit," and "diff." compare as words. */
 function wordToken(tok) {

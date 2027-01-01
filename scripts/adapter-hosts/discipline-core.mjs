@@ -7,7 +7,6 @@ function createDisciplineCore(__E, __node, __cfg) {
   const { join } = __node.path;
   const { spawnSync } = __node.cp;
   const home = process.env.USERPROFILE || process.env.HOME || __node.os.homedir();
-  const requireModule = __node.module.createRequire(import.meta.url);
   const TRACE_PATH = __cfg.tracePath ?? join(home, `.${__cfg.harness}`, 'agent', 'hooks', 'tna-trace.log');
   const ROUTER_SOURCE_FILES = ['AGENTS.md', 'WORKFLOW.md'];
   const EVIDENCE = new Set(__cfg.evidenceTools ?? ['bash', 'powershell', 'pwsh', 'shell', 'exec_command', 'read', 'grep', 'glob', 'eval']);
@@ -18,7 +17,7 @@ function createDisciplineCore(__E, __node, __cfg) {
     /No completion claims? without fresh verification/i,
     /expensive, irreversible, or shared-system action/i,
   ];
-  const ROUTER_FALLBACK_ROOTS = (__cfg.fallbackRoots ?? ['~/.agents/skills/setup-tna/references']).map((p) => p.replace(/^~/, home));
+  const ROUTER_FALLBACK_ROOTS = (__cfg.fallbackRoots ?? []).map((p) => p.replace(/^~/, home));
 
   function trace(event, detail) {
     if (process.env.TNA_HOOK_TRACE !== '1') return;
@@ -75,30 +74,7 @@ function createDisciplineCore(__E, __node, __cfg) {
     const hits = mandatoryHits(prompt);
     if (!hits.length) return null;
     const lines = hits.map((h) => `- **${h}** — ${__E.DOMAIN_INSTRUCTION[h]}`);
-    return `${__cfg.noticeIntro}\n\n${lines.join('\n')}\n\nLoad each flagged skill before the work it governs. If a flag does not apply to what was actually asked, say so and proceed — do not perform the ritual.`;
-  }
-
-  function skillRecommendationText(prompt, cwd, exclude = []) {
-    try {
-      const clean = stripHostInstructions(prompt);
-      if (!clean.trim()) return '';
-      const candidates = [
-        ['.agents', 'skills', 'setup-tna', 'scripts'],
-        ['.dsh', 'skills', 'setup-tna', 'scripts'],
-        ['.omp', 'agent', 'skills', 'setup-tna', 'scripts'],
-        ['.pi', 'agent', 'skills', 'setup-tna', 'scripts'],
-        ['.tna', 'plugin', 'scripts'],
-        ['.claude', 'skills', 'setup-tna', 'scripts'],
-        ['.config', 'opencode', 'skills', 'setup-tna', 'scripts'],
-      ].map((parts) => join(home, ...parts, 'skill-recommendation.mjs'));
-      const file = candidates.find((candidate) => existsSync(candidate));
-      if (!file) return '';
-      const mod = requireModule(file);
-      const rec = mod?.recommendSkillsForPrompt?.(clean, { projectDir: cwd, home, exclude });
-      return typeof rec?.text === 'string' ? rec.text : '';
-    } catch {
-      return '';
-    }
+    return `${__cfg.noticeIntro}\n\n${lines.join('\n')}\n\nApply each inline fallback; if a flag does not apply to what was actually asked, say so — never claim an absent skill loaded.`;
   }
 
   function extractFloor(text) {
@@ -159,31 +135,10 @@ function createDisciplineCore(__E, __node, __cfg) {
   }
 
   function settlementCandidates(cwd) {
-    const harness = __cfg.harness;
-    if (harness === 'pi') {
-      return [
-        join(cwd, '.pi', 'agent', 'skills', 'setup-tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
-        join(cwd, 'plugin', 'scripts', 'settlement-cli.mjs'),
-        ...ROUTER_FALLBACK_ROOTS.flatMap((root) => [
-          join(root, '..', 'plugin', 'scripts', 'settlement-cli.mjs'),
-          join(root, 'scripts', 'settlement-cli.mjs'),
-          join(root, 'plugin', 'scripts', 'settlement-cli.mjs'),
-        ]),
-      ];
-    }
-    if (harness === 'dsh') {
-      return [
-        join(cwd, '.dsh', 'skills', 'setup-tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
-        join(cwd, 'plugin', 'scripts', 'settlement-cli.mjs'),
-        join(home, '.dsh', 'skills', 'setup-tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
-        join(home, '.claude', 'skills', 'setup-tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
-      ];
-    }
     return [
-      join(cwd, '.omp', 'agent', 'skills', 'setup-tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
+      join(cwd, '.trust', 'trust-layer', 'runtime', 'scripts', 'settlement-cli.mjs'),
       join(cwd, 'plugin', 'scripts', 'settlement-cli.mjs'),
-      join(home, '.omp', 'agent', 'skills', 'setup-tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
-      join(home, '.claude', 'skills', 'setup-tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
+      join(home, '.tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
     ];
   }
 
@@ -243,7 +198,7 @@ function createDisciplineCore(__E, __node, __cfg) {
   }
 
   function buildArm(routed) {
-    const bullets = routed.map((s) => `- \`${s}\``).join('\n');
+    const bullets = routed.map((s) => `- **${s}** — ${__E.DOMAIN_INSTRUCTION[s]}`).join('\n');
     return [
       `## ${__cfg.armMarker ?? 'Trust No Agent — delegated-execution contract'} (injected by the omp discipline gate)`,
       '',
@@ -256,12 +211,8 @@ function createDisciplineCore(__E, __node, __cfg) {
       'read in this turn, with exit status checked. (4) No expensive, irreversible, or shared-system',
       'action without explicit sign-off.',
       '',
-      '**MANDATORY discipline skills for this task.** Load before the work they govern:',
+      '**MANDATORY discipline contracts for this task.** Follow each inline fallback:',
       bullets,
-      '- `expect-fail` — before writing any test or behavior-changing code.',
-      '- `root-cause` — before proposing any fix for a bug, failure, or unexpected behavior.',
-      '- `receipts` — before any "done"/"fixed"/"shipped" claim.',
-      __cfg.skillRootText ?? '',
       '',
       '**Report honestly.** A partial result stated as partial beats a complete-sounding guess.',
       'If you cannot determine an outcome, state exactly which commands you ran and paste the',
@@ -323,8 +274,6 @@ function createDisciplineCore(__E, __node, __cfg) {
           trace('before_agent_start', { floor: injectedThisCall, flagged: Boolean(notice) });
         }
         if (notice) parts.push(notice);
-        const recommendation = skillRecommendationText(prompt, cwd, mandatoryHits(prompt));
-        if (recommendation) parts.push(recommendation);
         if (!parts.length) return;
         if (!__cfg.traceBeforeParts) {
           trace('before_agent_start', { floor: floorInjected, flagged: Boolean(notice) });
@@ -403,9 +352,9 @@ function createDisciplineCore(__E, __node, __cfg) {
               '## receipts gate — completion claim with no verification in this turn',
               '',
               `This turn's closing text asserts completion (matched: "${claim}"), but no tool call ran in`,
-              'this turn that could be its evidence. The `receipts` skill is explicit: the verification',
-              'command must run in THIS message — "a run from an earlier message proves nothing about the',
-              'current state."',
+              'this turn that could be its evidence. The `receipts` inline contract requires fresh',
+              'verification output from THIS message — "a run from an earlier message proves nothing',
+              'about the current state."',
               '',
               'Either:',
               '- run the proof command now and cite its output, or',
@@ -432,7 +381,6 @@ function createDisciplineCore(__E, __node, __cfg) {
     classifyPrompt,
     mandatoryHits,
     buildPromptNotice,
-    skillRecommendationText,
     extractFloor,
     resolveFloor,
     settlementMessages,

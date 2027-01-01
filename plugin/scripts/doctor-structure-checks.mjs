@@ -78,7 +78,6 @@ if (repoMode) {
 // (repoMode itself is computed above C1 — the router check needs it too.)
 // Working-install signals for the onboarding grandfather verdict (08).
 let hooksWired = false;
-let skillsFound = false;
 let hooksPath = '';
 try {
   hooksPath = execFileSync('git', ['config', '--get', 'core.hooksPath'], { cwd, encoding: 'utf8' }).trim();

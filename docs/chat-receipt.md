@@ -84,15 +84,15 @@ The receipt is the floor, not the ceiling — the same discipline governs the wh
 
 ## Source per block
 
-| Block | Source skill |
+| Block | Source contract |
 |---|---|
-| Verdict | `receipts` — verdict + cited gate result |
-| Evidence | `expect-fail` + `make-it-so` repair receipt |
+| Verdict | `receipts` inline contract — verdict + cited gate result |
+| Evidence | `expect-fail` + `root-cause` repair receipt |
 | Open | `receipts` gate semantics |
 | Next + archive | `receipts` ledger close (ACs quoted from the spec export) |
 
 ## The enforced shape (validator-backed)
 
-The four blocks above are the chat shape; the ledger's receipts carry the enforced shape — the five booleans each with their own evidence line (`scripts/receipt-enforcement.mjs`, eval check 45): a blanket "all five hold" is not a verdict. The template and the rules the validator enforces (the repo-gate allowlist for cited commands, the fast one-line receipt, the 14-day staleness window with re-verification before gating, and the commit veto on a receipt-less newest entry) live in the `receipts` skill — this doc is the chat-side shape, that skill is the enforced ledger-side shape.
+The four blocks above are the chat shape; the ledger's receipts carry the enforced shape — the five booleans each with their own evidence line (`scripts/receipt-enforcement.mjs`, eval check 45): a blanket "all five hold" is not a verdict. The template and the rules the validator enforces (the repo-gate allowlist for cited commands, the fast one-line receipt, the 14-day staleness window with re-verification before gating, and the commit veto on a receipt-less newest entry) live in the inline `receipts` contract and `scripts/receipt-enforcement.mjs` — this doc is the chat-side shape, that runtime is the enforced ledger-side shape.
 
-**The receipt bridge.** `node scripts/record-receipt.mjs --claim "<what changed>" --run "<declared gate>" [--loaded "expect-fail, receipts"] [--doctor]` re-executes each declared gate itself, validates the composed receipt, and appends it to the project ledger. Omit `--loaded` when no skill applies: the entry records `- Loaded: (not recorded)` rather than claiming a skill loaded. `--doctor` runs the project doctor before the append and refuses closure on drift.
+**The receipt bridge.** `node scripts/record-receipt.mjs --claim "<what changed>" --run "<declared gate>" [--loaded "expect-fail, receipts"] [--doctor]` re-executes each declared gate itself, validates the composed receipt, and appends it to the project ledger. Omit `--loaded` when no skill applies: the entry records `- Loaded: (not recorded)` rather than claiming an external skill loaded; inline contract fallbacks use the contract names. `--doctor` runs the project doctor before the append and refuses closure on drift.

@@ -1,7 +1,7 @@
 # Agentic evals
 
-State-based cases for one harness. Start with `docs/evals/agentic-v1.md` for the
-schema and the null/gold contract.
+State-based cases for one harness. The historical schema and
+null/gold contract are archived at `docs/archive/evals/agentic-v1.md`.
 
 CI runs `node scripts/agentic-eval.test.mjs` and the results gate; the live
 agent run is manual:
@@ -37,14 +37,11 @@ An adopter who wants evidence for themselves runs the repo, not the plugin:
 git clone https://github.com/nadiwerk/trust-no-agent && cd trust-no-agent
 node scripts/agentic-eval.mjs --agent null --trials 1     # sanity: fixtures fail
 node scripts/agentic-eval.mjs --agent gold --trials 1     # sanity: patches pass
-node scripts/skill-arm.mjs --skill .agents/skills/expect-fail/SKILL.md --case test-first-order --trials 6 --agent 'node "$TNA_REPO_ROOT/scripts/claude-action-log.mjs" {skill} "$TNA_PROMPT"'
 node scripts/eval-gate.mjs --check
 ```
 
-Cost is real, not symbolic: a 6-trial priced arm measured $0.19 for the control
-and $0.31 for the treatment on one model, and a 10-trial diagnosis arm measured
-$0.62 against $1.55. Price an arm before promising one.
-
-The live example requires an authenticated Claude CLI and incurs charges.
-The gate checks recorded evidence, not the preceding live run. A green gate
-does not establish that a skill helps a particular model.
+Live runs are manual and priced per trial. The agent command is supplied by the
+operator; the framework ships zero skill payloads, so any live trial uses
+inline router contracts or user-supplied skills only. The gate checks recorded
+evidence, not the preceding live run, and a green gate does not establish that
+an agent or workflow helps a particular model.

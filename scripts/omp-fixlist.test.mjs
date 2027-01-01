@@ -429,7 +429,7 @@ function ompMerge(original, handlerResult) {
   // Both shapes a host injects: with the `Instructions from:` preamble, and the
   // router's own section headings inlined without any preamble (measured).
   const prefixedBlock = [
-    'Instructions from: C:\\Users\\<user>\\.config\\the coding agent\\AGENTS.md',
+    'Instructions from: C:\\Users\\user\\.config\\the coding agent\\AGENTS.md',
     '# Trust No Agent — discipline floor',
     'Three skills are MANDATORY: expect-fail, root-cause, receipts.',
     'Before any "done" claim, commit, or PR: load receipts.',

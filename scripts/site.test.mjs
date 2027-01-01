@@ -126,7 +126,7 @@ assert.match(html, /\.copy-button\s*\{[^}]*border:\s*0/i, 'copy control is icon-
 assert.match(html, /\.copy-button\s*\{[^}]*background:\s*transparent/i, 'copy control keeps transparent icon treatment');
 
 
-assert.match(html, /data-copy=["']npx skills add nadiwerk\/trust-no-agent && cp AGENTS\.md WORKFLOW\.md \.["']/, 'copy control targets the full install command');
+assert.match(html, /data-copy=["']node scripts\/trust-layer\.mjs init --project \.["']/, 'copy control targets the trust-layer install command');
 
 for (const command of [
   'node scripts/validate.mjs',

@@ -1,8 +1,10 @@
 {
-  "scripts": 127,
-  "lines": 27142,
+  "scripts": 128,
+  "lines": 27243,
   "updated": "2027-01-01",
-  "reason": "ticket 3 purge removed skill payload modules and skill-only test/script surface",
+  "reason": "Ticket 4 active-surface decoupling scanner enforces zero-skill claims across docs, site, manifests, workflows, and eval guides",
+  "offset": "Ticket 3 purge already removed deleted skill-only scripts and payload modules (surface remains far below the pre-purge baseline); this adds one scanner script and its test with no other new gate module",
+  "signoff": "owner (approved 4-slice trust-layer purge plan; Ticket 4 baseline re-pin)",
   "history": [
     {
       "date": "2026-12-27",
@@ -295,6 +297,20 @@
         "lines": 27142
       },
       "reason": "ticket 3 purge removed skill payload modules and skill-only test/script surface"
+    },
+    {
+      "date": "2027-01-01",
+      "from": {
+        "scripts": 127,
+        "lines": 27142
+      },
+      "to": {
+        "scripts": 128,
+        "lines": 27243
+      },
+      "reason": "Ticket 4 active-surface decoupling scanner enforces zero-skill claims across docs, site, manifests, workflows, and eval guides",
+      "offset": "Ticket 3 purge already removed deleted skill-only scripts and payload modules (surface remains far below the pre-purge baseline); this adds one scanner script and its test with no other new gate module",
+      "signoff": "owner (approved 4-slice trust-layer purge plan; Ticket 4 baseline re-pin)"
     }
   ]
 }

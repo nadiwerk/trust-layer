@@ -30,4 +30,5 @@ project is wired, both copies load and duplicate gate hooks run
 (`scripts/opencode-wiring.mjs` reports that duplicate state). The project-level
 `.opencode/plugins/tna-gate.js` discovery shim plus its `tna-gate/` tree is the
 single canonical install vector. Projects that have not adopted TNA carry zero
-enforcement until `setup-tna` wires them deliberately.
+enforcement until the trust-layer CLI or an explicit plugin install wires them
+deliberately.

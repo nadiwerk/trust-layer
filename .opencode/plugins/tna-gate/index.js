@@ -113,9 +113,6 @@ function roastFirstCheck(directory, command) {
 
 const RESTORE_PAIRS = [
   ['AGENTS.md', 'AGENTS.md'],
-  ['ship-log.SKILL.md', '.claude/skills/ship-log/SKILL.md'],
-  ['local-guardrail.md', 'docs/agents/local-guardrail.md'],
-  ['codegraph-cli.md', 'docs/agents/codegraph-cli.md'],
 ];
 
 /** The user text lives in text parts; mutate the first one, keep the rest. */

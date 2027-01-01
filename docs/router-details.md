@@ -5,7 +5,7 @@ The always-on rules live in `AGENTS.md` and `WORKFLOW.md`.
 
 ## Delegation prompt example
 
-The full contract lives in `skills/engineering/make-it-so/SKILL.md`. A filled example:
+The full contract is the inline delegation rule in `AGENTS.md` §5; a filled example:
 
 ```text
 GOAL: verify the doctor verdict for one harness
@@ -28,7 +28,7 @@ Wire `node scripts/reinject.mjs` into start/resume/compact or run manually for l
 
 Keep these two reasons behind the trimmed router wording:
 
-- A missing `- Loaded:` line is indistinguishable from a dead skill (`ledger-audit` M1, doctor C7); the line is the audit trail, not decoration.
+- A missing `- Loaded:` line is indistinguishable from a missing contract fallback (`ledger-audit` M1, doctor C7); the line is the audit trail, not decoration.
 - Without a harness adapter proving deny → green run → allow, record the inline `Loaded:` fallback so the fallback stays countable.
 
 ## Rules are working if

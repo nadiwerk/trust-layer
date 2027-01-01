@@ -5,58 +5,63 @@ from publicly available, MIT-licensed agent-skill collections. This file
 records that inspiration: what informed the design, and what is original to
 this project.
 
+This fork ships a trust layer only and contains **no bundled skill payloads**.
+The credited collections are design influences for named disciplines and
+protocols; their implementations are not bundled, copied into a skill catalog,
+or claimed as part of this repository.
+
 ## What inspired this project
 
 The MIT-licensed collections credited below informed the design of several
-disciplines. The implementation, wording, and structure are our own; the
-credit is given because ideas have origins worth naming.
+disciplines and inline contracts. The implementation, wording, and structure
+are our own; the credit is given because ideas have origins worth naming.
 
 ## Inspiration by source
 
 ### superpowers — Jesse Vincent (MIT)
 
-Inspiration for four disciplines:
+Inspiration for four discipline concepts:
 
 - `expect-fail` — the enforcement of test-first development: a test that has
   never been seen to fail proves nothing (superpowers' TDD discipline)
 - `root-cause` — debugging as phase-ordered investigation: find the cause
   before proposing the fix (superpowers' systematic-debugging)
-- `no-thanks` — review feedback as claims to verify, never commands to obey;
-  agreement is shown in the work, not performed in words
-  (superpowers' receiving-code-review)
+- review feedback as verified claims, never commands to obey (the trust
+  layer's review-feedback boundary; superpowers' receiving-code-review)
 - `receipts` — completion claims require fresh verification evidence
   (superpowers' verification-before-completion)
 
 ### mattpocock-skills — Matt Pocock (MIT)
 
-Inspiration for three skills:
+Inspiration for workflow design concepts:
 
 - `roast-my-code` — structured review against a named smell baseline with
   independent parallel reviewers (mattpocock's code-review)
-- `slice-it` — work decomposition into vertically-sliced, dependency-ordered
-  tickets approved before execution (mattpocock's to-tickets)
-- `breakpoint/spec-export` — the canonical spec artifact: user stories,
-  decisions made, acceptance criteria, out-of-scope (mattpocock's spec
-  format)
+- work decomposition into vertically-sliced, dependency-ordered tickets
+  approved before execution (mattpocock's to-tickets)
+- the canonical spec artifact: user stories, decisions made, acceptance
+  criteria, out-of-scope (mattpocock's spec format)
+
+These concepts are recorded as design lineage and optional bring-your-own
+workflow guidance; no bundled implementation ships here.
 
 ### agent-skills — Addy Osmani (MIT)
 
-- Inspiration for `scripts/trigger-eval.mjs`: measuring whether skill
-  descriptions actually fire when they should.
+- Inspiration for the repo's trigger/behavior measurement approach: measuring
+  whether workflow instructions actually fire when expected.
 
 ### Industry maxims
 
 - "Make the change easy, then make the easy change" — Kent Beck's widely
-  quoted aphorism, cited in `slice-it/decomposition.md` as a quotation.
+  quoted aphorism, used as design guidance.
 
 ## What is original to this project
 
 The enforcement machinery — the local contamination gate, the evidence/receipt
 ledger pipeline, the veto hooks, the parity pins, the doctor, the eval
-battery — has no external ancestor. Neither do the chained workflow
-(`breakpoint → slice-it → make-it-so → roast-my-code → receipts`), the
-Iron Laws as formulated here, the `.trust` ledger system, nor the
-engineering-floor synthesis.
+battery — has no external ancestor. Neither do the trust-layer product shape,
+the Iron Laws as formulated here, the `.trust` ledger system, the inline
+router composition, nor the engineering-floor synthesis.
 
 ## License texts of credited sources
 

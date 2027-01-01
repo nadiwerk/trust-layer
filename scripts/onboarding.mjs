@@ -843,7 +843,7 @@ function registerSharedOwnership({ cwd, families, components, layers, tx }) {
  * payload upgraded by its own machinery ahead of this installer is drift the
  * doctor must report, not bytes we may bless.
  */
-// ---- Factory droid adapter install (v1.1.4 T-B, spec .trust/plan-candidates/droid-spec.md)
+// ---- Factory droid adapter install (v1.1.4 T-B)
 // Unlike claude/codex — whose plugins adopters install themselves from a
 // published marketplace — no public droid marketplace carries trust-no-agent,
 // so the installer drives the machine's own `droid plugin` CLI: synthesize a

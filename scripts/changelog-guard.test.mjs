@@ -113,7 +113,9 @@ const SOUND = [
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const { errors, stats } = checkChangelog(readFileSync(join(root, 'CHANGELOG.md'), 'utf8'));
   check('F1 the repo CHANGELOG passes the guard', errors.length === 0, JSON.stringify(errors));
-  check('F2 the repo CHANGELOG has a release line to protect', stats.versions.length >= 20, 'releases=' + stats.versions.length);
+  // The fork changelog starts at its attributable baseline release; pre-fork
+  // upstream history lives in docs/archive/CHANGELOG-upstream.md.
+  check('F2 the repo CHANGELOG has a release line to protect', stats.versions.length >= 1, 'releases=' + stats.versions.length);
 }
 
 // G. Dates must tell the truth: entries under a dated release cannot be dated

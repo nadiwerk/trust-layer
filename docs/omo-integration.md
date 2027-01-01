@@ -8,9 +8,13 @@ The core framework is harness-agnostic (see README → Portability). This doc is
 
 OpenCode auto-loads `AGENTS.md` every session and re-loads it after `/compact` — this is the bootstrap reinjection mechanism (router rules reload after context compaction, keeping skill triggering alive in long sessions). **Do not stack a second router on top** (e.g. installing a second framework's meta-router); one router as primary, borrow individual mechanics à la carte. Two active routers = non-deterministic skill selection.
 
-### 2. Skills reach subagents only via `load_skills`
+### 2. Contracts reach subagents through the delegation prompt
 
-When delegating with `task(category=..., load_skills=["expect-fail", "receipts"], ...)`. Without this, subagents never see the skill — the orchestrator's discipline must be injected into the prompt instead (see AGENTS.md §5).
+The trust layer ships no skill payload: canonical contracts work inline and the
+orchestrator injects the relevant inline rules into each delegation prompt
+(AGENTS.md §5). If you supply your own workflow skills for subagents, OMO
+reaches them only via `load_skills=["<your-skill>"]`; without that they never
+see the file.
 
 ### 3. Category routing
 
@@ -26,18 +30,18 @@ When delegating with `task(category=..., load_skills=["expect-fail", "receipts"]
 
 ### 4. Parallel execution
 
-- 3+ independent tickets (`slice-it` output with no mutual blocking edges) → parallel `task(run_in_background=true)`.
+- 3+ independent tickets with no mutual blocking edges → parallel `task(run_in_background=true)`.
 - Parallel **writers** → one git worktree per agent (OMO `session.create` with `worktree`), merge at the end.
 - Parallel **readers** → no worktrees; don't tax every run.
 - **Loop until dry**: iterative research stops after 2 consecutive rounds with no new findings; dedupe against *everything seen* (the private ledger), not just accepted findings.
 
 ## MCP servers
 
-| MCP | Used for | Skills that need it |
+| MCP | Used for | Typical trust-layer use |
 |---|---|---|
-| **codegraph** | `codegraph_explore` before any edit — symbol source + blast radius in one call, ~10x cheaper than grep/read loops | all engineering skills |
-| **exa web search** | external research against primary sources | `breakpoint` fact-finding, API research during `save-as` |
-| **Playwright / browser panel** | UI verification with real data (never unit-test fixtures) | `make-it-so` UI gate, `receipts` UI row |
+| **codegraph** | `codegraph_explore` before any edit — symbol source + blast radius in one call, ~10x cheaper than grep/read loops | root-cause and change-scope investigation |
+| **exa web search** | external research against primary sources | fact-finding and API research |
+| **Playwright / browser panel** | UI verification with real data (never unit-test fixtures) | rendered evidence for receipts |
 
 ## Session hygiene
 
@@ -53,4 +57,4 @@ Rules:
 1. Never start a line with a `/`-leading token (paths like `/foo/bar`, or a bare `/` cell) unless it is an intentional slash command.
 2. When a path must appear mid-line, keep it inside code fences or backticks and surrounded by text — a line consisting of only a path-like token is the danger shape.
 3. If a response was swallowed, the recovery is to re-send the message with the path rewritten (e.g. `foo/bar` without the leading slash, or wrapped so no line begins with it).
-4. When the text itself documents a path, prefer writing it without a leading slash (`skills/<name>/SKILL.md`) or inside a fenced block.
+4. When the text itself documents a path, prefer writing it without a leading slash (`trust-layer/overlay-anchors.json` or `.trust/skills-overlay/<name>/SKILL.md`) or inside a fenced block.

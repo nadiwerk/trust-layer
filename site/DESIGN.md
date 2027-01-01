@@ -15,9 +15,9 @@ layer**, in a **terminal / work-log language**, dial
 The page sells five connected ideas in this order:
 
 1. **The core loop**: claim → verify → receipt → ledger → guardrail evals.
-2. **The chain**: large work crosses `breakpoint`, `slice-it`, `make-it-so`, `roast-my-code`, and `receipts` in order.
+2. **The chain**: no workflow is bundled; inline contracts (`expect-fail`, `root-cause`, `pr-flow`, `roast-my-code`, `receipts`) cross one named boundary at a time.
 3. **Verification gates**: real repository commands and guardrail evals turn a completion claim or tampered runtime into an observable exit code.
-4. **The iron laws**: four boundaries protect fail-first testing, root-cause investigation, receipts, and human sign-off.
+4. **The iron laws**: four boundaries protect shared understanding, fail-first testing, fresh evidence with a receipt, and human sign-off.
 5. **The ledger**: `.trust/progress.txt` carries state, rulings, recipes, and open evidence across sessions.
 
 The remaining comparison and install sections support the decision without adding
@@ -84,12 +84,12 @@ letting the page overflow.
 
 ## Content honesty (R-17, R-18, R-36, R-38, C-5)
 
-Every number is cited from repo files: the 11-skills count and 0/3 self-trigger
-figure from README and `docs/design.md`, the gate output from repository scripts,
-and the memory model from README and `docs/design.md`. No user counts,
-testimonials, uptime claims, customer logos, or “trusted by” language appear.
-The limitations are stated through the distinction between structural proof and
-product intent rather than inflated promises.
+Every number is cited from repo files: the zero-skill trust-layer contract and
+gate output from repository scripts, and the memory model from README and
+`docs/design.md`. No user counts, testimonials, uptime claims, customer logos,
+or “trusted by” language appear. The limitations are stated through the
+distinction between structural proof and product intent rather than inflated
+promises.
 
 ## Dials
 

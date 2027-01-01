@@ -2,8 +2,8 @@
 
 The maintainer-facing procedure for auditing trust-no-agent enforcement across harnesses.
 Every rule here was bought with a measured audit failure in the 2026-12-15 nine-harness
-audit (findings F1–F28 in `.trust/plan-audit-fixlist.md`); the runbook exists so the next
-audit does not re-buy them.
+audit (findings F1–F28 in the private 2026-12-15 audit record); the runbook exists so the
+next audit does not re-buy them.
 
 ## 1. The two-sided proof is the minimum unit
 

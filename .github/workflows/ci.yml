@@ -141,6 +141,9 @@ jobs:
       - name: Trust-layer purge acceptance self-test
         run: node scripts/trust-layer-purge.test.mjs
 
+      - name: Active-surface decoupling scan self-test
+        run: node scripts/trust-layer-decoupling.test.mjs
+
       - name: Autonomy ladder self-test
         run: node scripts/autonomy-ladder.test.mjs
 

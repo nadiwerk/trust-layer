@@ -14,11 +14,11 @@ const over = sizeVerdict('x'.repeat(42000));
 check('S3 old-size router fails', over.ok === false && over.estTokens === 10500, JSON.stringify(over));
 check('S4 boundary is inclusive', sizeVerdict('x'.repeat(DEFAULT_LIMIT)).ok === true);
 check('S5 estimate is labelled chars/4', sizeVerdict('abcd').estTokens === 1);
-const ADS_ROUTER = 'C:/Users/<user>/projects/sample-app/AGENTS.md';
-if (existsSync(ADS_ROUTER)) {
-  const ads = sizeVerdict(readFileSync(ADS_ROUTER, 'utf8'));
-  check('S6 real sample-app router is under the limit', ads.ok === true, JSON.stringify(ads));
+const externalRouter = process.env.AGENTS_SIZE_ROUTER;
+if (externalRouter && existsSync(externalRouter)) {
+  const external = sizeVerdict(readFileSync(externalRouter, 'utf8'));
+  check('S6 opt-in external router is under the limit', external.ok === true, JSON.stringify(external));
 } else {
-  console.log('ok - S6 skipped: sample-app router not present on this machine');
+  console.log('ok - S6 skipped: no opt-in external router configured');
 }
 console.log(failures === 0 ? 'ALL GREEN' : `${failures} FAILURE(S)`);

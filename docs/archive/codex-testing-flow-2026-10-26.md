@@ -106,7 +106,7 @@ Kontras yang berguna saat mendiagnosis: replay payload langsung ke hook **berhas
 menulis state bila payload memuat `tool_response.exitCode`:
 
 ```powershell
-node -e "const{spawnSync}=require('node:child_process');const os=require('node:os'),fs=require('node:fs'),p=require('node:path');const d=fs.mkdtempSync(p.join(os.tmpdir(),'tna-replay-'));const payload={hook_event_name:'PostToolUse',tool_name:'Bash',tool_input:{command:'node y.test.mjs'},tool_response:{stdout:'',exitCode:0},cwd:d};const r=spawnSync(process.execPath,['C:/Users/<user>/.codex/.tmp/marketplaces/trust-no-agent/plugin/scripts/gate-hook.mjs'],{input:JSON.stringify(payload),encoding:'utf8'});console.log('exit',r.status);console.log(fs.existsSync(p.join(d,'.trust','tna-gate-state.json'))?'STATE WRITTEN':'no state');"
+node -e "const{spawnSync}=require('node:child_process');const os=require('node:os'),fs=require('node:fs'),p=require('node:path');const d=fs.mkdtempSync(p.join(os.tmpdir(),'tna-replay-'));const payload={hook_event_name:'PostToolUse',tool_name:'Bash',tool_input:{command:'node y.test.mjs'},tool_response:{stdout:'',exitCode:0},cwd:d};const r=spawnSync(process.execPath,['C:\Users\<user>/.codex/.tmp/marketplaces/trust-no-agent/plugin/scripts/gate-hook.mjs'],{input:JSON.stringify(payload),encoding:'utf8'});console.log('exit',r.status);console.log(fs.existsSync(p.join(d,'.trust','tna-gate-state.json'))?'STATE WRITTEN':'no state');"
 ```
 
 Kalau perintah itu menulis `STATE WRITTEN` sementara langkah 3 tidak, artinya

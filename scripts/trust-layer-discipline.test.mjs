@@ -173,6 +173,41 @@ const temps = [];
     `exit=${badAppend.status} out=${(badAppend.stdout + badAppend.stderr).slice(-400)}`);
 }
 
+// Root-ledger adopter: the installed hook guards shell appends to root progress.txt.
+{
+  const home = fresh('tl-home-rootledger-');
+  const { dir } = initProject('tl-proj-rootledger-', home);
+  temps.push(home, dir);
+  const init = cli(['init', '--project', dir], ROOT, home);
+  check('ROOTLEDGER init exits 0', init.status === 0, `exit=${init.status}`);
+  const hook = join(dir, '.trust', 'trust-layer', 'runtime', 'scripts', 'gate-hook.mjs');
+  writeFileSync(join(dir, 'progress.txt'), '# Root ledger\n\n## 2026-12-23 — seeded\n');
+  const bad = run([hook], {
+    cwd: dir, home,
+    input: JSON.stringify({
+      hook_event_name: 'PreToolUse', tool_name: 'Bash',
+      tool_input: { command: "echo '**Verdict** — all checks PASS and the fix landed.' >> progress.txt" },
+      cwd: dir,
+    }),
+  });
+  const badJson = parseJsonLine(bad.stdout);
+  check('ROOTLEDGER installed hook denies an unvalidated claim append to root progress.txt',
+    bad.status === 0 && badJson?.hookSpecificOutput?.permissionDecision === 'deny'
+      && /ledger append rejected|append-only/i.test(badJson?.hookSpecificOutput?.permissionDecisionReason ?? ''),
+    `exit=${bad.status} out=${(bad.stdout + bad.stderr).slice(-500)}`);
+  const good = run([hook], {
+    cwd: dir, home,
+    input: JSON.stringify({
+      hook_event_name: 'PreToolUse', tool_name: 'Bash',
+      tool_input: { command: "echo 'plain observation' >> progress.txt" },
+      cwd: dir,
+    }),
+  });
+  check('ROOTLEDGER installed hook allows a plain observation append to root progress.txt',
+    good.status === 0 && good.stdout.trim() === '',
+    `exit=${good.status} out=${(good.stdout + good.stderr).slice(-500)}`);
+}
+
 // AC9 consent: the project consent stamp can switch hooks off without any skills.
 {
   const home = fresh('tl-home-consent-');

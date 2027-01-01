@@ -32,7 +32,7 @@ function heredocBody(command) {
 
 /** The text a shell command appends to the private ledger, or null when the form is not recognized. */
 function ledgerAppendPayload(command) {
-  const target = /(?:>>|\btee\s+-a\b)[\s\S]*?\.trust[\\/]progress\.txt/i.exec(command);
+  const target = /(?:>>|\btee\s+-a\b)[\s\S]*?[\s"'=/>](?:\.trust[\\/]|\.\/)?progress\.txt/i.exec(command);
   if (!target) return null;
   const heredoc = heredocBody(command);
   if (heredoc !== null) return heredoc;
@@ -109,7 +109,7 @@ export function ledgerAppendVerdict(payload) {
     : typeof payload?.args?.command === 'string' ? payload.args.command : '';
   const cwd = typeof payload?.cwd === 'string' && payload.cwd ? payload.cwd : '';
   if (!command || !cwd) return null;
-  if (!/\.trust[\\/]progress\.txt/i.test(command)) return null;
+  if (!/[\s"'=/>](?:\.trust[\\/]|\.\/)?progress\.txt/i.test(command)) return null;
   if (!/(?:>>|\btee\s+-a\b)/i.test(command)) return null;
   const payloadText = ledgerAppendPayload(command);
   if (payloadText === null) {

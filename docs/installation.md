@@ -38,8 +38,8 @@ node --test
 
 The gate validates only declared commands: an install without proof commands
 fails closed at commit and `doctor` reports partial (`receipt-gates` missing)
-until one is declared. Installed runtime is the import closure of the CLI,
-hook, doctor, and recovery commands, not legacy modules.
+until declared. Installed runtime is the import closure of the CLI, hook,
+doctor, and recovery commands, not legacy modules.
 
 From an installed plugin payload the same CLI lives at
 `node plugin/scripts/trust-layer.mjs init --project <project>` and `check` /
@@ -211,9 +211,9 @@ Add a reproduction capture step before isolating the cause.
   rejected).
 - **`triggers`** is optional; absent means explicit only. Anchored overlays
   append their body as `user:` add-only steps after the canonical floor
-  (canonical text stays verbatim and first; overlay text shares the floor
-  budget). The prompt gate matches triggers (bounded phrase) or `/<name>` and
-  injects a bounded excerpt with inline fallback.
+  (canonical text stays verbatim; overlay text shares the floor budget). The
+  prompt gate matches bounded triggers or `/<name>` and injects a bounded
+  excerpt with inline fallback.
 - Overlays are validated against the anchor catalog; malformed overlays never
   break the session (fail-open) and doctor reports each defect by name. Missing
   skills never block work because the canonical inline contract stands.
@@ -286,7 +286,7 @@ keeps two dimensions apart:
   matrix in `docs/compatibility.md`). Trust-layer mode reports floor,
   mandatory-gate, receipt-gates, veto, evidence-recorder, and
   ledger-append-only; `receipt-gates` is active only when `AGENTS.md` or CI
-  declares proof commands.
+  declares them.
 - **live host proof** — `unattested` | `operator-attested` (operator
   attestation after a real deny→allow harness session; see
   [Live-host proof attestation](#live-host-proof-attestation)).
@@ -392,8 +392,8 @@ verdict: `N/A` and `DEFERRED` are not accepted at all. Two documented exceptions
   inline fallback.
 - **K10** — done-gate holds a completion claim that lacks a verifying tool
   call.
-- **K11** — append-only ledger guard refuses a clobbering write to
-  `.trust/progress.txt`.
+- **K11** — append-only guard refuses clobbering writes and unvalidated claim
+  appends to `.trust/progress.txt` or root `progress.txt`.
 - **K12** — output-trim compresses oversized tool output while preserving
   errors and exit codes.
 - **K13** — liveness beacon `.trust/tna-enforcement-alive.json` is written at

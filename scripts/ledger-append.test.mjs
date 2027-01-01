@@ -116,6 +116,23 @@ check('A6 a valid heredoc receipt append is allowed', validAppend === null, JSON
     res.status === 0 && /plain observation for the root ledger/.test(readFileSync(rootLedger, 'utf8'))
       && !existsSync(join(rootRepo, '.trust', 'progress.txt')),
     `status=${res.status} stdout=${res.stdout} stderr=${res.stderr}`);
+  const rootBad = ledgerAppendVerdict({
+    tool_input: { command: "echo '**Verdict** — all checks PASS and the fix landed.' >> progress.txt" },
+    cwd: rootRepo,
+  });
+  check('B2 a claim appended directly to root progress.txt is denied',
+    rootBad?.allow === false && /ledger append rejected/i.test(rootBad.reason), JSON.stringify(rootBad));
+  const rootTee = ledgerAppendVerdict({
+    tool_input: { command: "printf '%s\\n' 'Done, all tests pass.' | tee -a ./progress.txt" },
+    cwd: rootRepo,
+  });
+  check('B3 a claim teed into root progress.txt is denied',
+    rootTee?.allow === false && /ledger append rejected/i.test(rootTee.reason), JSON.stringify(rootTee));
+  const rootPlain = ledgerAppendVerdict({
+    tool_input: { command: "echo 'plain observation' >> progress.txt" },
+    cwd: rootRepo,
+  });
+  check('B4 a plain observation appended to root progress.txt is allowed', rootPlain === null, JSON.stringify(rootPlain));
   rmSync(rootRepo, { recursive: true, force: true });
 }
 

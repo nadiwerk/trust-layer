@@ -27,10 +27,10 @@
   "scripts/tna-gate.mjs": 5546,
   "scripts/veto-adapter.test.mjs": 8457,
   "veto-hooks/dsh/tna-discipline.mjs": 11785,
-  "veto-hooks/dsh/tna-veto.mjs": 56104,
+  "veto-hooks/dsh/tna-veto.mjs": 56113,
   "veto-hooks/omp/tna-discipline.ts": 9839,
   "veto-hooks/omp/tna-receipts-gate.ts": 6824,
-  "veto-hooks/omp/tna-veto.ts": 55394,
+  "veto-hooks/omp/tna-veto.ts": 55404,
   "veto-hooks/pi/tna-discipline.ts": 9831,
-  "veto-hooks/pi/tna-veto.ts": 55373
+  "veto-hooks/pi/tna-veto.ts": 55382
 }

@@ -28,8 +28,8 @@ mechanical answer to one question: **is the claim actually verified?**
 
 ## Positioning: trust layer, not a workflow bundle
 
-- **Zero bundled skills.** The repository carries no skill payloads and no chat onboarding command. The canonical contracts work from inline fallback rules.
-- **Bring your own workflow.** Your existing skills and skill roots stay read-only. Add steps through add-only overlays under `.trust/skills-overlay/<name>/SKILL.md`; overlays never relax a gate.
+- **Zero bundled skills.** The repository carries no skill payloads and no chat onboarding command. The canonical contracts ship as router rules.
+- **Bring your own workflow.** Your existing workflow files stay read-only. Add steps through add-only overlays under `.trust/skills-overlay/<name>/SKILL.md`; overlays never relax a gate.
 - **Mechanical where it matters.** Installed project hooks enforce receipt/evidence requirements when proof commands are declared. Wired harness adapters enforce the configured veto. Everything else is stated as procedural, not sold as mechanical.
 - **Honest scope.** No shipped gate proves shared understanding, red-before-green history, or genuine human sign-off. Those remain operator and agent commitments; see [docs/design.md](docs/design.md).
 
@@ -37,7 +37,7 @@ mechanical answer to one question: **is the claim actually verified?**
 
 Requirements: a git project and Node. Zero runtime dependencies.
 
-### Trust-layer CLI (no skills needed)
+### Trust-layer CLI
 
 From a checkout of this repository:
 
@@ -150,9 +150,9 @@ not audit itself is marketing.**
 
 ## Bring your own workflow
 
-No workflow is bundled. Any existing workflow or skill collection works
-alongside the trust layer. To join your steps to a canonical contract, add an
-add-only overlay at `.trust/skills-overlay/<name>/SKILL.md`:
+No workflow is bundled. Any existing workflow works alongside the trust
+layer. To add steps to a canonical contract, add an add-only overlay at
+`.trust/skills-overlay/<name>/SKILL.md`:
 
 ```markdown
 ---
@@ -165,22 +165,14 @@ triggers: crash, stack trace
 Add a reproduction capture step before changing code.
 ```
 
-- **`extends`** names an anchor in `trust-layer/overlay-anchors.json` (the five inline contracts), or is omitted for explicit-only overlays listed by name.
+- **`extends`** names an anchor in `trust-layer/overlay-anchors.json` (the five canonical contracts), or is omitted for explicit-only overlays listed by name.
 - **`role`** is optional: `insert-before`, `insert-after`, or `wrap` only. Overlays add steps and never relax a gate.
 - **`triggers`** are optional; absent means explicit `/name` invocation only. Anchored overlays append their body as `user:` add-only steps after the canonical floor; triggers or `/name` route a bounded excerpt into prompt context.
-- Malformed overlays are fail-open for the session and reported by name by `doctor`; missing skills never block work because the inline contracts stand.
+- Malformed overlays are fail-open for the session and reported by name by `doctor`; missing overlays never block work because the canonical router contracts stand.
 
-User skill roots are never written to. The installers only touch files named in
-`.trust/trust-layer/manifest.json`, the managed router block, and project hook
-configuration.
-
-## Inline contracts
-
-These names remain anchor and prompt-gate protocols; each works without an
-installed skill:
-
-- **MANDATORY:** `expect-fail` (failing expectation first), `root-cause` (reproduce and isolate before fixing), `receipts` (fresh evidence and four-block close before done/commit/PR).
-- **Recommended:** `pr-flow` (problem-first PRs, correct base, required checks, authorized merge), `roast-my-code` (read-only audit with baseline, findings before edits, before/after proof after approval).
+Existing workflow files are never written to. The installers only touch files
+named in `.trust/trust-layer/manifest.json`, the managed router block, and
+project hook configuration.
 
 ## Honest limits
 

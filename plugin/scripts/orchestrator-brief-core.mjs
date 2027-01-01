@@ -4,7 +4,7 @@
  * Extracted from orchestrator-brief.mjs in the lane-splitting refactor
  * (whale paydown, same F29 pattern as gate-hook.mjs -> gate-floor/
  * gate-prompt/gate-fastpath/gate-veto): the constants, text-scanning
- * helpers, skill-routing tables, and the validateBrief contract for ONE
+ * helpers, contract-routing tables, and the validateBrief contract for ONE
  * delegation brief. Pure logic only — no I/O, no process state; the CLI
  * wiring and verdict composition stayed in the entrypoint, the plan-level
  * validation lives in orchestrator-brief-plan.mjs, and the builder +
@@ -83,8 +83,8 @@ const FORBIDDEN = [
 ];
 
 /**
- * Keyword tables for skill routing: one source of truth — the classifier in
- * mandatory-gate.mjs. A copy here would let the builder demand one skill
+ * Keyword tables for contract routing: one source of truth — the classifier in
+ * mandatory-gate.mjs. A copy here would let the builder demand one contract
  * while the prompt gate checked another; two tables drifting apart is how
  * routing stops holding. 'acceptance test' is added because a brief can ask
  * for one specifically.
@@ -102,7 +102,7 @@ function matchesAny(text, keywords) {
   });
 }
 
-/** Which routed skills this brief's own task text obligates. */
+/** Which routed contracts this brief's own task text obligates. */
 export function obligatedSkills(text) {
   const t = String(text ?? '').toLowerCase();
   return ROUTED_DOMAINS.filter((s) => matchesAny(t, ROUTE_KEYWORDS[s] ?? []));
@@ -182,24 +182,28 @@ export function validateBrief(brief = {}) {
     }
   }
 
-  // Skills reach a delegate by two spellings — a `Loading:` line or a
-  // harness-native `load_skills:` parameter echo. Either satisfies the line;
-  // the WORK still decides which skills must appear in one of them.
+  // Contracts reach a delegate through a `Contracts:` line (inline fallback,
+  // works with zero skills), a legacy `Loading:` line, or a harness-native
+  // `load_skills:` echo when the user actually has that skill installed. The
+  // WORK still decides which contracts must appear in one of them.
+  const contractsLine = lineValue(prompt, 'Contracts');
+  const inlineContractsLine = lineValue(prompt, 'Inline contracts');
   const loadingLine = lineValue(prompt, 'Loading');
   const loadSkillsLine = lineValue(prompt, 'load_skills');
-  if (loadingLine === null && loadSkillsLine === null) {
+  const declarationLines = [contractsLine, inlineContractsLine, loadingLine, loadSkillsLine].filter((v) => v !== null);
+  if (!declarationLines.length) {
     const obligated = obligatedSkills(workStatement(prompt, brief.description));
     findings.push(finding(BRIEF_CODES.LOADING_MISSING, 'error',
       obligated.length
-        ? `no Loading line for routed skill(s) ${obligated.join(', ')} — the work triggers their domain`
-        : 'no `Loading:`/`load_skills:` line — routed skills never reach the delegate'));
+        ? `no Contracts/Loading line for routed contract(s) ${obligated.join(', ')} — include their inline fallback steps in the brief`
+        : 'no `Contracts:`/`Loading:`/`load_skills:` line — the delegate receives no inline contract declaration'));
   } else {
-    const named = [loadingLine, loadSkillsLine].filter(Boolean).join('\n');
+    const named = declarationLines.filter(Boolean).join('\n');
     const obligated = obligatedSkills(workStatement(prompt, brief.description));
     const missing = obligated.filter((s) => !new RegExp(`\\b${s}\\b`).test(named));
     if (missing.length > 0) {
       findings.push(finding(BRIEF_CODES.LOADING_MISMATCH, 'error',
-        `work obligates ${missing.join(', ')} but Loading/load_skills names only: ${named.trim()}`));
+        `work triggers contract(s) ${missing.join(', ')} but Contracts/Loading names only: ${named.trim()}`));
     }
   }
 

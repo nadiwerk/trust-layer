@@ -11,14 +11,14 @@
  */
 import {
   chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync,
-  readdirSync, rmSync, statSync, writeFileSync,
+  rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { preCommitScript, commitMsgScript } from './trust-layer-hooks.mjs';
 import { TRUST_LAYER_VERSION, UPSTREAM_BASE } from './trust-layer-meta.mjs';
-import { buildPayloadIntegrity, verifyPayloadIntegrity } from './trust-layer-integrity.mjs';
+import { buildPayloadIntegrity, verifyPayloadIntegrity, runtimeScriptNames } from './trust-layer-integrity.mjs';
 import { deriveCanonicalAnchorCatalog } from './overlay-registry.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -162,9 +162,8 @@ function copyRuntime(project) {
   const scriptsDir = resolveInside(project, `${RUNTIME_REL}/scripts`, 'runtime scripts');
   mkdirSync(scriptsDir, { recursive: true });
   const sourceScripts = join(REPO_ROOT, 'scripts');
-  for (const entry of readdirSync(sourceScripts, { withFileTypes: true })) {
-    if (!entry.isFile() || !entry.name.endsWith('.mjs') || entry.name.endsWith('.test.mjs')) continue;
-    copyFileSync(join(sourceScripts, entry.name), join(scriptsDir, entry.name));
+  for (const name of runtimeScriptNames(sourceScripts)) {
+    copyFileSync(join(sourceScripts, name), join(scriptsDir, name));
   }
   for (const name of ['AGENTS.md', 'WORKFLOW.md']) {
     const src = join(REPO_ROOT, 'trust-layer', name);

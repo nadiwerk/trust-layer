@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
   validateBrief, validatePlan, buildBrief, normalizePlan,
-  extractBriefs, validateAny, delegateVerdict, obligatedSkills,
+  extractBriefs, validateAny, delegateVerdict, delegatePreToolVerdict, obligatedSkills,
 } from './orchestrator-brief.mjs';
 
 let pass = 0, fail = 0;
@@ -25,7 +25,23 @@ const codes = (r) => r.findings.map((f) => f.code);
 {
   const b = buildBrief({ id: 'T', scope: ['src/'], task: 'write tests for the parser', outcome: 'red then green', verify: 'npx vitest run t/parser.test.ts' });
   const r = validateBrief(b);
-  check('test brief loads expect-fail (derived Loading)', r.ok && b.prompt.includes('Loading: expect-fail'), b.prompt.split('\n')[0]);
+  check('test brief routes expect-fail as an inline contract, not a skill load claim',
+    r.ok && /^Contracts: expect-fail \(inline fallback\)/m.test(b.prompt) && !/^Loading:/m.test(b.prompt),
+    b.prompt.split('\n')[0]);
+}
+{
+  const b = buildBrief({ id: 'I', scope: ['src/'], task: 'write tests for the parser', verify: 'node t.mjs' });
+  const legacy = { ...b, prompt: b.prompt.replace(/^Contracts:.*$/m, 'Loading: expect-fail') };
+  check('legacy Loading line remains accepted for harness-native skill loading', validateBrief(legacy).ok);
+  const pre = delegatePreToolVerdict({ tool_name: 'task', tool_input: { prompt: b.prompt } });
+  check('zero-skill delegation with inline Contracts passes the PreTool gate', pre === null, String(pre));
+  const missing = delegatePreToolVerdict({
+    tool_name: 'task',
+    tool_input: { prompt: b.prompt.replace(/^Contracts:.*$/m, '') },
+  });
+  check('missing Contracts/Loading line is denied in contract language, not skill-load prose',
+    typeof missing === 'string' && /contract|expect-fail/i.test(missing) && !/§5/.test(missing),
+    String(missing));
 }
 
 // --- contract fields: goal, reader, acceptance, step budget, retry cap ---
@@ -66,8 +82,8 @@ function BRIEF_CODES_RULES() { return 'brief-rules-missing'; }
 }
 {
   const b = buildBrief({ id: 'X', scope: ['s/'], task: 'write tests', verify: 'node t.mjs' });
-  const r = validateBrief({ ...b, prompt: b.prompt.replace('Loading: expect-fail', 'Loading: receipts') });
-  check('Loading mismatch flagged', codes(r).includes('brief-loading-mismatch'), codes(r).join(','));
+  const r = validateBrief({ ...b, prompt: b.prompt.replace(/^Contracts:.*$/m, 'Contracts: receipts (inline fallback)') });
+  check('Contracts mismatch flagged', codes(r).includes('brief-loading-mismatch'), codes(r).join(','));
 }
 {
   const r = validateBrief({ prompt: 'Repo rules: verified. No refactoring outside the requested scope. No touching files outside the allowed path list.\nTASK: x\nEXPECTED OUTCOME: y\nREQUIRED TOOLS: Read\nMUST DO: z\nMUST NOT DO: w\nCONTEXT: c\nVERIFY: ls\nTIMEBOX: 5\nPARTIAL: stop\nScope: s/' });

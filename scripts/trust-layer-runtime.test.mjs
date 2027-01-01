@@ -3,7 +3,7 @@
  * Zero-skill installed-runtime tests — doctor, tamper, security, and overlays.
  * Zero dependencies. Run: node scripts/trust-layer-runtime.test.mjs
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -47,6 +47,11 @@ function initProject(prefix, home) {
   writeFileSync(join(dir, 'README.md'), '# fixture\n');
   return { dir, home };
 }
+function declareGates(dir) {
+  const p = join(dir, 'AGENTS.md');
+  const existing = existsSync(p) ? readFileSync(p, 'utf8') : '';
+  writeFileSync(p, `${existing}${existing ? '\n' : ''}\`\`\`proof-commands\nnode --test probe.test.mjs\n\`\`\`\n`);
+}
 function parseJsonLine(text) {
   for (const line of String(text).split(/\r?\n/).reverse()) {
     const t = line.trim();
@@ -65,6 +70,7 @@ const temps = [];
   const { dir } = initProject('tl-proj-doc-', home);
   temps.push(home, dir);
   cli(['init', '--project', dir], ROOT, home);
+  declareGates(dir);
   const deep = join(dir, 'src', 'deep');
   mkdirSync(deep, { recursive: true });
   const subDoctor = run([DOCTOR], { cwd: deep, home });
@@ -211,6 +217,7 @@ const temps = [];
   check('PLG plugin payload trust-layer CLI checks the installed runtime',
     checkRun.status === 0 && /check: OK/.test(checkRun.stdout),
     `exit=${checkRun.status} out=${(checkRun.stdout + checkRun.stderr).slice(-500)}`);
+  declareGates(dir);
   const doctorRun = run([pluginCli, 'doctor', '--project', dir], { cwd: dir, home });
   check('PLG plugin payload trust-layer doctor reports full readiness',
     doctorRun.status === 0 && /installation readiness full/i.test(doctorRun.stdout),
@@ -251,6 +258,19 @@ const temps = [];
   check('INLINE installed runtime carries no skill-only automation modules',
     removed.length === 0, removed.join(', '));
 
+  const legacyInstaller = [
+    'onboarding.mjs', 'onboarding-harness.mjs', 'ownership-registry.mjs',
+    'upgrade-migration.mjs', 'opencode-wiring.mjs', 't4-matrix.mjs',
+    'plugin-readiness.mjs', 'codex-readiness.mjs', 'doctor-readiness.mjs',
+    'doctor-structure-checks.mjs', 'harness-readiness-matrix.mjs',
+  ].filter((f) => existsSync(join(runtime, f)));
+  const legacyWording = readdirSync(runtime)
+    .filter((f) => f.endsWith('.mjs'))
+    .filter((f) => /setup-tna|installSkills|mapSkills/i.test(readFileSync(join(runtime, f), 'utf8')));
+  check('INLINE installed runtime excludes legacy skill installer modules and wording',
+    legacyInstaller.length === 0 && legacyWording.length === 0,
+    [...legacyInstaller, ...legacyWording].join(', '));
+
   const adapters = [
     'veto-hooks/pi/tna-discipline.ts',
     'veto-hooks/omp/tna-discipline.ts',
@@ -277,11 +297,12 @@ const temps = [];
   const { dir } = initProject('tl-proj-overlay-', home);
   temps.push(home, dir);
   cli(['init', '--project', dir], ROOT, home);
+  declareGates(dir);
   const overlayDir = join(dir, '.trust', 'skills-overlay');
   const overlaySkill = join(overlayDir, 'error-forensics', 'SKILL.md');
   mkdirSync(dirname(overlaySkill), { recursive: true });
   writeFileSync(overlaySkill,
-    '---\nname: error-forensics\nextends: root-cause/Phase-1\nrole: insert-after\ntriggers: error, crash\n---\n# error forensics\n');
+    '---\nname: error-forensics\nextends: root-cause/Phase-1\nrole: insert-after\ntriggers: error, crash\n---\n# error forensics\nCAPTURE_STACK_TRACE_941\n');
 
   const runtime = join(dir, '.trust', 'trust-layer', 'runtime', 'scripts');
   const registry = run([join(runtime, 'overlay-registry.mjs'), overlayDir], { cwd: dir, home });
@@ -296,9 +317,33 @@ const temps = [];
     input: JSON.stringify({ hook_event_name: 'SessionStart', cwd: dir }),
   });
   const sessionCtx = String(parseJsonLine(session.stdout)?.hookSpecificOutput?.additionalContext ?? '');
-  check('OVL installed SessionStart carries the user:-marked overlay',
-    session.status === 0 && sessionCtx.includes('user:error-forensics') && sessionCtx.includes('extends root-cause/Phase-1'),
-    `exit=${session.status} ctx=${sessionCtx.slice(-400)}`);
+  check('OVL installed SessionStart carries the user:-marked overlay and its body',
+    session.status === 0 && sessionCtx.includes('user:error-forensics') && sessionCtx.includes('extends root-cause/Phase-1')
+      && sessionCtx.includes('CAPTURE_STACK_TRACE_941'),
+    `exit=${session.status} ctx=${sessionCtx.slice(-500)}`);
+
+  const prompt = run([hook], {
+    cwd: dir,
+    home,
+    input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: 'server crash during login', cwd: dir }),
+  });
+  const promptCtx = String(parseJsonLine(prompt.stdout)?.hookSpecificOutput?.additionalContext ?? '');
+  check('OVL prompt gate routes a triggered overlay and injects its body',
+    prompt.status === 0 && promptCtx.includes('user:error-forensics')
+      && promptCtx.includes('CAPTURE_STACK_TRACE_941') && /inline fallback/i.test(promptCtx),
+    `exit=${prompt.status} ctx=${promptCtx.slice(-500)}`);
+
+  const deep = join(dir, 'src', 'deep');
+  mkdirSync(deep, { recursive: true });
+  const subSession = run([hook], {
+    cwd: deep,
+    home,
+    input: JSON.stringify({ hook_event_name: 'SessionStart', cwd: deep }),
+  });
+  const subCtx = String(parseJsonLine(subSession.stdout)?.hookSpecificOutput?.additionalContext ?? '');
+  check('OVL SessionStart from a subdirectory composes the overlay body',
+    subSession.status === 0 && subCtx.includes('user:error-forensics') && subCtx.includes('CAPTURE_STACK_TRACE_941'),
+    `exit=${subSession.status} ctx=${subCtx.slice(-500)}`);
 
   const repoDoctor = run([DOCTOR], { cwd: dir, home });
   check('OVL repo doctor validates the overlay tier in trust-layer mode',

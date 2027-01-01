@@ -117,6 +117,8 @@ const temps = [];
       return existsSync(p) && (process.platform === 'win32' || (statSync(p).mode & 0o111) !== 0);
     }));
 
+  writeFileSync(join(dir, 'AGENTS.md'),
+    readFileSync(join(dir, 'AGENTS.md'), 'utf8') + '\n```proof-commands\nnode --test probe.test.mjs\n```\n');
   const doctor = run([DOCTOR], { cwd: dir, home });
   check('AC1 doctor exits 0 without any installed skills', doctor.status === 0,
     `exit=${doctor.status} out=${(doctor.stdout + doctor.stderr).slice(-1200)}`);

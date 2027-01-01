@@ -10,11 +10,16 @@
  * change is intended or permitted here.
  */
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { detectHarness, detectInstalledAdapters, parseStamp } from './onboarding.mjs';
 import { buildHarnessReadinessMatrix, renderHarnessReadinessMatrix, reportAdapterState } from './harness-readiness-matrix.mjs';
 import { installedPluginVerdict } from './doctor-checks.mjs';
+import { createDoctorReport, printDoctorSummary } from './doctor-report.mjs';
+import { runStructureChecks } from './doctor-structure-checks.mjs';
+import { runLedgerChecks } from './doctor-ledger-checks.mjs';
+import { runRuntimeChecks } from './doctor-runtime-checks.mjs';
 
 export function runHarnessReadiness({ cwd, pass, warn, gateHookAdapterSelfTest }) {
 // ---- AD. Per-harness adapter state (C10, 2026-10-25) ----
@@ -89,5 +94,23 @@ export function checkInstalledPluginFreshness({ ROOT, pass, warn }) {
   if (pv.level === 'warn') warn(pv.message);
   else pass(pv.message);
 }
-
+}
+/**
+ * Legacy non-trust-layer doctor path: repo/adopter mode for the full
+ * harness-readiness matrix. Loaded via a computed URL only when no trust-layer
+ * manifest is present, so the installed trust-layer runtime never ships the
+ * skill/onboarding installer modules this path depends on.
+ */
+export async function runLegacyDoctor({ cwd }) {
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const report = createDoctorReport(cwd);
+  const { problems, notes, knownPinned, knownPins, pass, warn, fail } = report;
+  console.log(`trust-no-agent doctor — checking ${cwd}`);
+  console.log('skills are user-owned; no bundled skill catalog expected');
+  const { repoMode, hooksWired } = runStructureChecks({ cwd, ROOT, pass, warn, fail });
+  await runLedgerChecks({ cwd, ROOT, repoMode, pass, warn, fail });
+  const { gateHookAdapterSelfTest } = await runRuntimeChecks({ cwd, ROOT, repoMode, hooksWired, pass, warn, fail });
+  const readiness = runHarnessReadiness({ cwd, pass, warn, gateHookAdapterSelfTest });
+  checkInstalledPluginFreshness({ ROOT, pass, warn });
+  printDoctorSummary({ problems, notes, knownPinned, knownPins, warn, ...readiness });
 }

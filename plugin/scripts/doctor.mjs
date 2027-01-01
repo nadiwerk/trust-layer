@@ -41,17 +41,12 @@ import { existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDoctorReport, printDoctorSummary } from './doctor-report.mjs';
-import { runStructureChecks } from './doctor-structure-checks.mjs';
 import { runLedgerChecks } from './doctor-ledger-checks.mjs';
-import { runRuntimeChecks } from './doctor-runtime-checks.mjs';
-import { runHarnessReadiness, checkInstalledPluginFreshness } from './doctor-readiness.mjs';
 import { runTrustLayerDoctor } from './doctor-trust-layer.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const cwd = process.cwd();
-const report = createDoctorReport(cwd);
-const { problems, notes, knownPinned, knownPins, pass, warn, fail } = report;
 
 const trustLayerRoot = (() => {
   let dir = resolve(cwd);
@@ -63,18 +58,15 @@ const trustLayerRoot = (() => {
   }
 })();
 if (trustLayerRoot) {
+  const report = createDoctorReport(cwd);
+  const { problems, notes, knownPinned, knownPins, pass, warn, fail } = report;
   console.log(`trust-layer doctor — checking ${trustLayerRoot}`);
   console.log('mode: trust-layer (skills are user-owned; none bundled)');
   const readiness = await runTrustLayerDoctor({ cwd: trustLayerRoot, ROOT, pass, warn, fail });
   await runLedgerChecks({ cwd: trustLayerRoot, ROOT, repoMode: false, pass, warn, fail });
   printDoctorSummary({ problems, notes, knownPinned, knownPins, warn, ...readiness });
 } else {
-  console.log(`trust-no-agent doctor — checking ${cwd}`);
-  console.log('skills are user-owned; no bundled skill catalog expected');
-  const { repoMode, hooksWired } = runStructureChecks({ cwd, ROOT, pass, warn, fail });
-  await runLedgerChecks({ cwd, ROOT, repoMode, pass, warn, fail });
-  const { gateHookAdapterSelfTest } = await runRuntimeChecks({ cwd, ROOT, repoMode, hooksWired, pass, warn, fail });
-  const readiness = runHarnessReadiness({ cwd, pass, warn, gateHookAdapterSelfTest });
-  checkInstalledPluginFreshness({ ROOT, pass, warn });
-  printDoctorSummary({ problems, notes, knownPinned, knownPins, warn, ...readiness });
+  const legacyUrl = new URL('./doctor-readiness.mjs', import.meta.url).href;
+  const { runLegacyDoctor } = await import(legacyUrl);
+  await runLegacyDoctor({ cwd });
 }

@@ -40,8 +40,8 @@ function fixtureProject() {
   return dir;
 }
 
-function run(args, cwd) {
-  const r = spawnSync(process.execPath, [BRIDGE, ...args], { cwd, encoding: 'utf8' });
+function run(args, cwd, env = {}) {
+  const r = spawnSync(process.execPath, [BRIDGE, ...args], { cwd, encoding: 'utf8', env: { ...process.env, ...env } });
   return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
 }
 
@@ -187,6 +187,41 @@ function run(args, cwd) {
   check('B10 --doctor failure makes the closure command exit non-zero without appending an entry',
     bad.code !== 0 && /doctor exited|doctor found drift/.test(bad.out) && badLedger === beforeBad,
     `exit=${bad.code} out=${bad.out.slice(-220)}`);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- B11. Receipt date follows the local calendar day, matching the gate ----
+{
+  const dir = fixtureProject();
+  // Choose a timezone whose local date differs from UTC right now, so the
+  // test detects a UTC-heading/local-freshness mismatch at any hour.
+  const tz = new Date().getUTCHours() < 11 ? 'Pacific/Pago_Pago' : 'Pacific/Kiritimati';
+  const r = run(['--claim', 'implemented the clamp helper', '--run', 'node x.test.mjs'], dir, { TZ: tz });
+  const ledgerPath = join(dir, '.trust', 'progress.txt');
+  const text = existsSync(ledgerPath) ? readFileSync(ledgerPath, 'utf8') : '';
+  const heading = (/^## (\d{4}-\d{2}-\d{2})/m.exec(text) || [])[1];
+  const expected = spawnSync(process.execPath, ['-e', 'const d=new Date();process.stdout.write(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`)'], {
+    encoding: 'utf8',
+    env: { ...process.env, TZ: tz },
+  }).stdout.trim();
+  check('B11 receipt heading uses the local calendar date the veto compares against',
+    r.code === 0 && heading === expected,
+    `tz=${tz} heading=${heading} expected=${expected} exit=${r.code}`);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- B12. A bridge entry satisfies the ledger-append contract (- Next:) ----
+{
+  const dir = fixtureProject();
+  const r = run(['--claim', 'implemented the clamp helper', '--run', 'node x.test.mjs', '--next', 'wire it into the parser'], dir);
+  const ledgerPath = join(dir, '.trust', 'progress.txt');
+  const text = existsSync(ledgerPath) ? readFileSync(ledgerPath, 'utf8') : '';
+  const checkRun = spawnSync(process.execPath, [join(HERE, 'ledger-append.mjs'), '--check'], {
+    cwd: dir, input: text, encoding: 'utf8',
+  });
+  check('B12 a receipt entry written by the bridge passes ledger-append validation',
+    r.code === 0 && checkRun.status === 0 && /^- Next: /m.test(text),
+    `bridge=${r.code} check=${checkRun.status} out=${(checkRun.stdout + checkRun.stderr).slice(-240)}`);
   rmSync(dir, { recursive: true, force: true });
 }
 

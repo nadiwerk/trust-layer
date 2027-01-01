@@ -22,15 +22,15 @@
   "scripts/onboarding.test.mjs": 31556,
   "scripts/opencode-wiring.mjs": 5593,
   "scripts/plugin-readiness.mjs": 6264,
-  "scripts/receipt-enforcement.test.mjs": 7924,
+  "scripts/receipt-enforcement.test.mjs": 8090,
   "scripts/sync-payloads.mjs": 8996,
   "scripts/tna-gate.mjs": 5546,
   "scripts/veto-adapter.test.mjs": 8457,
   "veto-hooks/dsh/tna-discipline.mjs": 11785,
-  "veto-hooks/dsh/tna-veto.mjs": 55967,
+  "veto-hooks/dsh/tna-veto.mjs": 56104,
   "veto-hooks/omp/tna-discipline.ts": 9839,
   "veto-hooks/omp/tna-receipts-gate.ts": 6824,
-  "veto-hooks/omp/tna-veto.ts": 55258,
+  "veto-hooks/omp/tna-veto.ts": 55394,
   "veto-hooks/pi/tna-discipline.ts": 9831,
-  "veto-hooks/pi/tna-veto.ts": 55236
+  "veto-hooks/pi/tna-veto.ts": 55373
 }

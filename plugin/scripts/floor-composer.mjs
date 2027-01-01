@@ -38,14 +38,18 @@ export function composeFloor({ canonicalFloor, overlays = [], budget = 4000 }) {
     .sort((a, b) => (a.extends || '').localeCompare(b.extends || '') || a.name.localeCompare(b.name));
   const rows = sorted
     .filter((o) => o.extends)
-    .map((o) => ({
-      names: [o.name],
-      line: [
+    .map((o) => {
+      const body = String(o.body || '').trim();
+      const meta = [
         `- user:${o.name}`,
         `extends ${o.extends}${o.role ? ` (${o.role})` : ''}`,
         o.triggers && o.triggers.length ? `load when: ${o.triggers.join(', ')}` : null,
-      ].filter(Boolean).join(' — '),
-    }));
+      ].filter(Boolean).join(' — ');
+      const line = body
+        ? `${meta}\n  add-only steps:\n${body.split(/\r?\n/).map((l) => `    ${l}`).join('\n')}`
+        : meta;
+      return { names: [o.name], line };
+    });
   const looseNames = sorted.filter((o) => !o.extends).map((o) => o.name);
   if (looseNames.length) {
     rows.push({

@@ -18,7 +18,7 @@
  * Exit 0 = registry consistent. Exit 1 = defects found.
  */
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -39,9 +39,9 @@ const TRIGGER_RE = /^[a-z0-9][a-z0-9 _-]{0,39}$/;
  */
 export function parseOverlayFrontmatter(text) {
   const src = String(text || '');
-  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(src);
+  const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(src);
   if (!m)
-    return { entry: { name: '', extends: '', role: '', triggers: [] }, errors: ['frontmatter block missing (--- ... --- at the file head)'] };
+    return { entry: { name: '', extends: '', role: '', triggers: [], body: '' }, errors: ['frontmatter block missing (--- ... --- at the file head)'] };
   const fields = {};
   for (const line of m[1].split('\n')) {
     const kv = /^([a-z]+):\s*(.*)$/i.exec(line.trim());
@@ -63,10 +63,31 @@ export function parseOverlayFrontmatter(text) {
   for (const t of triggers)
     if (!TRIGGER_RE.test(t))
       errors.push(`illegal trigger "${t.slice(0, 40)}" — a lowercase keyword (letters, digits, spaces, underscores, hyphens) of at most 40 chars`);
+  const body = src.slice(m[0].length).replace(/^\r?\n/, '').trim();
   return {
-    entry: { name: fields.name || '', extends: fields.extends || '', role: fields.role || '', triggers },
+    entry: { name: fields.name || '', extends: fields.extends || '', role: fields.role || '', triggers, body },
     errors,
   };
+}
+
+/**
+ * Resolve the owning project root for a working directory: a hook launched
+ * from a subdirectory still belongs to the git/trust-layer tree above it.
+ * Walk up to the nearest marker; an unrelated temp cwd is returned unchanged.
+ */
+export function resolveProjectRoot(cwd = process.cwd()) {
+  const start = resolve(cwd);
+  let dir = start;
+  for (;;) {
+    if (
+      existsSync(join(dir, '.trust', 'trust-layer', 'manifest.json'))
+      || existsSync(join(dir, '.trust', 'skills-overlay'))
+      || existsSync(join(dir, '.git'))
+    ) return dir;
+    const parent = dirname(dir);
+    if (parent === dir) return start;
+    dir = parent;
+  }
 }
 
 /**

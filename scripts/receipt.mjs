@@ -28,7 +28,7 @@ const today = new Date().toISOString().slice(0, 10);
 
 const FULL = `## ${today} - <unit title>
 
-Loaded: <skill(s) driving the unit>
+Loaded: <contract(s) or skill(s) driving the unit>
 
 ${renderReceipt({
   heading: false,

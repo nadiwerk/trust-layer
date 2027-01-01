@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { overlayVerdict, grandfatherVerdict, floorVerdict, resolveFloor, ROUTER_CANDIDATES } from './doctor-checks.mjs';
-import { parseStamp } from './onboarding.mjs';
+import { parseStamp } from './onboarding-stamp.mjs';
 
 export async function runOverlayChecks({ cwd, pass, warn, fail }) {
 // ---- O. Overlay registry (decision composition 04; spec AC9/AC10/AC16) ----

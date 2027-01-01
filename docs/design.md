@@ -26,6 +26,20 @@ The fourth law exists because the first three are about *quality*, but the
 fourth is about *authority*: a system that can act on shared systems without a
 human gate is a liability no amount of testing fixes.
 
+### What is mechanical and what is procedural
+
+The laws are commitments, not a claim that every clause is machine-enforced:
+
+| Law | Mechanical boundary in this fork | Procedural / residual |
+|---|---|---|
+| 1 — shared understanding | None; the prompt gate injects the contract text only | The agent must pause and confirm; no shipped classifier approves understanding |
+| 2 — failing test first | Fresh test evidence and a receipt are required at the gate boundary; the receipt carries a fail-first field | No timestamped red-before-green history is reconstructed; a cooperative agent can write a false field |
+| 3 — fresh evidence | Project git hooks enforce evidence + a valid newest receipt at commit when proof commands are declared; plugin/adapters enforce configured veto actions where their host fires hooks; claims older than 14 days are stale by computation | Every chat sentence is not intercepted, and accounts on unwired harnesses get no host veto; `doctor` reports missing proof-command binding as partial |
+| 4 — explicit sign-off | Project hooks gate commits; plugin/adapters gate push, publish, and destructive deletes where wired and configured | The gates verify evidence/receipt, not whether a human truly consented; sign-off remains an authority contract the agent must honor |
+
+The doctor's behavior probes verify the installed gates deny and allow; they
+do not turn the procedural clauses into proof.
+
 ## The trust layer is the product
 
 This fork ships **verification, guardrail evals, receipts, and the ledger** —
@@ -42,11 +56,16 @@ blocks the work and is never pretended to have loaded.
 
 ## Classification scales discipline with stakes
 
-`fast` / `full` / `loop` — one step, a few steps, or multi-stage work. Heavy
-process applied to every task is how frameworks get abandoned. A typo fix does
-not need the full ceremony; a cross-file feature does. Discipline must scale
-with stakes, or it collapses under its own weight. Test-writing is never
-`fast`: a test passing immediately may only certify the wrong behavior.
+`fast` / `full` / `loop` — one step, a few steps, or multi-stage work — are
+design vocabulary for how much ceremony a unit deserves, not a shipped mode
+classifier or mode gate. Heavy process applied to every task is how frameworks
+get abandoned; discipline must scale with stakes or collapse under its own
+weight. What actually ships is domain-triggered: the prompt gate injects the
+relevant inline contract when test, bug, or done-claim work is detected, and
+the receipt/commit gates enforce evidence at the boundary. The rule
+"test-writing is never `fast`: a test passing immediately may only certify the
+wrong behavior" is router guidance; there is no runtime check that classifies
+a task as `fast` or rejects that label.
 
 ## The ledger is private by design
 
@@ -55,10 +74,13 @@ survive context compaction, but a file does. It records decisions (Rulings),
 self-reviews, receipts, and the smallest set of information needed to continue
 correctly.
 
-It is **gitignored and private** because it is working memory, not
-documentation. A public repo shows the finished framework; the ledger is the
-kitchen where it was cooked. Keeping them separate means the repo stays clean
-while the working history stays available to whoever is actively developing it.
+The default `.trust/progress.txt` ledger is **gitignored and private** because
+it is working memory, not documentation. A public repo shows the finished
+framework; the ledger is the kitchen where it was cooked. Keeping them separate
+means the repo stays clean while the working history stays available to
+whoever is actively developing it. A project may instead track a root
+`progress.txt` adopter ledger; the bridge, veto, doctor, and `ledger-append`
+all resolve the same preferred ledger path (`.trust` first when both exist).
 
 ## Memory modes: private by default, shared by promotion
 
@@ -182,11 +204,16 @@ classification is a guess.
 
 The framework works with **any** workflow. Existing user skills stay in their
 own roots, read-only. To join a workflow step to a canonical contract, add an
-add-only overlay under `.trust/skills-overlay/<name>/SKILL.md` with `extends`
-and `insert-before` / `insert-after` / `wrap` operations over the static anchor
-catalog in `trust-layer/overlay-anchors.json`. Overlays add steps and never
-relax a gate; `doctor` validates them and reports malformed overlays by name.
-No workflow is bundled, and the inline contracts stand when no overlay applies.
+add-only overlay under `.trust/skills-overlay/<name>/SKILL.md` with optional
+`extends` and `insert-before` / `insert-after` / `wrap` operations over the
+static anchor catalog in `trust-layer/overlay-anchors.json`. The canonical
+floor is emitted verbatim first; anchored overlays append their body as
+`user:` add-only steps after it within the floor budget, while anchorless
+overlays appear as one explicit-only name line. Overlay triggers or an
+explicit `/<name>` invocation route a bounded body excerpt into prompt context.
+Overlays add steps and never relax a gate; `doctor` validates them and reports
+malformed overlays by name. No workflow is bundled, and the inline contracts
+stand when no overlay applies.
 
 ## Self-trigger is unreliable — enforcement must be mechanical
 
@@ -211,9 +238,11 @@ contract). The conclusion reshaped this fork:
 ### The residual gap: instructions in context are not instructions applied
 
 A model can have the contract in context and still skip it. The fix attacks
-classification rather than wording: test-writing is never `fast`; the prompt
-gate injects the relevant contract when a domain is detected; mechanical hooks
-and vetoes enforce the boundaries that cannot depend on model compliance.
+classification rather than wording: the router states test-writing is never
+`fast` (procedural guidance; no mode classifier ships), the prompt gate injects
+the relevant contract when a domain is detected, and mechanical hooks and
+vetoes enforce the boundaries that cannot depend on model compliance — scoped
+to the hooks/adapters that are actually installed.
 
 ### The residual gap the spec gate leaves open
 

@@ -15,8 +15,9 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { resolveFloor } from './doctor-checks.mjs';
 import { preCommitScript, commitMsgScript } from './trust-layer-hooks.mjs';
-import { verifyPayloadIntegrity } from './trust-layer-integrity.mjs';
+import { verifyPayloadIntegrity, runtimeScriptNames } from './trust-layer-integrity.mjs';
 import { runOverlayChecks } from './doctor-runtime-checks.mjs';
+import { resolveGateCommands } from './receipt-enforcement.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE_SCRIPTS = HERE;
@@ -60,9 +61,7 @@ function runtimeIntegrity(runtimeDir, payloadRoot, manifest) {
   try { runtimeEntries = readdirSync(scriptsDir, { withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith('.mjs')); }
   catch { return [...problems, 'runtime scripts directory unreadable']; }
   const runtimeNames = new Set(runtimeEntries.map((e) => e.name));
-  const sourceNames = new Set(readdirSync(SOURCE_SCRIPTS, { withFileTypes: true })
-    .filter((e) => e.isFile() && e.name.endsWith('.mjs') && !e.name.endsWith('.test.mjs'))
-    .map((e) => e.name));
+  const sourceNames = new Set(runtimeScriptNames(SOURCE_SCRIPTS));
   for (const name of sourceNames) {
     if (!runtimeNames.has(name)) { problems.push(`runtime is missing ${name}`); continue; }
     if (existsSync(join(SOURCE_SCRIPTS, name)) && hash(join(scriptsDir, name)) !== hash(join(SOURCE_SCRIPTS, name))) {
@@ -222,6 +221,7 @@ export async function runTrustLayerDoctor({ cwd, pass, warn, fail }) {
   const rows = [
     { key: 'floor', label: 'floor', state: 'missing' },
     { key: 'mandatoryGate', label: 'mandatory-gate', state: 'missing' },
+    { key: 'receiptGates', label: 'receipt-gates', state: 'missing' },
     { key: 'veto', label: 'veto', state: 'missing' },
     { key: 'evidenceRecorder', label: 'evidence-recorder', state: 'missing' },
     { key: 'ledgerAppendOnly', label: 'ledger-append-only', state: 'missing' },
@@ -293,6 +293,14 @@ export async function runTrustLayerDoctor({ cwd, pass, warn, fail }) {
   pass(INSTALLED_RUNTIME
     ? 'trust-layer runtime matches the integrity pins recorded at install'
     : 'trust-layer runtime matches the trusted source bytes');
+
+  const resolvedGates = resolveGateCommands({ root: project });
+  if (!resolvedGates.gates.size) {
+    block('receipt-gates', `trust-layer receipt gate has no project proof commands — ${resolvedGates.reason}; declare at least one proof command in AGENTS.md or .github/workflows so receipts can be validated`);
+  } else {
+    activate('receiptGates');
+    pass(`trust-layer receipt gate bound to ${resolvedGates.gates.size} declared proof command(s) (${resolvedGates.source})`);
+  }
 
   const probe = behaviorProbe(runtimeDir);
   if (probe.veto) activate('veto'); else block('veto', 'trust-layer veto probe failed — irreversible action was not denied');

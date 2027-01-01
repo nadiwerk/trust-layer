@@ -30,6 +30,17 @@ installed runtime and hook bytes against integrity pins recorded at install;
 `doctor` checks installation readiness and behavior probes. `uninstall`
 removes only files the manifest names.
 
+Declare proof commands in `AGENTS.md`:
+
+```proof-commands
+node --test
+```
+
+The gate validates only declared commands: an install without proof commands
+fails closed at commit and `doctor` reports partial (`receipt-gates` missing)
+until one is declared. Installed runtime is the import closure of the CLI,
+hook, doctor, and recovery commands, not legacy modules.
+
 From an installed plugin payload the same CLI lives at
 `node plugin/scripts/trust-layer.mjs init --project <project>` and `check` /
 `doctor`. The plugin payload carries the same trust-layer templates and zero
@@ -193,12 +204,16 @@ triggers: error, crash, stack trace
 Add a reproduction capture step before isolating the cause.
 ```
 
-- **`extends`** names a canonical anchor from the static
-  `trust-layer/overlay-anchors.json` catalog (the five inline contracts).
-- **`role`** is `insert-before`, `insert-after`, or `wrap` only; an overlay may
-  add steps and never subtract or relax a gate. `replace`, `remove`, and `skip`
-  are rejected by `scripts/overlay-registry.mjs`.
-- **`triggers`** is optional; absent triggers mean explicit invocation only.
+- **`extends`** names an anchor in `trust-layer/overlay-anchors.json` (five
+  inline contracts), or is omitted for explicit-only overlays listed by name.
+- **`role`** is optional: `insert-before`, `insert-after`, or `wrap` only;
+  overlays add steps and never relax a gate (`replace`, `remove`, `skip` are
+  rejected).
+- **`triggers`** is optional; absent means explicit only. Anchored overlays
+  append their body as `user:` add-only steps after the canonical floor
+  (canonical text stays verbatim and first; overlay text shares the floor
+  budget). The prompt gate matches triggers (bounded phrase) or `/<name>` and
+  injects a bounded excerpt with inline fallback.
 - Overlays are validated against the anchor catalog; malformed overlays never
   break the session (fail-open) and doctor reports each defect by name. Missing
   skills never block work because the canonical inline contract stands.
@@ -268,7 +283,10 @@ keeps two dimensions apart:
 - **installation readiness** — `full` | `partial` | `declined` | `unsupported`
   per harness over seven layers (floor, mandatory-gate, veto,
   evidence-recorder, done-gate, ledger append-only, output-trim; capability
-  matrix in `docs/compatibility.md`).
+  matrix in `docs/compatibility.md`). Trust-layer mode reports floor,
+  mandatory-gate, receipt-gates, veto, evidence-recorder, and
+  ledger-append-only; `receipt-gates` is active only when `AGENTS.md` or CI
+  declares proof commands.
 - **live host proof** — `unattested` | `operator-attested` (operator
   attestation after a real deny→allow harness session; see
   [Live-host proof attestation](#live-host-proof-attestation)).
@@ -309,10 +327,11 @@ and MANDATORY-domain work needs a **`- Loaded: <contract-or-skill>` line at line
 start** — an inline mention mid-sentence is a finding.
 
 Close a unit through the bridge:
-`node scripts/record-receipt.mjs --claim "<what changed>" --run "<declared gate>" [--loaded "expect-fail, receipts"] [--doctor]`.
-It re-executes declared gates itself, validates the composed receipt, and
-appends it; omitting `--loaded` records `- Loaded: (not recorded)` rather than
-claiming an external skill loaded. `--doctor` refuses closure on drift.
+`node scripts/record-receipt.mjs --claim "<what changed>" --run "<declared gate>" [--loaded "expect-fail, receipts"] [--next "<next step>"] [--doctor]`
+re-executes declared gates, validates the receipt, and appends there. Omitting
+`--loaded` records `- Loaded: (not recorded)` instead of
+claiming a load; the heading uses the local day matching freshness and the
+entry carries `- Next:`. `--doctor` refuses closure on drift.
 
 | Symptom in doctor | Means | Repair |
 |---|---|---|

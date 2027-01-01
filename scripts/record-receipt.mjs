@@ -92,7 +92,9 @@ async function main() {
   }
 
   const now = new Date();
-  const date = now.toISOString().slice(0, 10);
+  // The veto grades `## YYYY-MM-DD` against the local calendar day, so a UTC
+  // heading can read as tomorrow (or yesterday) in the writer's timezone.
+  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const title = args.title || args.claim.replace(/\s+/g, ' ').slice(0, 70);
   const evidenceLines = results.map(({ cmd, tail }) => `${cmd} — exit 0: ${tail}`).join('\n');
   const ff = args.ff.trim() ||
@@ -111,7 +113,8 @@ async function main() {
       'fail-first proven': ff.replace(/\n/g, ' '),
     },
   });
-  const entry = `\n## ${date} — ${title}\n\n${args.claim.trim()}\n- Harness: record-receipt bridge\n- Loaded: ${args.loaded.trim() || '(not recorded)'}\n- Verification: ${results.length} gate(s) re-executed by the bridge at ${now.toISOString()}\n\n${receiptBody}`;
+  const next = args.next.trim() || 'none recorded';
+  const entry = `\n## ${date} — ${title}\n\n${args.claim.trim()}\n- Harness: record-receipt bridge\n- Loaded: ${args.loaded.trim() || '(not recorded)'}\n- Next: ${next}\n- Verification: ${results.length} gate(s) re-executed by the bridge at ${now.toISOString()}\n\n${receiptBody}`;
 
   // Fail-closed self-check: a receipt this bridge cannot validate must never
   // reach the ledger. Backticks are deliberately absent from the template —

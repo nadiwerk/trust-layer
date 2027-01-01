@@ -633,7 +633,7 @@ export function auditLedger({ ledgerText, today, recencyDays = RECENCY_DAYS, les
       findings.push({
         date,
         kind: 'loaded-gap',
-        message: `entry ${date} touches a MANDATORY skill's domain (bug/test/done-claim triggers) but carries no "- Loaded: <skill>" line — either the skill was not loaded (discipline silently dropped) or the audit trail is incomplete; fix the gap, per AGENTS.md §2`,
+        message: `entry ${date} touches a MANDATORY contract domain (bug/test/done-claim triggers) but carries no "- Loaded: <contract-or-skill>" line — either the contract was not applied (discipline dropped) or the trail is incomplete; fix per AGENTS.md §2`,
       });
 
     // M6 — gate finding (docs/specs/mandatory-gate.md, ticket 02): the

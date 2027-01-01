@@ -190,7 +190,7 @@ export function blindSpotWarning({ mandatoryMentions = [] } = {}) {
     .filter((m) => m.count === 0 && m.domainTouched)
     .map(
       (m) =>
-        `${m.skill} is never named in a "Loaded:" line in this ledger, while entries here do touch the MANDATORY-skill domains — either it never loads in this project, or the trail is unwritten; both are worth a look (AGENTS.md §2)`,
+        `${m.skill} is never named in a "Loaded:" line in this ledger, while entries here touch its MANDATORY contract domain — either it never applies here, or the trail is unwritten; both worth a look (AGENTS.md §2)`,
     );
 }
 
@@ -229,7 +229,7 @@ export function gateVerdict({ gateExists, gateTestExists = true, gateSelfTestPas
   }
   if (!gateSelfTestPasses)
     return { level: 'fail', message: 'mandatory-gate self-test fails — the classifier drifts from its keyword tables; run node scripts/mandatory-gate.test.mjs and reconcile before trusting the audit gate findings' };
-  return { level: 'pass', message: 'mandatory-gate active — mechanical boundary check for MANDATORY skill routing (keyword signal, not proof)' };
+  return { level: 'pass', message: 'mandatory-gate active — mechanical boundary check for MANDATORY contract routing (keyword signal, not proof)' };
 }
 
 /**

@@ -46,6 +46,23 @@ const entry = (name, anchor, role, triggers = []) => ({ name, extends: anchor, r
   check('B3 the entry names its anchor and role', /root-cause\/Phase-1/.test(res.text) && /insert-after/.test(res.text), res.text.slice(-300));
 }
 
+// ---- B4. Overlay body steps are actually composed, not metadata-only ----
+{
+  const overlays = [{
+    name: 'error-forensics',
+    extends: 'root-cause/Phase-1',
+    role: 'insert-after',
+    triggers: ['error', 'crash'],
+    dir: 'error-forensics',
+    body: 'Add a reproduction capture step before isolating the cause.',
+  }];
+  const res = composeFloor({ canonicalFloor: CANONICAL, overlays, budget: 4000 });
+  check('B4 an overlay body is composed into the user floor section',
+    res.text.startsWith(CANONICAL) && /user:error-forensics/.test(res.text)
+      && /Add a reproduction capture step before isolating the cause\./.test(res.text),
+    res.text.slice(-400));
+}
+
 // ---- C. Name collisions namespaced, canonical never shadowed (spec AC7) ----
 {
   const overlays = [entry('root-cause', 'root-cause/Phase-1', 'insert-before', [])];

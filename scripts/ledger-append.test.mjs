@@ -104,5 +104,20 @@ const validAppend = ledgerAppendVerdict({
 });
 check('A6 a valid heredoc receipt append is allowed', validAppend === null, JSON.stringify(validAppend));
 
+// ---- B. Root-ledger adopter: ledger-append must honor the same path contract ----
+{
+  const rootRepo = mkdtempSync(join(tmpdir(), 'tna-ledger-root-'));
+  const rootLedger = join(rootRepo, 'progress.txt');
+  writeFileSync(rootLedger, '# Root ledger\n\n## 2026-12-23 — seeded\n', 'utf8');
+  const res = spawnSync(process.execPath, [CLI], {
+    cwd: rootRepo, input: 'plain observation for the root ledger\n', encoding: 'utf8',
+  });
+  check('B1 root-ledger project gets the append in progress.txt, not a shadow .trust ledger',
+    res.status === 0 && /plain observation for the root ledger/.test(readFileSync(rootLedger, 'utf8'))
+      && !existsSync(join(rootRepo, '.trust', 'progress.txt')),
+    `status=${res.status} stdout=${res.stdout} stderr=${res.stderr}`);
+  rmSync(rootRepo, { recursive: true, force: true });
+}
+
 rmSync(repo, { recursive: true, force: true });
 process.exit(failures ? 1 : 0);

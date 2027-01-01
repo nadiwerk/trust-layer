@@ -3,14 +3,14 @@
  * orchestrator-brief — mechanical gate for delegation briefs.
  *
  * Why this exists: a subagent only receives its prompt string. Every
- * discipline the router promises it (3 repo rules, MANDATORY skill routing,
+ * discipline the router promises it (3 repo rules, routed inline contracts,
  * the six brief sections, VERIFY/TIMEBOX/PARTIAL) has to be inside that
- * prompt — an unloaded skill is a dead skill (AGENTS.md §5), and adopter
- * ledgers measured delegations shipped with no Loading line at all. This
+ * prompt — a contract never injected is a dead contract, and adopter ledgers
+ * measured delegations shipped with no contract declaration at all. This
  * gate makes the boundary countable instead of trusting model initiative.
  *
- * Contract: AGENTS.md §5. Verdicts are findings, not throws — `ok` is false
- * only when at least one finding is error-severity.
+ * Contract: AGENTS.md delegation discipline. Verdicts are findings, not
+ * throws — `ok` is false only when at least one finding is error-severity.
  *
  * Fail-open when wired as a hook (`--pretool`): a bug here must not break a
  * session. The CLI (`--text` / `--file` / `--json`) is the hard path.
@@ -71,7 +71,7 @@ export function delegatePreToolVerdict(payload) {
   return `[orchestrator-brief] Delegation denied — the prompt carries no discipline block. ` +
     (dv.findings ?? []).map((f) => `${f.code} (${f.detail})`).join('; ') +
     ` Rebuild it with buildBrief() from scripts/orchestrator-brief.mjs ` +
-    `(check first: --text "<plan>"), then resend. Contract: AGENTS.md §5.`;
+    `(check first: --text "<plan>"), then resend. Contract: inline delegation discipline (AGENTS.md).`;
 }
 
 function main(argv) {

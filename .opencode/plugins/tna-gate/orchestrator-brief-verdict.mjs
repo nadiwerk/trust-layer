@@ -18,9 +18,10 @@ export { DELEGATION_TOOLS };
 
 /**
  * Build a compliant delegate brief — the forcing function behind the gate:
- * a caller that uses this cannot forget the discipline block, and `Loading:`
+ * a caller that uses this cannot forget the discipline block, and `Contracts:`
  * is DERIVED from the task text with the same keyword tables the gate
- * checks, so routing cannot drift from what the work obligates.
+ * checks, so routing cannot drift from what the work obligates. The line
+ * names inline fallbacks, never an absent skill load.
  *
  * It refuses to invent what it does not know: no scope in -> no scope out
  * (the gate then fails loudly instead of a guessed path reaching a worker).
@@ -38,7 +39,9 @@ export function buildBrief(input = {}) {
   const toolsLine = tools ?? (readOnly ? 'Read, Grep, Glob (read-only)' : 'Read, Edit, Write, Bash');
 
   const obligated = obligatedSkills(`${task}\n${outcome}`);
-  const loading = obligated.join(', ') || '(none — no routed domain triggered)';
+  const contracts = obligated.length
+    ? obligated.map((id) => `${id} (inline fallback)`).join(', ')
+    : '(none — no contract triggered)';
 
   const scopeList = Array.isArray(scope) ? scope : scope ? [scope] : [];
   const scopeText = scopeList.length > 0 ? scopeList.join(', ') : '(not specified)';
@@ -50,7 +53,7 @@ export function buildBrief(input = {}) {
     'allowed path list; report back if another file is needed.';
 
   const lines = [
-    `Loading: ${loading}`,
+    `Contracts: ${contracts}`,
     `Scope: ${scopeText}`,
     `GOAL: ${goal || task || '(fill in the goal)'}`,
     `READER: ${reader || 'the user who requested this work'}`,
@@ -111,7 +114,7 @@ export function delegateVerdict(call) {
   }
   const errors = r.findings.filter((f) => f.severity === 'error');
   if (!errors.length) {
-    return { allow: true, reason: 'brief carries the discipline block and its routed skills' };
+    return { allow: true, reason: 'brief carries the discipline block and its routed contracts' };
   }
   return {
     allow: false,

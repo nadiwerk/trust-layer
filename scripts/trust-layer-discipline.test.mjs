@@ -119,10 +119,18 @@ const temps = [];
   check('DISC evidence recorder opens the gate in a zero-skill install',
     evidence.status === 0 && existsSync(join(dir, '.trust', 'tna-gate-state.json')),
     `exit=${evidence.status} out=${(evidence.stdout + evidence.stderr).slice(-500)}`);
-  const goodCommit = spawnSync('git', ['commit', '-m', 'feat: with evidence'], { cwd: dir, encoding: 'utf8' });
-  check('DISC real git commit with fresh evidence is allowed',
-    goodCommit.status === 0,
-    `exit=${goodCommit.status} out=${(goodCommit.stdout + goodCommit.stderr).slice(-500)}`);
+  const noGateCommit = spawnSync('git', ['commit', '-m', 'feat: with evidence but no declared gates'], { cwd: dir, encoding: 'utf8' });
+  check('DISC fresh install without proof commands fails closed at commit time',
+    noGateCommit.status !== 0 && /proof-commands|declare.*proof|proof commands/i.test(`${noGateCommit.stdout}${noGateCommit.stderr}`),
+    `exit=${noGateCommit.status} out=${(noGateCommit.stdout + noGateCommit.stderr).slice(-600)}`);
+  check('DISC failed-closed commit leaves no ledger behind', !existsSync(join(dir, '.trust', 'progress.txt')));
+
+  const partialDoctor = cli(['doctor', '--project', dir], ROOT, home);
+  const partialOutput = `${partialDoctor.stdout}${partialDoctor.stderr}`;
+  check('DISC doctor reports partial readiness when the project declares no proof commands',
+    partialDoctor.status !== 0 && /proof-commands|declare.*proof|proof commands/i.test(partialOutput)
+      && !/installation readiness full/i.test(partialOutput),
+    `exit=${partialDoctor.status} out=${partialOutput.slice(-900)}`);
 }
 
 // Receipt + ledger discipline on a zero-skill install with declared proof gates.

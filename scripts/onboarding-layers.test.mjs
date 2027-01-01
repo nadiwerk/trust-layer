@@ -667,10 +667,10 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
       'mismatch in re-export identity');
   }
   const doctorSrc = readFileSync(join(dirname(new URL(import.meta.url).pathname), 'doctor.mjs'), 'utf8');
-  check('ST3 doctor.mjs stays a thin orchestrator over its lane modules',
-    /from '\.\/doctor-structure-checks\.mjs'/.test(doctorSrc)
+  check('ST3 doctor.mjs routes trust-layer and lazy-loads its legacy lanes',
+    /from '\.\/doctor-trust-layer\.mjs'/.test(doctorSrc)
     && /from '\.\/doctor-ledger-checks\.mjs'/.test(doctorSrc)
-    && /from '\.\/doctor-runtime-checks\.mjs'/.test(doctorSrc),
+    && /runLegacyDoctor/.test(doctorSrc),
     'doctor lanes missing');
   const evalSrc = readFileSync(join(dirname(new URL(import.meta.url).pathname), 'eval.mjs'), 'utf8');
   check('ST4 eval.mjs keeps the extracted compat-check lane',

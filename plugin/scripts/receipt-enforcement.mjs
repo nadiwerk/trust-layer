@@ -141,6 +141,13 @@ function ciGates(root) {
  * there is nothing — why, so the refusal is actionable instead of silent.
  * @returns {{gates: Set<string>, source: string, reason?: string}}
  */
+function trustLayerInstalled(root) {
+  try {
+    const m = JSON.parse(readFileSync(join(root, '.trust/trust-layer/manifest.json'), 'utf8'));
+    return m?.schema === 1 && m?.kind === 'trust-layer';
+  } catch { return false; }
+}
+
 export function resolveGateCommands({ root = ROOT } = {}) {
   const declared = agentsMdGates(root);
   if (declared && declared.length) {
@@ -355,7 +362,12 @@ export function vetoVerdict({ ledgerText, today = new Date(), gates, root }) {
   if (!allow) {
     const resolved = resolveGateCommands({ root });
     if (!resolved.gates.size) {
-      if (resolved.source === 'none') return null;
+      if (resolved.source === 'none') {
+        if (trustLayerInstalled(root)) {
+          return { allow: false, reason: `trust-layer is installed in ${root} but no proof commands are declared — add a \`proof-commands\` block to AGENTS.md or CI; doctor readiness stays partial until one exists` };
+        }
+        return null;
+      }
       return { allow: false, reason: resolved.reason };
     }
     allow = resolved.gates;

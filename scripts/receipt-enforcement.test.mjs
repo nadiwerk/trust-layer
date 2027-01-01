@@ -330,6 +330,15 @@ const VALID_RECEIPT = [
     vetoVerdict({ ledgerText: '', today: new Date('2026-10-21T00:00:00Z'), root: foreign }) === null,
     JSON.stringify(vetoVerdict({ ledgerText: '', today: new Date('2026-10-21T00:00:00Z'), root: foreign })));
 
+  // F8b — an installed trust-layer project with no declared gates fails closed.
+  const installed = mkdtempSync(joinP(tmpdir(), 'rcpt-installed-'));
+  mkdirSync(joinP(installed, '.trust', 'trust-layer'), { recursive: true });
+  writeFileSync(joinP(installed, '.trust', 'trust-layer', 'manifest.json'), '{"schema":1,"kind":"trust-layer"}');
+  const v8b = vetoVerdict({ ledgerText: '', today: new Date('2026-10-21T00:00:00Z'), root: installed });
+  check('F8b installed no-gates project fails closed',
+    v8b?.allow === false && /proof-commands|proof commands|declare/i.test(v8b.reason), JSON.stringify(v8b));
+  rm2(installed, { recursive: true, force: true });
+
   // F9 — declared-but-empty proof-commands is a defect and still denies
   const emptyDecl = mkdtempSync(joinP(tmpdir(), 'rcpt-empty-'));
   writeFileSync(joinP(emptyDecl, 'AGENTS.md'), '```proof-commands\n```\n');

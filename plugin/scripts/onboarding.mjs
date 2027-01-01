@@ -23,6 +23,7 @@ import { createInterface } from 'node:readline';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { COMPONENTS, WORKFLOW_CHOICES, serializeStamp, parseStamp } from './onboarding-stamp.mjs';
+import { readinessBlockers, installationReadinessVerdict } from './known-failures.mjs';
 import { writeLiveHostProof, readLiveHostProof, formatLiveHostProof, terminalSafeText, proofRunbook, formatProofRunbook, projectRelativeEvidence } from './live-host-proof.mjs';
 import { readT4Matrix, verifyT4Matrix } from './t4-matrix.mjs';
 import { pluginHarnessLayerState, canonicalPluginRoot, claudeInstallPath, codexPluginCandidates, droidInstallEntries, droidInstallPath } from './plugin-readiness.mjs';
@@ -66,6 +67,7 @@ export {
   unwireConfigEntries,
 };
 export { serializeStamp, parseStamp };
+export { readinessBlockers, installationReadinessVerdict };
 
 const STOPWORDS = new Set(['skill', 'the', 'and', 'for', 'with', 'from', 'into', 'that', 'this', 'how', 'what', 'when', 'your', 'you']);
 
@@ -1693,49 +1695,6 @@ export function inspectLayerReadiness({ cwd, harness, components = null, groups 
     }
     return { key, label, state };
   });
-}
-
-export function readinessBlockers(rows) {
-  // Installation readiness is blocked by defects or missing proof of an
-  // installation surface — never by a harness limitation already named as
-  // unsupported, nor by a deliberate user decline. Those states stay visible
-  // in the rows without making every correct install partial by construction.
-  const defective = new Set(['missing', 'unverified', 'drift', 'unregistered', 'source-missing', 'duplicate']);
-  return rows.filter((r) => defective.has(r.state)).map((r) => `${r.label}=${r.state}`);
-}
-
-export function installationReadinessVerdict(rows) {
-  const blockers = readinessBlockers(rows);
-  if (blockers.length) {
-    return {
-      state: 'partial',
-      detail: `partial — ${blockers.join(', ')}`,
-      summary: `partial — ${blockers.join(', ')}`,
-      blockers,
-    };
-  }
-  if (rows.some((row) => row.state === 'active')) {
-    return {
-      state: 'full',
-      detail: 'full — every supported, consented layer is active',
-      summary: 'full',
-      blockers,
-    };
-  }
-  if (rows.some((row) => row.state === 'declined')) {
-    return {
-      state: 'declined',
-      detail: 'declined — no supported, consented layer is active',
-      summary: 'declined — no supported, consented layer is active',
-      blockers,
-    };
-  }
-  return {
-    state: 'unsupported',
-    detail: 'unsupported — this harness has no supported mechanical enforcement surface',
-    summary: 'unsupported — this harness has no supported mechanical enforcement surface',
-    blockers,
-  };
 }
 
 /**

@@ -42,6 +42,63 @@ export function pinExpired(pin, today) {
   return pin.expires <= day;
 }
 
+// Installation-readiness verdict helpers live beside the doctor's quarantine
+// helpers so the trust-layer doctor can use them without importing the legacy
+// onboarding installer or embedding them in generated harness adapters.
+export function readinessBlockers(rows) {
+  // Installation readiness is blocked by defects or missing proof of an
+  // installation surface — never by a harness limitation already named as
+  // unsupported, nor by a deliberate user decline. Those states stay visible
+  // in the rows without making every correct install partial by construction.
+  const defective = new Set(['missing', 'unverified', 'drift', 'unregistered', 'source-missing', 'duplicate']);
+  return rows.filter((r) => defective.has(r.state)).map((r) => `${r.label}=${r.state}`);
+}
+
+export function installationReadinessVerdict(rows) {
+  const blockers = readinessBlockers(rows);
+  if (blockers.length) {
+    return {
+      state: 'partial',
+      detail: `partial — ${blockers.join(', ')}`,
+      summary: `partial — ${blockers.join(', ')}`,
+      blockers,
+    };
+  }
+  if (rows.some((row) => row.state === 'active')) {
+    return {
+      state: 'full',
+      detail: 'full — every supported, consented layer is active',
+      summary: 'full',
+      blockers,
+    };
+  }
+  if (rows.some((row) => row.state === 'declined')) {
+    return {
+      state: 'declined',
+      detail: 'declined — no supported, consented layer is active',
+      summary: 'declined — no supported, consented layer is active',
+      blockers,
+    };
+  }
+  return {
+    state: 'unsupported',
+    detail: 'unsupported — this harness has no supported mechanical enforcement surface',
+    summary: 'unsupported — this harness has no supported mechanical enforcement surface',
+    blockers,
+  };
+}
+
+export function combinedInstallation(entries) {
+  const partial = [];
+  for (const entry of entries) {
+    for (const blocker of entry.installation.blockers) partial.push(`${entry.harness}:${blocker}`);
+  }
+  if (partial.length) return { state: 'partial', blockers: partial, summary: `partial — ${partial.join(', ')}` };
+  if (entries.some((entry) => entry.installation.state === 'full')) return { state: 'full', blockers: [], summary: 'full' };
+  if (entries.some((entry) => entry.installation.state === 'declined')) return { state: 'declined', blockers: [], summary: 'declined — no supported, consented layer is active' };
+  return { state: 'unsupported', blockers: [], summary: 'unsupported — no supported mechanical enforcement surface is active' };
+}
+
 /** Partition problems into fresh failures vs pinned-known vs expired/unused pins. */
 export function quarantineSummary({ problems = [], pins = [], today = new Date() }) {
   const fresh = [], known = [], expired = [], matched = new Set();

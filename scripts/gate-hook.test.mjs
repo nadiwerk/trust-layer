@@ -416,14 +416,15 @@ const passedDir = () => {
   mkdirSync(join(withDir, '.trust', 'skills-overlay', 'error-forensics'), { recursive: true });
   writeFileSync(overlayFile, [
     '---', 'name: error-forensics', 'extends: root-cause/Phase-1', 'role: insert-after',
-    'triggers: error, crash', '---', '# error-forensics', 'body',
+    'triggers: error, crash', '---', '# error-forensics', 'CAPTURE_941 step',
   ].join('\n'));
 
   const without = runIn(noDir);
   const withOverlay = runIn(withDir);
-  check('F1 a live session floor carries the canonical floor plus the user:-marked overlay entry',
+  check('F1 floor has canonical, overlay, body',
     withOverlay.code === 0 && /Iron Law/i.test(withOverlay.ctx) && /user:error-forensics/.test(withOverlay.ctx)
-    && /root-cause\/Phase-1/.test(withOverlay.ctx), `code=${withOverlay.code} ctx=${withOverlay.ctx.slice(-200)}`);
+    && /root-cause\/Phase-1/.test(withOverlay.ctx) && /CAPTURE_941/.test(withOverlay.ctx),
+    `e=${withOverlay.code} ctx=${withOverlay.ctx.slice(-40)}`);
   check('F2 a live session floor with no overlay directory carries no user: entries (canonical intact)',
     without.code === 0 && !/user:/.test(without.ctx) && /Iron Law/i.test(without.ctx), `code=${without.code}`);
   check('F3 the canonical portion is a byte-identical prefix when an overlay is present',

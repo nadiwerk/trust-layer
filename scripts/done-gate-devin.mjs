@@ -54,7 +54,7 @@ const VERIFY_RE = /\b(npm (?:run )?(?:test|lint|typecheck|build)\b|pnpm (?:run )
 const MAX_CORRECTIONS = 4;
 const CORRECTION_VERIFY = 'TNA done-gate: this turn changed code/config files WITHOUT running any verification. Run the project verify command (tests/typecheck/lint/build), read the output, then close the turn.';
 const CORRECTION_LEDGER = 'TNA ledger gate: this turn changed files but .trust/progress.txt was not updated. Append the session entry carrying a "#### Receipt" block BEFORE closing the turn.';
-const CORRECTION_RECEIPT = 'TNA receipt gate: the ledger entry written this session carries no "#### Receipt" block. Canonical shape (receipts skill): "#### Receipt" then **Verdict**/**Evidence**/**Open**/**Next** with the evidence lines. Add it to this session\'s entry, then close the turn.';
+const CORRECTION_RECEIPT = 'TNA receipt gate: the ledger entry written this session carries no "#### Receipt" block. Canonical shape (receipts contract): "#### Receipt" then **Verdict**/**Evidence**/**Open**/**Next** with the evidence lines. Add it to this session\'s entry, then close the turn.';
 const CORRECTION_OBLIGATION = 'TNA obligation gate: this session\'s work was flagged into a MANDATORY discipline domain at admission (the opening classification), so it closes with a ledger receipt even when no file was edited — operational units count. Append the entry carrying a "#### Receipt" block, then close the turn.';
 
 const RECEIPT_BLOCK_RE = /^####\s+Receipt\b/m;

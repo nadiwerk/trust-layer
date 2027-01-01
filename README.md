@@ -39,13 +39,30 @@ node scripts/trust-layer.mjs doctor --project /path/to/your-project
 node scripts/trust-layer.mjs uninstall --project /path/to/your-project
 ```
 
+Declare at least one proof command in the project's `AGENTS.md` before the
+first commit, because the receipt gate only validates commands the project
+declares:
+
+````markdown
+```proof-commands
+node --test
+```
+````
+
+A fresh install without proof commands fails closed at commit time, and
+`doctor` reports partial readiness instead of claiming the receipt gate is
+bound.
+
 The installer manages `.trust/trust-layer/`, a marked block in `AGENTS.md`,
 and project git hooks through `core.hooksPath`. It never writes user skill
-roots or plugin caches. The five canonical contracts work inline with zero
-skills installed. To bring your own workflow, add add-only overlays under
+roots or plugin caches, and the installed runtime excludes the legacy skill
+installer modules. The five canonical contracts work inline with zero skills
+installed. To bring your own workflow, add add-only overlays under
 `.trust/skills-overlay/<name>/SKILL.md` (see
-[Trust-layer-only install](docs/trust-layer.md)); `doctor` validates them and
-reports defects by name.
+[Trust-layer-only install](docs/trust-layer.md)); anchored overlay bodies are
+appended as user steps after the canonical floor, overlay triggers (or an
+explicit `/<name>`) route a bounded excerpt into prompt context, and `doctor`
+validates them and reports defects by name.
 
 ### Optional plugin install (mechanical harness hooks)
 
@@ -85,8 +102,11 @@ your own, or collections like
 [pstack](https://github.com/cursor/plugins/tree/main/pstack) — stay in your
 own skill roots, read-only. Add add-only overlays under
 `.trust/skills-overlay/<name>/SKILL.md` when you want their steps joined to a
-canonical contract; verification gates, guardrail evals, receipts, the ledger,
-and the consent gate apply regardless of which workflow produced the code.
+canonical contract: the session floor appends their body as user steps after
+the canonical text, and triggers or `/<name>` route a bounded body excerpt
+into prompt context. Verification gates, guardrail evals, receipts, the
+ledger, and the consent gate apply regardless of which workflow produced the
+code.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/trust-layer-overview.dark.png">
@@ -141,6 +161,19 @@ The router states the three mandatory contracts inline so a missing skill
 never blocks the work. Mechanical hooks, the prompt gate, the commit gate,
 and doctor behavior probes enforce the parts that must not depend on the
 model choosing to comply.
+
+**What is actually mechanical:** project git hooks enforce the receipt and
+evidence gates on commits when proof commands are declared and the hooks are
+installed; the plugin and copied harness adapters enforce the configured
+irreversible-action veto on harnesses that fire their hooks. No shipped gate
+proves shared understanding (Law 1), red-before-green history (Law 2), or
+that a human actually signed off (Law 4): the prompt gate injects the inline
+contracts, the receipt records a fail-first/verification statement, and the
+ledger/doctor expose gaps, but a cooperative agent can still write a false
+statement. Law 3's freshness and receipt checks apply at the enforced gate
+boundary, not to every chat sentence on an unwired harness. The `fast` /
+`full` / `loop` modes are design vocabulary only; no production mode
+classifier or mode gate ships.
 
 ## The enforcement layer
 

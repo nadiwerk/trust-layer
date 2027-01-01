@@ -6,7 +6,7 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 
 const toPosix = (p) => p.split(sep).join('/');
 const sha256 = (p) => createHash('sha256').update(readFileSync(p)).digest('hex');
@@ -75,4 +75,53 @@ export function verifyPayloadIntegrity(payloadRoot, integrity) {
     if (!(`hooks/${hookName}` in integrity)) problems.push(`manifest is missing hook pin: ${hookName}`);
   }
   return problems;
+}
+
+// The trust-layer installed-runtime file set: the transitive import closure of
+// the CLI, hook, commit gate, doctor, and recovery commands. Keeping this
+// derived means the runtime ships exactly what it executes and never copies
+// legacy skill-installer/onboarding modules from the repo.
+export const RUNTIME_ENTRIES = [
+  'trust-layer.mjs',
+  'doctor.mjs',
+  'gate-hook.mjs',
+  'trust-layer-commit-gate.mjs',
+  'record-receipt.mjs',
+  'record-test-evidence.mjs',
+  'ledger-append.mjs',
+  'overlay-registry.mjs',
+];
+
+const IMPORT_RE = /(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"](\.[^'"]+)['"]/g;
+const DYNAMIC_RE = /import\(\s*['"](\.[^'"]+)['"]\s*\)/g;
+
+function relativeImports(file) {
+  const src = readFileSync(file, 'utf8');
+  const out = [];
+  for (const re of [IMPORT_RE, DYNAMIC_RE]) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(src))) {
+      out.push(m[1]);
+      if (m.index === re.lastIndex) re.lastIndex++;
+    }
+  }
+  return out;
+}
+
+export function runtimeScriptNames(scriptsDir) {
+  const seen = new Set();
+  const queue = RUNTIME_ENTRIES.map((name) => join(scriptsDir, name));
+  while (queue.length) {
+    const file = queue.shift();
+    const name = basename(file);
+    if (seen.has(name) || !existsSync(file)) continue;
+    seen.add(name);
+    for (const rel of relativeImports(file)) {
+      let target = join(dirname(file), rel);
+      if (!target.endsWith('.mjs')) target = `${target}.mjs`;
+      if (existsSync(target)) queue.push(target);
+    }
+  }
+  return [...seen].sort();
 }

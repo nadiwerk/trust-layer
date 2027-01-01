@@ -10,9 +10,7 @@
  * boundary. No behavior change is intended or permitted here.
  */
 import { join } from 'node:path';
-import { loadPins, matchPin, pinExpired } from './known-failures.mjs';
-import { installationReadinessVerdict } from './onboarding.mjs';
-import { combinedInstallation } from './harness-readiness-matrix.mjs';
+import { loadPins, matchPin, pinExpired, installationReadinessVerdict, combinedInstallation } from './known-failures.mjs';
 
 export function createDoctorReport(cwd) {
   const problems = [];

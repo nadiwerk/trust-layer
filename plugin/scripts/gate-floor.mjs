@@ -19,7 +19,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildReinject } from './reinject.mjs';
-import { parseSkillOverlays } from './overlay-registry.mjs';
+import { parseSkillOverlays, resolveProjectRoot } from './overlay-registry.mjs';
 import { composeFloor } from './floor-composer.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -74,7 +74,8 @@ export function resolveSkillRoots() {
 }
 
 export function buildSessionStartContext(projectRoot = null) {
-  const r = scanSessionOverlays(process.cwd(), null, projectRoot);
+  const root = resolveProjectRoot(projectRoot || process.cwd());
+  const r = scanSessionOverlays(root, null, root);
   return r ? r.text : null;
 }
 
@@ -87,12 +88,13 @@ export function buildSessionStartContext(projectRoot = null) {
  * standing with a named error for the doctor.
  */
 export function scanSessionOverlays(cwd, routerRoot = null, projectRoot = null) {
-  const canonical = canonicalSessionFloor(routerRoot, projectRoot);
+  const root = resolveProjectRoot(projectRoot || cwd);
+  const canonical = canonicalSessionFloor(routerRoot, projectRoot || root);
   if (!canonical) return null;
   let entries = [];
   let errors = [];
   try {
-    ({ entries, errors } = parseSkillOverlays(join(cwd, '.trust', 'skills-overlay')));
+    ({ entries, errors } = parseSkillOverlays(join(root, '.trust', 'skills-overlay')));
   } catch (e) {
     errors = [`registry unreadable — ${e && e.message ? e.message : 'unknown error'}`];
   }

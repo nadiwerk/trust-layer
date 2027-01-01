@@ -5,7 +5,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { codexHome } from './codex-readiness.mjs';
-import { detectHarnessFamilies, hasDshProfileAt, inspectLayerReadiness, formatLayerReadiness, installationReadinessVerdict, unwireConfig } from './onboarding.mjs';
+import { detectHarnessFamilies, hasDshProfileAt, inspectLayerReadiness, formatLayerReadiness, unwireConfig } from './onboarding.mjs';
+import { installationReadinessVerdict, combinedInstallation } from './known-failures.mjs';
 import { readLiveHostProof, proofRunbook, formatProofRunbook } from './live-host-proof.mjs';
 import { adapterVerdict } from './doctor-checks.mjs';
 
@@ -315,16 +316,7 @@ export function buildHarnessReadinessMatrix({ cwd, readinessHarness, groups, com
   });
 }
 
-export function combinedInstallation(entries) {
-  const partial = [];
-  for (const entry of entries) {
-    for (const blocker of entry.installation.blockers) partial.push(`${entry.harness}:${blocker}`);
-  }
-  if (partial.length) return { state: 'partial', blockers: partial, summary: `partial — ${partial.join(', ')}` };
-  if (entries.some((entry) => entry.installation.state === 'full')) return { state: 'full', blockers: [], summary: 'full' };
-  if (entries.some((entry) => entry.installation.state === 'declined')) return { state: 'declined', blockers: [], summary: 'declined — no supported, consented layer is active' };
-  return { state: 'unsupported', blockers: [], summary: 'unsupported — no supported mechanical enforcement surface is active' };
-}
+export { combinedInstallation };
 
 export function renderHarnessReadinessMatrix(entries, { readinessHarness, adapterSelfTest = '' }) {
   const platform = platformSupport(process.platform);

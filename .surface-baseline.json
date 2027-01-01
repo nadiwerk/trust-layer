@@ -1,10 +1,8 @@
 {
   "scripts": 128,
-  "lines": 27300,
+  "lines": 27475,
   "updated": "2027-01-01",
-  "reason": "Follow-up cleanup: decoupling gate now scans all tracked files for private/local references and private adopter or hook identifiers.",
-  "offset": "No new gate scripts (+0); +57 lines are the fail-first D7-D10 tests and tracked-file private-work scan inside the existing scanner/test pair. Private identifiers were removed from source, fixtures, generated mirrors, and archive without adding code.",
-  "signoff": "owner (approved follow-up private/local cleanup slice for local commit)",
+  "reason": "consolidated readiness verdict helpers into known-failures and compacted receipt-enforcement fresh-install check (-16 lines, no new scripts)",
   "history": [
     {
       "date": "2026-12-27",
@@ -325,6 +323,32 @@
       "reason": "Follow-up cleanup: decoupling gate now scans all tracked files for private/local references and private adopter or hook identifiers.",
       "offset": "No new gate scripts (+0); +57 lines are the fail-first D7-D10 tests and tracked-file private-work scan inside the existing scanner/test pair. Private identifiers were removed from source, fixtures, generated mirrors, and archive without adding code.",
       "signoff": "owner (approved follow-up private/local cleanup slice for local commit)"
+    },
+    {
+      "date": "2027-01-01",
+      "from": {
+        "scripts": 128,
+        "lines": 27300
+      },
+      "to": {
+        "scripts": 128,
+        "lines": 27491
+      },
+      "reason": "Audit fix pass: fresh-install proof-command gate, overlay body/trigger composition, inline delegation contracts, local-date/ledger fixes, runtime slimming without legacy installer modules",
+      "offset": "No new gate scripts (+0 scripts); runtime is now the derived 52-module import closure instead of copying all 128 repo scripts (legacy skill-installer/onboarding modules excluded), readiness helpers consolidated into onboarding-stamp, and legacy doctor path lazy-loaded. Line increase is the added enforcement checks and behavior fixes.",
+      "signoff": "owner (session directive: Oke lakukan perbaikan sesuai urutan)"
+    },
+    {
+      "date": "2027-01-01",
+      "from": {
+        "scripts": 128,
+        "lines": 27491
+      },
+      "to": {
+        "scripts": 128,
+        "lines": 27475
+      },
+      "reason": "consolidated readiness verdict helpers into known-failures and compacted receipt-enforcement fresh-install check (-16 lines, no new scripts)"
     }
   ]
 }

@@ -78,7 +78,7 @@ export function validateLedgerAppend(rawText, { cwd = process.cwd() } = {}) {
   } else {
     errors.push('a claim needs a "#### Receipt" block');
   }
-  if (!/^\s*-\s+Loaded:/m.test(text)) errors.push('missing "- Loaded: <skill>" for a MANDATORY-domain entry');
+  if (!/^\s*-\s+Loaded:/m.test(text)) errors.push('missing "- Loaded: <contract-or-skill>" for a MANDATORY-domain entry (inline contract ok)');
   if (!/^\s*-\s+Next:/m.test(text)) errors.push('missing "- Next: <next step>"');
   if (isRepairEntry(text)) {
     if (!/^\s*-\s+Lesson:\s*\S/m.test(text)) {

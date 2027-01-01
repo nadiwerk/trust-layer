@@ -44,6 +44,8 @@ const tmp = (prefix) => mkdtempSync(join(tmpdir(), prefix));
   check('A2 fields parse: name/extends/role/triggers',
     res.entry.name === 'error-forensics' && res.entry.extends === 'root-cause/Phase-1'
     && res.entry.role === 'insert-after' && res.entry.triggers.length === 3, JSON.stringify(res.entry));
+  check('A3 the overlay body is preserved after the frontmatter',
+    res.entry.body === '# error-forensics\nbody text', JSON.stringify(res.entry.body));
 }
 
 // ---- B. Triggers absent = explicit-only (spec AC14) ----

@@ -11,15 +11,21 @@
  *   node scripts/ledger-append.mjs --check < entry.md   # validate only
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { validateLedgerAppend } from './gate-veto.mjs';
 import { ledgerIndexLine } from './receipt-contract.mjs';
+import { pickLedgerPath } from './doctor-checks.mjs';
 
 const ROOT = process.cwd();
-// One ledger, always: the private `.trust` ledger. Falling back to a
-// repo-root progress.txt when `.trust` was absent created a second ledger one
-// directory up, then split later appends between the two.
-const LEDGER = join(ROOT, '.trust', 'progress.txt');
+// Resolve the same preferred ledger as the veto and doctor: `.trust` wins
+// when both exist, a root-ledger adopter appends to progress.txt, and neither
+// present defaults to the private `.trust` ledger. Hardcoding `.trust` split
+// root-ledger adopters and created a shadowing ledger (B1, 2027-01-01).
+const pick = pickLedgerPath({
+  hasTrustLedger: existsSync(join(ROOT, '.trust', 'progress.txt')),
+  hasRootLedger: existsSync(join(ROOT, 'progress.txt')),
+});
+const LEDGER = join(ROOT, pick.path ?? '.trust/progress.txt');
 const checkOnly = process.argv.includes('--check');
 
 let input = '';
@@ -36,7 +42,7 @@ process.stdin.on('end', () => {
       process.exit(0);
     }
     if (!input.trim()) process.exit(0);
-    mkdirSync(join(ROOT, '.trust'), { recursive: true });
+    mkdirSync(dirname(LEDGER), { recursive: true });
     const body = input.startsWith('\n') ? input : `\n${input}`;
     appendFileSync(LEDGER, body.endsWith('\n') ? body : `${body}\n`, 'utf8');
     const indexLine = ledgerIndexLine(input);

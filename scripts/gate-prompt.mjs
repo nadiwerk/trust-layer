@@ -11,6 +11,7 @@
  */
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { parseSkillOverlays, resolveProjectRoot } from './overlay-registry.mjs';
 
 export let classify = null;
 export let mandatoryDomains = [];
@@ -76,6 +77,36 @@ export function stampDoneObligation(cwd, domains) {
 }
 
 const INLINE_FOOTER = 'Apply each inline fallback; if a flag does not apply, say so — never claim an absent skill loaded.';
+const OVERLAY_BODY_EXCERPT = 600;
+
+function matchesOverlayTrigger(prompt, trigger) {
+  const esc = String(trigger).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^a-z0-9])${esc}($|[^a-z0-9])`, 'i').test(prompt);
+}
+
+function overlayMatchesPrompt(overlay, prompt) {
+  const name = String(overlay?.name || '');
+  if (name && new RegExp(`(^|[^a-z0-9-])/${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9-])`, 'i').test(prompt)) {
+    return true;
+  }
+  return (overlay?.triggers ?? []).some((trigger) => matchesOverlayTrigger(prompt, trigger));
+}
+
+function overlayContext(overlays) {
+  const lines = overlays.map((o) => {
+    const meta = [
+      `user:${o.name}`,
+      o.extends ? `extends ${o.extends}${o.role ? ` (${o.role})` : ''}` : 'explicit-only',
+      o.triggers && o.triggers.length ? `triggers: ${o.triggers.join(', ')}` : null,
+    ].filter(Boolean).join(' — ');
+    const body = String(o.body || '').trim();
+    const excerpt = body.length > OVERLAY_BODY_EXCERPT ? `${body.slice(0, OVERLAY_BODY_EXCERPT)}…` : body;
+    return excerpt
+      ? `- ${meta}\n  ${excerpt.replace(/\r?\n/g, '\n  ')}`
+      : `- ${meta}`;
+  });
+  return 'trust-no-agent user workflow overlay(s) triggered (add-only; canonical gates still apply):\n\n' + lines.join('\n');
+}
 
 export function buildPromptContext(prompt, cwd = process.cwd(), hitsOut = null) {
   if (!prompt) return null;
@@ -88,6 +119,15 @@ export function buildPromptContext(prompt, cwd = process.cwd(), hitsOut = null) 
       hits = [];
     }
   }
+  let overlaySection = null;
+  try {
+    const root = resolveProjectRoot(cwd || process.cwd());
+    const { entries } = parseSkillOverlays(join(root, '.trust', 'skills-overlay'));
+    const matched = entries.filter((o) => overlayMatchesPrompt(o, String(prompt)));
+    if (matched.length) overlaySection = overlayContext(matched);
+  } catch {
+    overlaySection = null;
+  }
   let text = null;
   if (hits.length) {
     const lines = hits.map((h) => `- **${h}** — ${DOMAIN_INSTRUCTION[h]}`);
@@ -97,7 +137,10 @@ export function buildPromptContext(prompt, cwd = process.cwd(), hitsOut = null) 
         ? 'trust-no-agent mandatory-gate flagged this request (keyword signal — verify, not proof):\n\n'
         : 'trust-no-agent gate flagged this request (keyword signal — verify, not proof):\n\n') +
       lines.join('\n') +
+      (overlaySection ? `\n\n${overlaySection}` : '') +
       '\n\n' + INLINE_FOOTER;
+  } else if (overlaySection) {
+    text = `${overlaySection}\n\n${INLINE_FOOTER}`;
   }
   if (Array.isArray(hitsOut)) hitsOut.push(...hits);
   return text;

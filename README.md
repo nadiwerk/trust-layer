@@ -1,45 +1,37 @@
 <p align="center">
-  <img src="assets/logo-readme.png" alt="Trust Layer" width="420">
-  <br>
   <a href="https://github.com/nadiwerk/trust-layer/actions/workflows/ci.yml"><img src="https://github.com/nadiwerk/trust-layer/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
 </p>
 
 # Trust Layer
 
-**A trust layer for AI coding agents: make "done" prove itself.**
+Your agent says "done." But did it **prove** it, mechanically, instead of
+trusting the model's tone?
 
-Trust Layer is a trust-layer-only product. It ships zero bundled skills and
-installs the verification boundary around whatever workflow you already use:
-fresh evidence, four-block receipts, an append-only ledger, and guardrail
-evals that prove the gates fire.
+Trust Layer is a **trust layer** for AI coding agents. It installs the
+verification boundary around whatever workflow you already use, with zero
+bundled skills and no default workflow. It answers the questions that arrive
+after a confident "done":
 
-It is for teams and developers who run coding agents daily and need a
-mechanical answer to one question: **is the claim actually verified?**
+1. **"Is it actually correct?"** Every completion claim must carry fresh
+   verification evidence. A commit without it is rejected when project hooks
+   are installed and proof commands are declared.
+2. **"What happens next?"** Every work unit closes with a four-block receipt
+   that names the next concrete step.
+3. **"Why does the same bug keep returning?"** Guardrail evals turn discovered
+   failures into permanent tests and rules, so a fix outlives the session.
+4. **"Can I trust the agent with risky actions?"** Configured irreversible
+   actions are denied before they run until fresh evidence exists; Iron Law 4
+   still leaves the authorization decision with you.
 
-## What it does
-
-| Job | In practice |
-|---|---|
-| **Verification gates** | Declared proof commands must produce fresh evidence before commit; configured irreversible actions are vetoed when evidence is missing or stale. |
-| **Four-block receipts** | Every unit closes with Verdict / Evidence / Open / Next, carrying per-claim evidence rather than a blanket "all good". |
-| **Append-only ledger** | Receipts and decisions append to `.trust/progress.txt` or root `progress.txt`, surviving compaction and fresh sessions. Malformed claim appends are rejected before they gate work. |
-| **Guardrail evals** | Doctor probes and fail-first tests prove the gates deny and allow; the runtime is checked against integrity pins recorded at install. |
-
-## Positioning: trust layer, not a workflow bundle
-
-- **Zero bundled skills.** The repository carries no skill payloads and no chat onboarding command. The canonical contracts ship as router rules.
-- **Bring your own workflow.** Your existing workflow files stay read-only. Add steps through add-only overlays under `.trust/skills-overlay/<name>/SKILL.md`; overlays never relax a gate.
-- **Mechanical where it matters.** Installed project hooks enforce receipt/evidence requirements when proof commands are declared. Wired harness adapters enforce the configured veto. Everything else is stated as procedural, not sold as mechanical.
-- **Honest scope.** No shipped gate proves shared understanding, red-before-green history, or genuine human sign-off. Those remain operator and agent commitments; see [docs/design.md](docs/design.md).
+Built for developers who run coding agents daily, and have been burned by a
+confident "done" that was not verified.
 
 ## Install
 
-Requirements: a git project and Node. Zero runtime dependencies.
-
-### Trust-layer CLI
-
-From a checkout of this repository:
+Get a working verification boundary in one step, without changing your
+workflow. Requirements: a git project and Node. Zero runtime dependencies.
+From a checkout:
 
 ```bash
 node scripts/trust-layer.mjs init --project /path/to/your-project
@@ -48,145 +40,165 @@ node scripts/trust-layer.mjs doctor --project /path/to/your-project
 node scripts/trust-layer.mjs uninstall --project /path/to/your-project
 ```
 
-Declare at least one proof command in the project's `AGENTS.md` before the
-first commit:
+`init` wires `.trust/trust-layer/`, a managed `AGENTS.md` block, and project
+hooks via `core.hooksPath`. Add your project's proof commands to that block so
+commits are checked against the verification you actually trust; until then,
+the gate fails closed and `doctor` reports partial readiness. Other harness and
+plugin details live in [docs/installation.md](docs/installation.md).
 
-```proof-commands
-node --test
-```
+## Bring your own workflow
 
-The receipt gate validates only commands the project declares. A fresh install
-without proof commands fails closed at commit time, and `doctor` reports
-partial readiness (`receipt-gates` missing) until one is declared. `doctor`
-also probes the installed hook behavior, rejects tampered runtime or hook
-bytes, and validates overlays by name.
+Keep the workflow you already use and add only the steps you need. Trust Layer
+bundles no workflow, never edits your existing workflow files, and never
+relaxes a gate.
 
-`init` owns `.trust/trust-layer/`, a marked block in `AGENTS.md`, and project
-git hooks via `core.hooksPath`. The installed runtime is the import closure of
-the CLI, hook, doctor, and recovery commands, excluding legacy installer
-modules. It never writes user skill roots or plugin caches.
-
-### Optional plugin adapters
-
-Plugin payloads ship the same trust-layer CLI, templates, and hook manifests
-with no skill payloads. The plugin package id remains `trust-no-agent` while
-the repository is `nadiwerk/trust-layer`.
-
-Claude Code:
-
-```bash
-claude plugin marketplace add nadiwerk/trust-layer
-claude plugin install trust-no-agent@trust-no-agent
-```
-
-Codex:
-
-```bash
-codex plugin marketplace add nadiwerk/trust-layer
-codex plugin add trust-no-agent@trust-no-agent
-```
-
-GitHub Copilot uses `plugin/copilot/plugin.json` and `plugin/copilot/AGENTS.md`.
-Other harnesses can wire the CLI hooks described in
-[docs/installation.md](docs/installation.md); per-harness guarantees are in
-[docs/compatibility.md](docs/compatibility.md).
+- **No lock-in** — any workflow or agent setup works alongside the trust layer;
+  you are not forced into a built-in process.
+- **Extend without touching core** — add your own steps through an add-only
+  overlay at `.trust/skills-overlay/<name>/SKILL.md`. Overlays add steps and
+  never replace or weaken a gate.
+- **Automatic when it matters** — connect an overlay to a canonical contract
+  anchor, or trigger it with keywords or `/name`; it only adds bounded context
+  when relevant.
+- **Safe by default** — malformed overlays fail open for the session and are
+  reported by `doctor`, so a broken add-on never blocks your work.
 
 ## The verification loop
 
-Every unit travels the same path: **claim → verify → receipt → ledger → eval**.
+Every unit follows the same five stages, so a done claim always leaves
+evidence you can inspect. You get fewer silent failures, a record another
+session can pick up, and permanent guards against repeat bugs.
 
-1. **Claim** — Name the changed files, behavior, and commands. No vague progress report is a completion.
-2. **Verify** — Run the declared proof command fresh. A failing test expectation comes before behavior code; a red run stays visible; commit and configured irreversible actions need fresh evidence.
-3. **Receipt** — Close with four blocks:
-   - **Verdict** — what is claimed, with constraints, freshness, scope, subject, and fail-first evidence.
-   - **Evidence** — commands, exit codes, and observed output.
-   - **Open** — what remains or is unverified.
-   - **Next** — one concrete forward arrow.
-4. **Ledger** — Append the receipt with the bridge:
+```mermaid
+flowchart TD
+    C["1. Claim<br/>name files, behavior, commands"] --> V["2. Verify<br/>run declared proof fresh"]
+    V --> R["3. Receipt<br/>Verdict / Evidence / Open / Next"]
+    R --> L["4. Ledger<br/>append the record"]
+    L --> E["5. Guardrail eval<br/>turn the failure into a check"]
+    E -.->|"next unit"| C
+    V -->|"not verified"| X["Denied<br/>run the proof"]
+    X --> V
+    R --> G["Commit gate / action veto"]
+    G -->|"fresh"| OK["Landed"]
+    G -->|"missing or stale"| X
+```
 
-   ```bash
-   node .trust/trust-layer/runtime/scripts/record-receipt.mjs \
-     --claim "what changed" \
-     --run "<declared proof command>" \
-     --loaded "expect-fail, root-cause, receipts" \
-     --next "<next step>"
-   ```
-
-   The bridge executes the cited gates itself, validates the receipt, writes the local calendar date, and appends to the resolved ledger (`.trust/progress.txt` preferred when both exist, otherwise root `progress.txt`). Direct shell appends and clobbering writes are guarded for both documented ledger paths.
-5. **Guardrail eval** — Turn discovered failures into tests and rules so the same failure cannot return silently.
-
-The loop is intentionally small. It turns "trust me" into a record another
-session can inspect.
-
-## Mechanical boundary
-
-| Iron Law | What the trust layer actually enforces |
+| Stage | What you get |
 |---|---|
-| Shared understanding | Prompt/floor states the rule; no gate can prove agreement. |
-| Failing test first | Receipt records a fail-first statement and fresh test evidence at gate boundaries; red-before-green history is not reconstructed. |
+| **Claim** | A clear statement of what changed and which commands prove it, instead of a vague progress report. |
+| **Verify** | Fresh proof from this session; a failing expectation before behavior code, a visible red run, and blocked risky actions until proof exists. |
+| **Receipt** | A compact close you can audit: **Verdict** (constraints, freshness, scope, subject, fail-first evidence), **Evidence** (commands, exit codes, observed output), **Open** (what remains unverified), and **Next** (one concrete forward arrow). |
+| **Ledger** | The receipt is validated and appended with the local date, so work survives compaction and fresh sessions. |
+| **Guardrail eval** | A discovered failure becomes a permanent test or rule, so the same bug cannot return silently. |
+
+## The Iron Laws
+
+Four non-negotiable rules protect you from confident guesswork, skipped tests,
+stale evidence, and unauthorized risky actions:
+
+```
+NO ACTING until the user confirms shared understanding.
+NO PRODUCTION CODE WITHOUT A FAILING TEST FIRST.
+NO "DONE" CLAIM WITHOUT FRESH VERIFICATION EVIDENCE; improvement claims need baseline → after.
+NO EXPENSIVE, IRREVERSIBLE, OR SHARED-SYSTEM ACTION WITHOUT EXPLICIT HUMAN SIGN-OFF.
+```
+
+### What is mechanical and what is procedural
+
+You can see exactly what is enforced and what stays a human or agent
+commitment, so nothing here is sold as proof it cannot provide.
+
+| Iron Law | What Trust Layer actually enforces |
+|---|---|
+| Shared understanding | Prompt and floor state the rule; no shipped gate can prove agreement. |
+| Failing test first | The receipt records a fail-first statement and fresh test evidence at gate boundaries; red-before-green history is not reconstructed. |
 | Fresh verification before done | With hooks installed and proof commands declared, commit and configured irreversible-action vetoes check fresh evidence and receipt shape; claims older than 14 days are stale. |
-| Human sign-off | Operator decides; the tool vetoes configured risky actions, but does not prove approval. |
+| Human sign-off | The operator decides; the tool vetoes configured risky actions, but does not prove approval. |
 
 `fast`, `full`, and `loop` are design vocabulary only; no mode classifier or
 mode gate ships. See [docs/design.md](docs/design.md) for the full table and
 remaining gaps.
 
+## The enforcement layer
+
+These parts hold your boundary even when the model does not cooperate:
+
+- **No unproven commits** — project hooks reject commits without fresh evidence
+  and a valid newest receipt when proof commands are declared.
+- **Risky actions stopped before they run** — wired harness adapters deny
+  configured irreversible actions when evidence is missing or stale, naming
+  `record-test-evidence.mjs` as the door.
+- **Context that survives compaction** — installed hooks re-inject the floor
+  and route contract context; overlays add steps without relaxing a gate.
+- **A ledger nobody can clobber** — shell appends and overwriting writes are
+  guarded for both documented ledger paths; malformed claim appends are
+  rejected before they gate work.
+- **Proof the install works** — `doctor` checks wiring, probes deny and allow
+  behavior, rejects tampered runtime or hook bytes, and reports partial
+  readiness.
+- **Self-auditing guardrails** — fail-first tests and CI pin the gates, router,
+  adapter parity, and enforcement-surface ceiling.
+
+## The ledger
+
+Never lose the thread when a session compacts or a new agent takes over.
+Receipts and decisions append to the resolved project ledger:
+`.trust/progress.txt` is preferred when both exist, otherwise root
+`progress.txt` is used, with `.trust/progress.txt` as the default. It is
+append-only and private by default, and the bridge and guards resolve the same
+preferred path.
+
 ## Guardrail evals
 
-The repository is held to the same standard:
+You can trust the gates because the trust layer audits itself with checks that
+can fail:
 
 ```bash
-node scripts/validate.mjs              # structure, inline templates, zero skill payloads
+node scripts/validate.mjs              # structure, templates, zero skill payloads
 node scripts/eval.mjs                  # router and guardrail rules pinned by checks that can fail
-node scripts/tna-ci.mjs --compact      # replay the full local CI suite
 ```
 
-Beyond those commands, isolated zero-skill project/HOME tests and doctor
-probes cover commit denial, receipt enforcement, runtime tamper rejection,
-symlink refusal, overlay validation, and ledger append-only refusal. CI pins
-parser cover, adapter drift, payload sync, secret hygiene, dependency drift,
-file budgets, and an enforcement-surface ceiling: **a trust layer that does
-not audit itself is marketing.**
-
-## Bring your own workflow
-
-No workflow is bundled. Any existing workflow works alongside the trust
-layer. To add steps to a canonical contract, add an add-only overlay at
-`.trust/skills-overlay/<name>/SKILL.md`:
-
-```markdown
----
-name: error-forensics
-extends: root-cause/Phase-1
-role: insert-after
-triggers: crash, stack trace
----
-# error forensics
-Add a reproduction capture step before changing code.
-```
-
-- **`extends`** names an anchor in `trust-layer/overlay-anchors.json` (the five canonical contracts), or is omitted for explicit-only overlays listed by name.
-- **`role`** is optional: `insert-before`, `insert-after`, or `wrap` only. Overlays add steps and never relax a gate.
-- **`triggers`** are optional; absent means explicit `/name` invocation only. Anchored overlays append their body as `user:` add-only steps after the canonical floor; triggers or `/name` route a bounded excerpt into prompt context.
-- Malformed overlays are fail-open for the session and reported by name by `doctor`; missing overlays never block work because the canonical router contracts stand.
-
-Existing workflow files are never written to. The installers only touch files
-named in `.trust/trust-layer/manifest.json`, the managed router block, and
-project hook configuration.
+The full local CI suite replays these plus isolated zero-skill project and
+HOME tests and doctor probes covering commit denial, receipt enforcement,
+runtime tamper rejection, symlink refusal, overlay validation, and ledger
+append-only refusal. CI pins parser cover, adapter drift, payload sync, secret
+hygiene, dependency drift, file budgets, and an enforcement-surface ceiling:
+**a trust layer that does not audit itself is marketing.**
 
 ## Honest limits
 
-- **Testability, not intent.** Gates force claims and specs to be testable, not true; wrong intent remains possible, just cheaper to catch.
-- **Trustworthy record, cooperative agent.** A cooperative agent can still write a false procedural statement; gates enforce only the boundaries they can observe.
-- **Live proof is scoped.** Trust-layer-only installs stay `liveHostProof: unattested` until attached to a real two-sided host session and attested. Harness rows without live proof stay documented as such.
-- **Proof commands are required.** An install without declared proof commands fails closed at commit and reports partial readiness; there is no hidden allowlist fallback.
+Know exactly what you are getting, with no false confidence:
+
+- **Testability, not intent.** Gates force claims and specs to be testable, not
+  true; wrong intent remains possible, just cheaper to catch.
+- **Trustworthy record, cooperative agent.** A cooperative agent can still
+  write a false procedural statement; gates enforce only the boundaries they
+  can observe.
+- **Live proof is scoped.** Trust-layer-only installs stay
+  `liveHostProof: unattested` until attached to a real two-sided host session
+  and attested. Harness rows without live proof stay documented as such.
+- **Proof commands are required.** An install without declared proof commands
+  fails closed at commit and reports partial readiness; there is no hidden
+  allowlist fallback.
 
 ## Docs and project
+
+Go deeper when you need setup details, design rationale, harness support, or a
+security path:
 
 - [docs/trust-layer.md](docs/trust-layer.md) — trust-layer-only install and behavior
 - [docs/installation.md](docs/installation.md) — CLI, overlays, plugin, bridge runbook
 - [docs/design.md](docs/design.md) — positioning, Iron Laws, mechanical boundary
 - [docs/compatibility.md](docs/compatibility.md) — harness capability matrix
-- [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), [NOTICE.md](NOTICE.md)
+- [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md)
 
-MIT licensed. Built for daily use, released for everyone who runs coding agents.
+## Contributing
+
+Your contributions keep the same proof standard users rely on. Work only
+counts when it exits zero; hook setup and commit conventions live in
+[CONTRIBUTING.md](CONTRIBUTING.md), and security issues go through the private
+path in [SECURITY.md](SECURITY.md).
+
+## License
+
+MIT. Free to use, modify, and ship in your daily work.

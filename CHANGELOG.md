@@ -5,10 +5,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-This fork ships a trust layer only. Upstream release history from before the
-purge is preserved in [docs/archive/CHANGELOG-upstream.md](docs/archive/CHANGELOG-upstream.md).
+Trust Layer starts its own release line at 0.1.0 from the upstream v1.2.4 fork
+baseline. Pre-fork upstream release history is preserved in
+[docs/archive/CHANGELOG-upstream.md](docs/archive/CHANGELOG-upstream.md).
 
 ## [Unreleased]
+
+## [0.1.0] - 2027-01-01
+
+First Trust Layer release line. It ships the trust layer only: verification
+gates, guardrail evals, receipts, the append-only ledger, and mechanical hooks,
+with zero bundled skills.
 
 ### Added
 
@@ -73,32 +80,12 @@ purge is preserved in [docs/archive/CHANGELOG-upstream.md](docs/archive/CHANGELO
   preventing writes to a symlink target outside the project. Previous hook paths
   also reject symlinked segments.
 
-## [1.2.4] - 2026-12-30
-
-Fork baseline attributable to upstream v1.2.4. This fork ships
-the trust layer only: verification gates, guardrail evals, receipts, the
-append-only ledger, and mechanical hooks, with zero bundled skills.
-
-### Added
-
-- Trust-layer-only installer and CLI (`scripts/trust-layer.mjs`) with managed
-  `.trust/trust-layer/` runtime integrity pins.
-- Plugin payload guard and static overlay anchors that work with zero skill
-  files.
-
-### Changed
-
-- Root and plugin routers are inline trust-layer templates. All skill payload
-  trees, mirrors, lockfiles, skill docs, and legacy chat onboarding paths are
-  removed.
-- Active docs, site, manifests, CI, and tests rewritten for the zero-skill
-  product contract; historical upstream artifacts archived.
-
 ### Upgrade notes
 
 - Refresh reports legacy v1.1.0 local hardening patches as installer-owned and
   obsolete; deliberate customization is preserved and named for merge or
   removal. Adopters should use the trust-layer CLI or refreshed adapters.
+- Plugin payload guard and static overlay anchors work with zero skill files.
 
-[Unreleased]: https://github.com/nadiwerk/trust-layer/compare/v1.2.4...HEAD
-[1.2.4]: https://github.com/nadiwerk/trust-layer/releases/tag/v1.2.4
+[Unreleased]: https://github.com/nadiwerk/trust-layer/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/nadiwerk/trust-layer/releases/tag/v0.1.0

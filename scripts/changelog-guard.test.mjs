@@ -12,6 +12,7 @@
  * Run: node scripts/changelog-guard.test.mjs   (exit 0 = all expectations hold)
  */
 import { checkChangelog } from './changelog-guard.mjs';
+import { TRUST_LAYER_VERSION, UPSTREAM_BASE } from './trust-layer-meta.mjs';
 
 let failures = 0;
 const check = (label, cond, detail = '') => {
@@ -116,6 +117,13 @@ const SOUND = [
   // The fork changelog starts at its attributable baseline release; pre-fork
   // upstream history lives in docs/archive/CHANGELOG-upstream.md.
   check('F2 the repo CHANGELOG has a release line to protect', stats.versions.length >= 1, 'releases=' + stats.versions.length);
+  check('F3 the repo CHANGELOG starts at the fork-owned version',
+    stats.versions[0] === TRUST_LAYER_VERSION,
+    `first=${stats.versions[0]} expected=${TRUST_LAYER_VERSION}`);
+  const upstreamVersion = UPSTREAM_BASE.replace(/^v/, '');
+  check('F4 the upstream base is not an active release heading',
+    !stats.versions.includes(upstreamVersion),
+    `unexpected active release=${upstreamVersion}`);
 }
 
 // G. Dates must tell the truth: entries under a dated release cannot be dated

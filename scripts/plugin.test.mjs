@@ -8,6 +8,7 @@
 import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TRUST_LAYER_VERSION } from './trust-layer-meta.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PLUGIN = join(ROOT, 'plugin');
@@ -144,6 +145,23 @@ const filesUnder = (dir, base = dir) => {
     for (const v of versions) if (v !== released) wrong.push(`${rel}: ${v}`);
   }
   check(`F1 every shipped manifest declares the released version (${released})`, wrong.length === 0, wrong.join('; '));
+
+  const wrongFork = [];
+  for (const rel of MANIFESTS) {
+    const p = join(ROOT, rel);
+    if (!existsSync(p)) { wrongFork.push(`${rel}: MISSING`); continue; }
+    let doc;
+    try { doc = JSON.parse(readFileSync(p, 'utf8')); }
+    catch { wrongFork.push(`${rel}: unparseable`); continue; }
+    const versions = new Set();
+    if (typeof doc.version === 'string') versions.add(doc.version);
+    for (const e of Array.isArray(doc.plugins) ? doc.plugins : []) {
+      if (e?.name === 'trust-layer' && typeof e.version === 'string') versions.add(e.version);
+    }
+    if (versions.size === 0) wrongFork.push(`${rel}: no version`);
+    for (const v of versions) if (v !== TRUST_LAYER_VERSION) wrongFork.push(`${rel}: ${v}`);
+  }
+  check(`F2 every shipped manifest declares the fork version (${TRUST_LAYER_VERSION})`, wrongFork.length === 0, wrongFork.join('; '));
 }
 
 // ---- G. The payload script import closure is complete ----

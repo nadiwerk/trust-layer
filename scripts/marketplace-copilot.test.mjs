@@ -41,14 +41,8 @@ const check = (label, cond, detail = '') => {
       check('B5 declares a version matching the release', typeof m.version === 'string' && /^\d+\.\d+\.\d+$/.test(m.version));
     }
     check('B6 payload carries AGENTS.md (Copilot reads it natively)', existsSync(join(cp, 'AGENTS.md')));
-    const skillsDir = join(cp, '.agents', 'skills');
-    check('B7 payload ships skills (Agent Skills standard path)', existsSync(skillsDir));
-    if (existsSync(skillsDir)) {
-      const files = readdirSync(skillsDir, { recursive: true, withFileTypes: true }).filter((d) => d.isFile());
-      check('B7a the skills payload is non-trivial', files.length >= 20, `${files.length} files`);
-      const receiptsOk = existsSync(join(skillsDir, 'receipts', 'SKILL.md'));
-      check('B7b receipts skill present in the copilot payload', receiptsOk);
-    }
+    check('B7 payload ships no skills directory (trust-layer-only)',
+      !existsSync(join(cp, '.agents', 'skills')));
     check('B8 payload carries veto-hooks (the adapters, byte-synced)', existsSync(join(cp, 'veto-hooks', 'omp', 'tna-veto.ts')));
   }
   const mp = join(ROOT, '.agents', 'plugins', 'copilot-marketplace.json');

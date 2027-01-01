@@ -1,7 +1,7 @@
 {
   "name": "trust-no-agent",
   "version": "1.2.4",
-  "description": "Trust layer for coding agents — verification gates, guardrail evals, receipts, and an append-only ledger, with mechanical hooks and an optional bundle of 10 discipline skills.",
+  "description": "Trust layer for coding agents: verification gates, guardrail evals, receipts, and an append-only ledger, with mechanical hooks.",
   "author": {
     "name": "nadiwerk"
   },
@@ -12,7 +12,6 @@
     "codex",
     "codex-plugin",
     "hooks",
-    "skills",
     "discipline",
     "agents-md",
     "trust",
@@ -21,13 +20,12 @@
     "receipts",
     "ledger"
   ],
-  "skills": "./skills/",
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "Trust No Agent",
         "shortDescription": "Trust layer for coding agents",
-        "longDescription": "The trust layer for coding agents: verification gates that reject done/commit claims without fresh evidence, guardrail evals that prove the gates fire, four-block receipts, and an append-only ledger. Ships the four Iron Laws, mechanical hooks, and an optional bundle of 10 discipline skills. Self-trigger measured 0/3 — the hooks exist because relying on the model to remember fails silently.",
+        "longDescription": "The trust layer for coding agents: verification gates that reject done/commit claims without fresh evidence, guardrail evals that prove the gates fire, four-block receipts, and an append-only ledger. Ships the four Iron Laws and mechanical hooks that veto irreversible tool calls without fresh evidence. Self-trigger measured 0/3 — the hooks exist because relying on the model to remember fails silently.",
         "developerName": "nadiwerk",
         "category": "Developer Tools"
       }

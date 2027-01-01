@@ -229,9 +229,9 @@ const temps = [];
     const text = readFileSync(join(ROOT, rel), 'utf8');
     return !/verification/i.test(text) || !/evals/i.test(text)
       || !/receipt/i.test(text) || !/ledger/i.test(text)
-      || !/10 discipline skills/i.test(text);
+      || /\bskills?\b/i.test(text) || /"skills"\s*:/.test(text);
   });
-  check('PLG shipped manifests position the plugin around verification, evals, receipts, and ledger',
+  check('PLG shipped manifests position the trust-layer-only plugin without skill-bundle claims',
     weak.length === 0, weak.join(', '));
 }
 

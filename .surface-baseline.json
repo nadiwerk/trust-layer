@@ -1,8 +1,8 @@
 {
   "scripts": 139,
-  "lines": 30611,
+  "lines": 30608,
   "updated": "2027-01-01",
-  "reason": "compact trust-layer mirror routing in sync-payloads.mjs reduced enforcement surface by 2 lines",
+  "reason": "doctor payload mode skips bundled skill checks without requiring extra lines",
   "history": [
     {
       "date": "2026-12-27",
@@ -259,6 +259,18 @@
         "lines": 30611
       },
       "reason": "compact trust-layer mirror routing in sync-payloads.mjs reduced enforcement surface by 2 lines"
+    },
+    {
+      "date": "2027-01-01",
+      "from": {
+        "scripts": 139,
+        "lines": 30611
+      },
+      "to": {
+        "scripts": 139,
+        "lines": 30608
+      },
+      "reason": "doctor payload mode skips bundled skill checks without requiring extra lines"
     }
   ]
 }

@@ -4,14 +4,14 @@
     "name": "nadiwerk"
   },
   "metadata": {
-    "description": "Trust layer for coding agents: verification gates, guardrail evals, receipts, and an append-only ledger — plus mechanical hooks and an optional bundle of 10 discipline skills.",
+    "description": "Trust layer for coding agents: verification gates, guardrail evals, receipts, and an append-only ledger, with mechanical hooks.",
     "version": "1.2.4"
   },
   "plugins": [
     {
       "name": "trust-no-agent",
       "source": "./plugin",
-      "description": "Trust layer for coding agents: verification gates, guardrail evals, receipts, and an append-only ledger — plus mechanical hooks and an optional bundle of 10 discipline skills.",
+      "description": "Trust layer for coding agents: verification gates, guardrail evals, receipts, and an append-only ledger, with mechanical hooks.",
       "version": "1.2.4",
       "author": {
         "name": "nadiwerk"

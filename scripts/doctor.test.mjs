@@ -539,12 +539,8 @@ const ledgerWithDate = (dateStr) =>
 }
 
 // ---- K11. Live: doctor run inside the distributed payload must not FAIL ----
-// The seam Master hit, driven end to end rather than through the verdict: the
-// payload directory is doctor's OWN tree (cwd === ROOT) but it is not a source
-// checkout — no categorized skills tree, no tracked hooks dir, no .test.mjs.
-// Treating "where the script lives" as "what the directory is" applied the
-// strict checkout contract to a distribution artifact and produced two false
-// FAILs. Fixture: the repo's own plugin/ payload — a real one, not a mock.
+// The payload is not a source checkout: no tracked hooks or tests, and a
+// trust-layer plugin carries no skill catalog. Fixture: the real plugin/ tree.
 {
   const hereK11 = dirname(fileURLToPath(import.meta.url));
   const doctorK11 = join(hereK11, 'doctor.mjs');
@@ -556,6 +552,9 @@ const ledgerWithDate = (dateStr) =>
   check('K11 doctor run inside the distributed payload reports no installation gap',
     r.status === 0 && failLines.length === 0,
     `exit=${r.status} ${failLines.join(' | ').slice(0, 300)}`);
+  check('K11b trust-layer payload doctor does not claim a bundled skill catalog',
+    /user-owned|no bundled skill/i.test(out) && !/expects \d+ skills/.test(out),
+    out.split('\n').slice(0, 3).join(' | '));
   rmSync(home, { recursive: true, force: true });
 }
 

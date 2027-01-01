@@ -2,7 +2,7 @@
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "trust-no-agent",
   "metadata": {
-    "description": "Trust layer for coding agents: verification gates, guardrail evals, receipts, and an append-only ledger — plus mechanical hooks and an optional bundle of 10 discipline skills."
+    "description": "Trust layer for coding agents: verification gates, guardrail evals, receipts, and an append-only ledger, with mechanical hooks."
   },
   "owner": {
     "name": "nadiwerk"
@@ -10,7 +10,7 @@
   "plugins": [
     {
       "name": "trust-no-agent",
-      "description": "The trust layer for coding agents: verification gates, guardrail evals, receipts, and an append-only ledger, with mechanical hooks and an optional bundle of 10 discipline skills. Skills are inert without the router (self-trigger measured at 0/3), so the plugin ships both.",
+      "description": "Trust layer for coding agents: verification gates, guardrail evals, receipts, and an append-only ledger, with mechanical hooks.",
       "version": "1.2.4",
       "author": {
         "name": "nadiwerk"
@@ -24,8 +24,7 @@
         "verification",
         "workflow",
         "agents",
-        "hooks",
-        "skills"
+        "hooks"
       ]
     }
   ]

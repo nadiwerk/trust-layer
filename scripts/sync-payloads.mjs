@@ -379,10 +379,8 @@ const INSIDE_REPO = (() => {
 const MIRRORS_AVAILABLE = INSIDE_REPO && existsSync(join(CANON_SKILL, 'SKILL.md')) && existsSync(join(ROOT, 'AGENTS.md'));
 
 /**
- * Router mirrors: every AGENTS.md / WORKFLOW.md outside the repo root IS a
- * mirror of the root file — by constitution, not by list. The router is one
- * document, distributed; a new reference/ or plugin/ copy is covered the
- * moment it exists.
+ * Router mirrors: AGENTS.md/WORKFLOW.md mirror the root router, except the
+ * plugin roots, which mirror the inline trust-layer templates.
  */
 const discoverRouterMirrors = () => {
   const out = [];
@@ -397,7 +395,7 @@ const discoverRouterMirrors = () => {
       if (st.isSymbolicLink()) continue;
       if (st.isDirectory()) { walkAll(p); continue; }
       if (name === 'AGENTS.md' || name === 'WORKFLOW.md') {
-        const canonical = dir !== ROOT && basename(dir) === 'trust-layer' ? join(ROOT, 'trust-layer', name) : join(ROOT, name);
+        const canonical = dir !== ROOT && ['trust-layer', 'plugin', 'copilot'].includes(basename(dir)) ? join(ROOT, 'trust-layer', name) : join(ROOT, name);
         if (p !== canonical) out.push({ mirror: p, canonical });
       }
     }

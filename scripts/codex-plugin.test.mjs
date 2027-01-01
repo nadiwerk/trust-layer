@@ -69,8 +69,8 @@ const HOOKS = join(ROOT, 'plugin', 'hooks', 'codex.hooks.json');
   check('C3 version matches the Claude Code marketplace writer',
     m.version === JSON.parse(readFileSync(join(ROOT, '.claude-plugin', 'marketplace.json'), 'utf8')).plugins[0].version,
     `${m.version} vs ${JSON.parse(readFileSync(join(ROOT, '.claude-plugin', 'marketplace.json'), 'utf8')).plugins[0].version}`);
-  check('C4 it declares skills (Codex needs the field when skills are packaged)',
-    m.skills === './skills/', JSON.stringify(m.skills));
+  check('C4 it declares NO skills field (the trust-layer plugin ships no skill payload)',
+    !('skills' in m), JSON.stringify(m.skills));
   check('C6 it carries author identity', typeof m.author?.name === 'string' && m.author.name.length > 0);
   check('C7 the portable manifest carries no hooks key at all',
     !('hooks' in m), JSON.stringify(m.hooks));
@@ -141,8 +141,8 @@ const HOOKS = join(ROOT, 'plugin', 'hooks', 'codex.hooks.json');
       commands.length >= 4 && commands.every((c) => c.includes('${PLUGIN_ROOT}')), JSON.stringify(commands));
     check('F9 no hook command escapes the plugin root',
       commands.every((c) => !/[A-Za-z]:\\|\/Users\/|\.\.\//.test(c)), JSON.stringify(commands));
-    check('F10 it declares the skills directory Codex reads',
-      typeof cm.skills === 'string' && cm.skills.length > 0, JSON.stringify(cm.skills));
+    check('F10 it declares NO skills directory (trust-layer-only plugin)',
+      !('skills' in cm), JSON.stringify(cm.skills));
   }
   // F11 is the load-bearing one, measured on codex 0.163.0 (2026-10-24). Codex
   // resolves the ROOT plugin.json first, and if that file declares the Agent
@@ -200,33 +200,11 @@ const HOOKS = join(ROOT, 'plugin', 'hooks', 'codex.hooks.json');
     JSON.stringify(commands));
 }
 
-// ---- E. The skills it ships are the canonical ones (no second copy to drift) ----
+// ---- E. No skill payload ships in the Codex plugin ----
 {
-  const canonDir = join(ROOT, 'skills');
-  const canon = [];
-  for (const cat of readdirSync(canonDir)) {
-    const dir = join(canonDir, cat);
-    try { for (const n of readdirSync(dir)) if (existsSync(join(dir, n, 'SKILL.md'))) canon.push(n); } catch { /* file, skip */ }
-  }
-  const shipped = readdirSync(join(ROOT, 'plugin', 'skills')).filter((n) =>
-    existsSync(join(ROOT, 'plugin', 'skills', n, 'SKILL.md')));
-  check('E1 the payload ships every canonical skill, flat', canon.length === 10 && shipped.length === canon.length,
-    `canon=${canon.length} shipped=${shipped.length}`);
-  const norm = (p) => readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
-  const mismatched = canon.filter(
-    (n) => norm(join(ROOT, 'plugin', 'skills', n, 'SKILL.md')) !== norm(join(canonDir, catOf(canonDir, n), n, 'SKILL.md')),
-  );
-  check('E2 the payload is the SAME copy the Claude marketplace ships (one source, two manifests)',
-    mismatched.length === 0,
-    'differing: ' + JSON.stringify(mismatched));
-}
-
-/** Map a skill name to its category directory (repo layout: skills/<cat>/<name>). */
-function catOf(canonDir, name) {
-  for (const cat of readdirSync(canonDir)) {
-    if (existsSync(join(canonDir, cat, name, 'SKILL.md'))) return cat;
-  }
-  return '';
+  check('E1 plugin/skills is absent', !existsSync(join(ROOT, 'plugin', 'skills')));
+  check('E2 plugin/copilot/.agents/skills is absent',
+    !existsSync(join(ROOT, 'plugin', 'copilot', '.agents', 'skills')));
 }
 
 // ---- G. Full gate on Codex = deny (hook) + explicit evidence (command).

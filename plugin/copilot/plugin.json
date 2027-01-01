@@ -1,10 +1,9 @@
 {
   "name": "trust-no-agent",
   "version": "1.2.4",
-  "description": "Trust layer for GitHub Copilot coding agent — the AGENTS.md router plus verification gates, guardrail evals, receipts, an append-only ledger, and the optional 10 discipline skills via the Agent Skills standard.",
+  "description": "Trust layer for GitHub Copilot coding agent: the AGENTS.md router plus verification gates, guardrail evals, receipts, and an append-only ledger.",
   "author": {
     "name": "nadiwerk"
   },
-  "skills": ".agents/skills",
   "agents": "AGENTS.md"
 }

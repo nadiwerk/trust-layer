@@ -34,15 +34,13 @@ const run = (args, cwd = ROOT) => {
 
 // ---- D. Discovery is real (guards the generator's core mechanism) ----
 {
-  // Discovery must find at least the six known DISTRIBUTION roots — walked,
-  // not listed. (Root .agents/.claude install dirs are junctions on this
-  // machine — local install state, structurally excluded.)
+  // Discovery must find the remaining source payload roots — walked, not listed.
   const r = run(['--list']);
   check('D1 generator runs (--list exits 0)', r.code === 0, r.out.slice(0, 200));
   const count = (r.out.match(/^payload root: /gm) || []).length;
-  check('D2 discovery finds >= 6 distribution payload roots', count >= 6, `found ${count}`);
-  check('D3 discovery includes the copilot payload root (the one L0c missed)',
-    /plugin[/\\]copilot[/\\]\.agents[/\\]skills[/\\]setup-tna/.test(r.out), r.out.slice(0, 400));
+  check('D2 discovery finds the remaining source payload roots', count >= 3, `found ${count}`);
+  check('D3 discovery excludes the removed copilot plugin skill payload root',
+    !/plugin[/\\]copilot[/\\]\.agents[/\\]skills[/\\]setup-tna/.test(r.out), r.out.slice(0, 400));
   check('D4 discovery never walks .trust (the overlay workspace is user state)',
     !/^payload root: [^\n]*\.trust[^\n]*$/im.test(r.out), r.out.slice(0, 400));
   // D5 is proven structurally in the fixture below (D5-fixture): a junctioned
@@ -181,7 +179,7 @@ const run = (args, cwd = ROOT) => {
 {
   const { cpSync } = await import('node:fs');
   const mini = mkdtempSync(join(tmpdir(), 'sync-chain-'));
-  for (const d of ['scripts', 'skills', '.opencode', 'veto-hooks']) {
+  for (const d of ['scripts', 'skills', 'trust-layer', '.opencode', 'veto-hooks']) {
     cpSync(join(ROOT, d), join(mini, d), {
       recursive: true,
       // .opencode/node_modules is dev tooling (tens of MB, thousands of files),

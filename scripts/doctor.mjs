@@ -90,6 +90,7 @@ const trustLayerRoot = (() => {
     dir = parent;
   }
 })();
+const trustLayerOnly = !trustLayerRoot && existsSync(join(cwd, 'trust-layer', 'AGENTS.md')) && !existsSync(join(cwd, 'skills'));
 if (trustLayerRoot) {
   console.log(`trust-layer doctor — checking ${trustLayerRoot}`);
   console.log('mode: trust-layer (skills are user-owned; none bundled)');
@@ -98,10 +99,11 @@ if (trustLayerRoot) {
   printDoctorSummary({ problems, notes, knownPinned, knownPins, warn, ...readiness });
 } else {
   console.log(`trust-no-agent doctor — checking ${cwd}`);
-  console.log(`expects ${skillNames.length} skills (${skillNames.join(', ')})`);
+  if (trustLayerOnly) console.log('skills are user-owned; no bundled skill catalog expected');
+  else console.log(`expects ${skillNames.length} skills (${skillNames.join(', ')})`);
 
   const { repoMode, hooksWired } = runStructureChecks({ cwd, ROOT, pass, warn, fail });
-  const { skillsFound } = runSkillChecks({ cwd, ROOT, skillNames, pass, warn, fail });
+  const { skillsFound } = trustLayerOnly ? (pass('skills are user-owned; no bundled skill catalog to check'), { skillsFound: false }) : runSkillChecks({ cwd, ROOT, skillNames, pass, warn, fail });
   await runLedgerChecks({ cwd, ROOT, repoMode, pass, warn, fail });
   const { gateHookAdapterSelfTest } = await runRuntimeChecks({ cwd, ROOT, repoMode, hooksWired, skillsFound, pass, warn, fail });
   const readiness = runHarnessReadiness({ cwd, pass, warn, gateHookAdapterSelfTest });

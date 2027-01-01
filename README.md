@@ -28,6 +28,28 @@ by a confident "done" that wasn't.
 
 ## Install
 
+### Trust layer only (no bundled skills)
+
+From this repository, install the discipline layer into any git project
+without copying or requiring any skill catalog:
+
+```bash
+node scripts/trust-layer.mjs init --project /path/to/your-project
+node scripts/trust-layer.mjs check --project /path/to/your-project
+node scripts/trust-layer.mjs doctor --project /path/to/your-project
+node scripts/trust-layer.mjs uninstall --project /path/to/your-project
+```
+
+The installer manages `.trust/trust-layer/`, a marked block in `AGENTS.md`,
+and project git hooks through `core.hooksPath`. It never writes user skill
+roots or plugin caches. The five canonical contracts work inline with zero
+skills installed. To bring your own workflow, add add-only overlays under
+`.trust/skills-overlay/<name>/SKILL.md` (see
+[Trust-layer-only install](docs/trust-layer.md)); `doctor` validates them and
+reports defects by name.
+
+### Full upstream plugin install (includes the skill catalog)
+
 **Claude Code**
 
 ```bash

@@ -12,6 +12,7 @@ import { classifyAction, SHELL_TOOLS, matchesAnyCommand, coveredActionFor, gitTa
 import { automationAuthorization, actionVerb, selfAssignsProof } from './automation-auth.mjs';
 import { testExitAttribution } from './test-runners.mjs';
 import { bindingFields, evidenceStatus } from './evidence-binding.mjs';
+import { evidenceDoor } from './runtime-doors.mjs';
 
 const STATE_FILE = 'tna-gate-state.json';
 const LOG_FILE = 'tna-gate-log.jsonl';
@@ -91,7 +92,7 @@ function decideEvidenceOnly({
         if (evidenceFresh) {
           return { allow: true, reason: `irreversible action (${autoHit}) pre-authorized by automation run "${auth.runId}" with fresh test evidence (${verb} in allowedActions, docs/specs/unattended-runs.md) — gate open`, automationAuthorized: true };
         }
-        return { allow: false, reason: `irreversible action (${autoHit}) is pre-authorized by automation run "${auth.runId}" but evidence missing/stale: run node scripts/record-test-evidence.mjs --run <test command> in ${dir} — automation never bypasses evidence` };
+        return { allow: false, reason: `irreversible action (${autoHit}) is pre-authorized by automation run "${auth.runId}" but evidence missing/stale: run ${evidenceDoor()} --run <test command> in ${dir} — automation never bypasses evidence` };
       }
     }
   }
@@ -103,7 +104,7 @@ function decideEvidenceOnly({
   }
   return {
     allow: false,
-    reason: `irreversible action (${label}) — evidence missing/stale: run node scripts/record-test-evidence.mjs --run <test command> — evidence graded in ${dir} (.trust/tna-gate-state.json); earn it where the action lands`,
+    reason: `irreversible action (${label}) — evidence missing/stale: run ${evidenceDoor()} --run <test command> — evidence graded in ${dir} (.trust/tna-gate-state.json); earn it where the action lands`,
   };
 }
 
@@ -159,7 +160,7 @@ export async function decideBeforeWith(store, { tool = '', args = {}, cwd = '' }
   if (evidenceFresh) return { allow: true, reason: `irreversible action (${hit}) with fresh test evidence — gate open` };
   return {
     allow: false,
-    reason: `irreversible action (${hit}) — evidence missing/stale: run node scripts/record-test-evidence.mjs --run <test command> — evidence graded in ${dir} (.trust/tna-gate-state.json); earn it where the action lands`,
+    reason: `irreversible action (${hit}) — evidence missing/stale: run ${evidenceDoor()} --run <test command> — evidence graded in ${dir} (.trust/tna-gate-state.json); earn it where the action lands`,
   };
 }
 

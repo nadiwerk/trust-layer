@@ -11,6 +11,7 @@
  */
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { trustLayerRuntime } from './runtime-doors.mjs';
 
 export let classify = null;
 export let mandatoryDomains = [];
@@ -82,6 +83,14 @@ export function stampDoneObligation(cwd, domains) {
   } catch { /* the obligation layer never breaks admission */ }
 }
 
+const TRUST_LAYER_INLINE_RULES = {
+  'expect-fail': 'inline fallback: failing test first, observe red, minimum change, rerun green.',
+  'root-cause': 'inline fallback: reproduce, isolate cause, minimum fix, rerun.',
+  receipts: 'inline fallback: rerun verification, close Verdict / Evidence / Open / Next receipt, ledger entry.',
+  'pr-flow': 'inline fallback: problem-first, correct base, checks green, merge only with sign-off.',
+  'roast-my-code': 'inline fallback: read-only audit, baseline before/after, apply only after approval.',
+};
+
 export function buildPromptContext(prompt, cwd = process.cwd(), hitsOut = null) {
   if (!prompt) return null;
   const sections = [];
@@ -112,15 +121,19 @@ export function buildPromptContext(prompt, cwd = process.cwd(), hitsOut = null) 
   }
 
   if (hits.length) {
-    const lines = hits.map((h) => `- **${h}** — ${DOMAIN_INSTRUCTION[h]}`);
+    const instructions = trustLayerRuntime ? TRUST_LAYER_INLINE_RULES : DOMAIN_INSTRUCTION;
+    const lines = hits.map((h) => `- **${h}** — ${instructions[h] ?? DOMAIN_INSTRUCTION[h]}`);
     const mandatoryOnly = hits.every((h) => mandatoryDomains.includes(h));
+    const footer = trustLayerRuntime
+      ? 'Apply each inline fallback; never claim an absent skill was loaded.'
+      : 'Load each flagged skill before the work it governs — or name the false flag and proceed.';
     sections.push(
       (mandatoryOnly
         ? 'trust-no-agent mandatory-gate flagged this request '
         : 'trust-no-agent gate flagged this request ') +
       '(keyword signal — verify, it is not proof of a violation):\n\n' +
       lines.join('\n') +
-      '\n\nLoad each flagged skill before the work it governs — or name the false flag and proceed.'
+      '\n\n' + footer
     );
   }
 

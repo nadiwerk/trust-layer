@@ -30,6 +30,7 @@ import {
 } from './action-gate-taxonomy.mjs';
 import { gitTargetDir } from './action-gate-shell.mjs';
 import { matchesAnyCommand, matchesCommitCommand } from './action-gate-match.mjs';
+import { evidenceDoor } from './runtime-doors.mjs';
 
 /**
  * Lane split (whale paydown, the F29 pattern of gate-hook.mjs -> gate-floor/
@@ -159,7 +160,7 @@ export function classifyAction({ tool = '', args = {}, evidence = {}, cwd = '' }
   if (SHELL_TOOLS.has(name) && command && /\.trust[\\/]tna-gate-state\.json/i.test(command)) {
     const writing = GATE_STATE_OVERWRITE_PATTERNS.some((r) => r.test(command));
     if (writing) {
-      return { gated: true, reason: `a shell command writing the evidence state file (${GATE_STATE_PATH}) is vetoed — evidence is recorded only from a real test run via node scripts/record-test-evidence.mjs --run <test command>` };
+      return { gated: true, reason: `a shell command writing the evidence state file (${GATE_STATE_PATH}) is vetoed — evidence is recorded only from a real test run via ${evidenceDoor()} --run <test command>` };
     }
   }
   const hit = command ? matchesAnyCommand(command, cwd) : null;
@@ -172,7 +173,7 @@ export function classifyAction({ tool = '', args = {}, evidence = {}, cwd = '' }
       return { gated: true, reason: `indirect execution via ${via} reaches a destructive literal outside the project and tmpdir — fresh test evidence cannot open an action the payload hid from the gate` };
     if (evidence?.testPassFresh === true)
       return { gated: false, reason: `irreversible action (${hit}) via ${via} with fresh test evidence — gate open` };
-    return { gated: true, reason: `irreversible action (${hit}) via ${via} without fresh test evidence — open the gate with: node scripts/record-test-evidence.mjs --run <test command> (docs/specs/hardening-general.md AC1)` };
+    return { gated: true, reason: `irreversible action (${hit}) via ${via} without fresh test evidence — open the gate with: ${evidenceDoor()} --run <test command> (docs/specs/hardening-general.md AC1)` };
   }
   return { gated: false, reason: 'no irreversible action in this tool call — gate open (words alone never gate)' };
 }

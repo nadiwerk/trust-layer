@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Trust-layer CLI without bundled skills.** `scripts/trust-layer.mjs` installs a project-owned discipline layer (`init`, `check`, `doctor`, `uninstall`): managed router block, git hooks that enforce the evidence/receipt gate, and a self-checking runtime under `.trust/trust-layer/`. Fork baseline version `0.1.0`, attributable to upstream `trust-no-agent v1.2.4`. User skill roots are never written.
+- **Zero-skill discipline behavior.** Missing runtime/evidence messages name the installed helpers, prompt gates inject inline fallback rules instead of asking for absent skills, and doctor verifies runtime bytes, hook bodies, plus isolated veto/evidence/receipt/consent/prompt/ledger behavior.
+- **Bring-your-own workflow documentation.** `docs/trust-layer.md` documents trust-layer-only install and add-only `.trust/skills-overlay/` overlays validated by `overlay-registry.mjs` and doctor.
+
+### Fixed
+
+- **Installed runtime doctor and self-check.** Installed `doctor.mjs` and `trust-layer.mjs check` verify runtime and hook bytes against integrity pins recorded at install instead of comparing the installed payload against itself or a missing source-relative template path.
+- **Workflow overlays in trust-layer mode.** Installed runtimes carry the derived anchor catalog, so anchored user overlays validate at session start and doctor validates overlays in trust-layer mode, failing on registry defects.
+- **Doctor behavior probes.** Readiness now probes a real irreversible-action veto, the evidence-to-receipt commit path, all five prompt inline fallbacks, consent off/on behavior, and ledger overwrite rejection.
+
+### Security
+
+- **Symlinked git exclude refusal.** `init` and `uninstall` reject `.git/info/exclude` paths that escape the project or contain a symlink, preventing writes to a symlink target outside the project. Previous hook paths also reject symlinked segments.
+
 ## [1.2.4] - 2026-12-30
 
 Patch release closing the live-proof v1.2.3 gate and harness gaps: test

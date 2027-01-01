@@ -48,6 +48,9 @@ jobs:
       - name: Doctor corrective-tier self-test
         run: node scripts/doctor.test.mjs
 
+      - name: Trust-layer zero-skill self-tests
+        run: node scripts/trust-layer-install.test.mjs && node scripts/trust-layer-discipline.test.mjs && node scripts/trust-layer-runtime.test.mjs
+
       - name: Mandatory-gate classifier self-test
         run: node scripts/mandatory-gate.test.mjs
 

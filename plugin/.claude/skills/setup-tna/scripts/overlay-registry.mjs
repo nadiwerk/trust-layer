@@ -100,15 +100,44 @@ export function deriveAnchorCatalog(skillsRoot) {
 }
 
 /**
+ * Derive the canonical anchor catalog across all source categories (or a flat
+ * packaged skills tree). Installed trust-layer runtimes carry no bundled skill
+ * catalog, so they ship the derived anchors in overlay-anchors.json beside the
+ * runtime and read that anchor set instead.
+ */
+export function deriveCanonicalAnchorCatalog(skillsRoot = join(ROOT, 'skills')) {
+  const catalog = new Set();
+  const cats = ['discipline', 'engineering', 'meta']
+    .map((category) => join(skillsRoot, category))
+    .filter((dir) => existsSync(dir));
+  for (const dir of cats.length ? cats : [skillsRoot]) {
+    for (const anchor of deriveAnchorCatalog(dir)) catalog.add(anchor);
+  }
+  if (!catalog.size && skillsRoot === join(ROOT, 'skills')) {
+    const anchorsFile = join(ROOT, 'overlay-anchors.json');
+    if (existsSync(anchorsFile)) {
+      try {
+        const parsed = JSON.parse(readFileSync(anchorsFile, 'utf8'));
+        for (const anchor of Array.isArray(parsed?.anchors) ? parsed.anchors : []) {
+          if (typeof anchor === 'string' && anchor) catalog.add(anchor);
+        }
+      } catch { /* unreadable metadata falls back to an empty catalog */ }
+    }
+  }
+  return catalog;
+}
+
+/**
  * Scan an overlay directory into validated entries plus named errors.
  * An absent directory is fail-open: zero entries, zero errors (the session
  * floor keeps its canonical portion byte-identical; the doctor reports nothing
- * to report). `skillsRoot` is injectable for tests; default is the repo's.
+ * to report). `skillsRoot` is injectable for tests; default is the repo's
+ * canonical skills tree across all categories (or the runtime anchor manifest).
  */
 export function parseSkillOverlays(overlayDir, { skillsRoot } = {}) {
   const entries = [];
   const errors = [];
-  const catalog = deriveAnchorCatalog(skillsRoot || join(ROOT, 'skills', 'engineering'));
+  const catalog = deriveCanonicalAnchorCatalog(skillsRoot || join(ROOT, 'skills'));
   if (!overlayDir || !existsSync(overlayDir)) return { entries, errors };
   for (const d of readdirSync(overlayDir, { withFileTypes: true })) {
     if (!d.isDirectory()) continue;

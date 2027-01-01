@@ -42,7 +42,7 @@
  * compatibility contract pinned by the doctor tests.
  */
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDoctorReport, printDoctorSummary } from './doctor-report.mjs';
 import { runStructureChecks } from './doctor-structure-checks.mjs';
@@ -50,6 +50,7 @@ import { runSkillChecks } from './doctor-skill-checks.mjs';
 import { runLedgerChecks } from './doctor-ledger-checks.mjs';
 import { runRuntimeChecks } from './doctor-runtime-checks.mjs';
 import { runHarnessReadiness, checkPayloadFreshness, checkInstalledPluginFreshness } from './doctor-readiness.mjs';
+import { runTrustLayerDoctor } from './doctor-trust-layer.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_SKILLS = join(ROOT, 'skills');
@@ -80,14 +81,31 @@ if (existsSync(REPO_SKILLS)) {
   if (names.length) skillNames = names.sort();
 }
 
-console.log(`trust-no-agent doctor — checking ${cwd}`);
-console.log(`expects ${skillNames.length} skills (${skillNames.join(', ')})`);
+const trustLayerRoot = (() => {
+  let dir = resolve(cwd);
+  for (;;) {
+    if (existsSync(join(dir, '.trust', 'trust-layer', 'manifest.json'))) return dir;
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+})();
+if (trustLayerRoot) {
+  console.log(`trust-layer doctor — checking ${trustLayerRoot}`);
+  console.log('mode: trust-layer (skills are user-owned; none bundled)');
+  const readiness = await runTrustLayerDoctor({ cwd: trustLayerRoot, ROOT, pass, warn, fail });
+  await runLedgerChecks({ cwd: trustLayerRoot, ROOT, repoMode: false, pass, warn, fail });
+  printDoctorSummary({ problems, notes, knownPinned, knownPins, warn, ...readiness });
+} else {
+  console.log(`trust-no-agent doctor — checking ${cwd}`);
+  console.log(`expects ${skillNames.length} skills (${skillNames.join(', ')})`);
 
-const { repoMode, hooksWired } = runStructureChecks({ cwd, ROOT, pass, warn, fail });
-const { skillsFound } = runSkillChecks({ cwd, ROOT, skillNames, pass, warn, fail });
-await runLedgerChecks({ cwd, ROOT, repoMode, pass, warn, fail });
-const { gateHookAdapterSelfTest } = await runRuntimeChecks({ cwd, ROOT, repoMode, hooksWired, skillsFound, pass, warn, fail });
-const readiness = runHarnessReadiness({ cwd, pass, warn, gateHookAdapterSelfTest });
-checkPayloadFreshness({ cwd, ROOT, pass, warn });
-checkInstalledPluginFreshness({ ROOT, pass, warn });
-printDoctorSummary({ problems, notes, knownPinned, knownPins, warn, ...readiness });
+  const { repoMode, hooksWired } = runStructureChecks({ cwd, ROOT, pass, warn, fail });
+  const { skillsFound } = runSkillChecks({ cwd, ROOT, skillNames, pass, warn, fail });
+  await runLedgerChecks({ cwd, ROOT, repoMode, pass, warn, fail });
+  const { gateHookAdapterSelfTest } = await runRuntimeChecks({ cwd, ROOT, repoMode, hooksWired, skillsFound, pass, warn, fail });
+  const readiness = runHarnessReadiness({ cwd, pass, warn, gateHookAdapterSelfTest });
+  checkPayloadFreshness({ cwd, ROOT, pass, warn });
+  checkInstalledPluginFreshness({ ROOT, pass, warn });
+  printDoctorSummary({ problems, notes, knownPinned, knownPins, warn, ...readiness });
+}

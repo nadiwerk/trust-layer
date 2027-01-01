@@ -77,12 +77,21 @@ export function resolveSkillRoots() {
     join(process.env.CLAUDE_CONFIG_DIR || join(process.env.HOME || process.env.USERPROFILE || '', '.claude'), 'skills'),
   ];
   const roots = candidates.filter((p) => p && existsSync(p));
+  const trustLayerRuntime = existsSync(join(PLUGIN_ROOT, 'trust-layer-runtime.json'));
   if (roots.length)
     return {
       roots,
+      text: trustLayerRuntime
+        ? `User skill directories found at: ${roots.join(', ')} (read-only; no bundled skill catalog is required). Use confirmed device mappings, otherwise follow the canonical contract fallback inline.`
+        : `Skills are available at: ${roots.join(', ')}. Check the trigger matrix before ` +
+          'responding; the three MANDATORY skills load on their domain, not on self-trigger.',
+    };
+  if (trustLayerRuntime)
+    return {
+      roots: [],
       text:
-        `Skills are available at: ${roots.join(', ')}. Check the trigger matrix before ` +
-        'responding; the three MANDATORY skills load on their domain, not on self-trigger.',
+        'No bundled skill directory is required: the trust layer carries the canonical contract ' +
+        'fallback inline, and user-owned skill roots are never modified.',
     };
   return {
     roots: [],
@@ -165,10 +174,16 @@ export function canonicalSessionFloor(routerRoot = null, projectRoot = null) {
 export function selfCheck() {
   const routerRoot = ROUTER_ROOTS.find((r) => r && existsSync(join(r, 'WORKFLOW.md')) && existsSync(join(r, 'AGENTS.md')));
   const skills = resolveSkillRoots();
+  const trustLayerRuntime = existsSync(join(PLUGIN_ROOT, 'trust-layer-runtime.json'));
   const classifier = existsSync(join(HERE, 'mandatory-gate.mjs'));
+  const skillsLine = trustLayerRuntime
+    ? skills.roots.length
+      ? `skills: FOUND at ${skills.roots.join(', ')} (user-owned; no bundled catalog required)`
+      : 'skills: none required (trust-layer; user skill roots are read-only)'
+    : `skills: ${skills.roots.length ? 'FOUND at ' + skills.roots.join(', ') : 'NOT FOUND'}`;
   const lines = [
     `router: ${routerRoot ? 'FOUND at ' + routerRoot : 'NOT FOUND (looked in: ' + ROUTER_ROOTS.filter(Boolean).join(', ') + ')'}`,
-    `skills: ${skills.roots.length ? 'FOUND at ' + skills.roots.join(', ') : 'NOT FOUND'}`,
+    skillsLine,
     `classifier: ${classifier ? 'FOUND at ' + join(HERE, 'mandatory-gate.mjs') : 'NOT FOUND'}`,
     `hooks: wired by the harness — if the floor does not appear at session start, re-check hooks.json (${join(HERE, '..', 'hooks', 'hooks.json')})`,
   ];

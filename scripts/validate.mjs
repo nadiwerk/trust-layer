@@ -31,17 +31,15 @@ const errors = [];
 const warn = (msg) => console.log('WARN  ' + msg);
 const err = (msg) => { errors.push(msg); console.log('ERROR ' + msg); };
 
-if (!existsSync(SKILLS)) {
-  err('missing skills/ directory at ' + SKILLS);
-  process.exit(1);
-}
+const HAS_SKILLS = existsSync(SKILLS);
+const CANONICAL_CONTRACTS = new Set(['expect-fail', 'root-cause', 'receipts', 'pr-flow', 'roast-my-code']);
 
 // ---- 1. frontmatter name === folder name; 2. openai.yaml present ----
-const categories = readdirSync(SKILLS).filter((d) => statSync(join(SKILLS, d)).isDirectory());
+const categories = HAS_SKILLS ? readdirSync(SKILLS).filter((d) => statSync(join(SKILLS, d)).isDirectory()) : [];
 const folderNames = new Set();
 const declaredNames = new Set();
 
-for (const cat of categories) {
+if (HAS_SKILLS) for (const cat of categories) {
   for (const skill of readdirSync(join(SKILLS, cat))) {
     const dir = join(SKILLS, cat, skill);
     if (!statSync(dir).isDirectory()) continue;
@@ -96,6 +94,7 @@ const NON_SKILL_TERMS = new Set([
   'yes', 'no', 'low', 'medium', 'high', 'block',
   'outbox', 'currency',
   'IMPLEMENTED-UNVERIFIED', 'SHIPPED', 'ledger.test.jsonl', 'ledger.jsonl',
+  'extends', 'insert-before', 'insert-after', 'wrap', 'triggers',
 ]);
 
 /**
@@ -153,6 +152,7 @@ const checkRefs = (text, source) => {
     if (NON_SKILL_TERMS.has(ref)) continue;
     // A token that is not skill-shaped is a file/field/identifier, not a skill.
     if (!SKILL_SHAPED.test(ref)) continue;
+    if (!HAS_SKILLS && CANONICAL_CONTRACTS.has(ref)) continue;
     if (!declaredNames.has(ref) && !folderNames.has(ref))
       err(`${source} references unknown skill: \`${ref}\``);
   }
@@ -165,10 +165,10 @@ const readOrReport = (p, label) => {
 
 const agentsText = readOrReport(join(ROOT, 'AGENTS.md'), 'AGENTS.md');
 const workflowText = readOrReport(join(ROOT, 'WORKFLOW.md'), 'WORKFLOW.md');
-if (agentsText) checkRefs(agentsText, 'AGENTS.md');
-if (workflowText) checkRefs(workflowText, 'WORKFLOW.md');
+if (HAS_SKILLS && agentsText) checkRefs(agentsText, 'AGENTS.md');
+if (HAS_SKILLS && workflowText) checkRefs(workflowText, 'WORKFLOW.md');
 
-for (const cat of categories) {
+if (HAS_SKILLS) for (const cat of categories) {
   for (const skill of readdirSync(join(SKILLS, cat))) {
     const skillFile = join(SKILLS, cat, skill, 'SKILL.md');
     if (!existsSync(skillFile)) continue;
@@ -186,7 +186,7 @@ for (const cat of categories) {
 // skill references, so only skill-shaped tokens are scanned here.
 // (`SKILL_SHAPED` itself is declared above, beside NON_SKILL_TERMS, because
 // checkRefs — which runs earlier — uses the same test.)
-for (const p of walkFiles(join(ROOT, 'docs', 'skills'))) {
+if (existsSync(join(ROOT, 'docs', 'skills'))) for (const p of walkFiles(join(ROOT, 'docs', 'skills'))) {
   const text = readFileSync(p, 'utf8');
   for (const ref of new Set([...extractBacktickRefs(text), ...extractFencedChainRefs(text)])) {
     if (!SKILL_SHAPED.test(ref)) continue;
@@ -196,7 +196,37 @@ for (const p of walkFiles(join(ROOT, 'docs', 'skills'))) {
   }
 }
 
-const vacuous = zeroCheckError(declaredNames.size, 'structural validator');
+// ---- 8. trust-layer core is present without requiring a skill catalog ----
+const TRUST_LAYER_DIR = join(ROOT, 'trust-layer');
+const trustAgentsPath = join(TRUST_LAYER_DIR, 'AGENTS.md');
+const trustWorkflowPath = join(TRUST_LAYER_DIR, 'WORKFLOW.md');
+let trustLayerChecked = 0;
+if (!existsSync(TRUST_LAYER_DIR)) err('missing trust-layer/ template directory');
+if (!existsSync(trustAgentsPath)) err('missing trust-layer/AGENTS.md template');
+else {
+  const ta = readFileSync(trustAgentsPath, 'utf8');
+  checkRefs(ta, 'trust-layer/AGENTS.md');
+  const missing = [...CANONICAL_CONTRACTS].filter((id) => !ta.includes(id));
+  if (missing.length) err(`trust-layer/AGENTS.md is missing contracts: ${missing.join(', ')}`);
+  else trustLayerChecked++;
+}
+if (!existsSync(trustWorkflowPath)) err('missing trust-layer/WORKFLOW.md template');
+else {
+  const tw = readFileSync(trustWorkflowPath, 'utf8');
+  checkRefs(tw, 'trust-layer/WORKFLOW.md');
+  if (!/No production code without a failing test first/i.test(tw)) err('trust-layer/WORKFLOW.md is missing the Iron Laws');
+  else trustLayerChecked++;
+}
+for (const rel of [
+  'scripts/trust-layer.mjs', 'scripts/doctor-trust-layer.mjs', 'scripts/trust-layer-commit-gate.mjs',
+  'scripts/trust-layer-hooks.mjs', 'scripts/trust-layer-meta.mjs', 'scripts/trust-layer-integrity.mjs',
+  'scripts/runtime-doors.mjs',
+  'scripts/trust-layer-install.test.mjs', 'scripts/trust-layer-discipline.test.mjs',
+]) {
+  if (!existsSync(join(ROOT, rel))) err(`missing trust-layer core file: ${rel}`);
+}
+
+const vacuous = zeroCheckError(declaredNames.size + trustLayerChecked, 'structural validator');
 if (vacuous) err(vacuous);
 
 // ---- summary ----
@@ -204,4 +234,6 @@ if (errors.length) {
   console.error(`\nFAIL: ${errors.length} structural error(s).`);
   process.exit(1);
 }
-console.log(`OK: ${categories.length} categories, ${declaredNames.size} skills, no structural errors.`);
+console.log(HAS_SKILLS
+  ? `OK: ${categories.length} categories, ${declaredNames.size} skills, trust-layer core, no structural errors.`
+  : 'OK: trust-layer core validated (no bundled skills), no structural errors.');

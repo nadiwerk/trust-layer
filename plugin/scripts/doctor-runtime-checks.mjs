@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { overlayVerdict, grandfatherVerdict, floorVerdict, resolveFloor, ROUTER_CANDIDATES } from './doctor-checks.mjs';
 import { parseStamp } from './onboarding.mjs';
 
-export async function runRuntimeChecks({ cwd, ROOT, repoMode, hooksWired, skillsFound, pass, warn, fail }) {
+export async function runOverlayChecks({ cwd, pass, warn, fail }) {
 // ---- O. Overlay registry (decision composition 04; spec AC9/AC10/AC16) ----
 // Trust COMPUTED at read time: every doctor run re-scans the registry — a
 // mutated file changes the verdict with no cache in between (the
@@ -26,7 +26,6 @@ export async function runRuntimeChecks({ cwd, ROOT, repoMode, hooksWired, skills
 // budget-omission count run through the SAME seam the session hook uses
 // (scanSessionOverlays), so the number the doctor prints is the number the
 // session would omit. Defects fail by name.
-{
   let scanSessionOverlays = null;
   try { ({ scanSessionOverlays } = await import('./gate-floor.mjs')); } catch { /* reported by the G section below */ }
   const r = scanSessionOverlays ? scanSessionOverlays(cwd) : null;
@@ -37,6 +36,9 @@ export async function runRuntimeChecks({ cwd, ROOT, repoMode, hooksWired, skills
     for (const l of ov.lines) { if (ov.level === 'fail') fail(l); else if (ov.level === 'warn') warn(l); else pass(l); }
   }
 }
+
+export async function runRuntimeChecks({ cwd, ROOT, repoMode, hooksWired, skillsFound, pass, warn, fail }) {
+await runOverlayChecks({ cwd, pass, warn, fail });
 
 let gateHookAdapterSelfTest = 'not run';
 // ---- G. The gate hook loads, proven OUT OF PROCESS (2026-11-03) ----

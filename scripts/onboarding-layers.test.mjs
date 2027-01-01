@@ -581,8 +581,10 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     // 2026-12-28 (output-trim mandatory layer): +2 for output-trim and
     // output-trim-core — the devin adapter's output-trim target resolves both
     // from the installed runtime, and output-trim imports its core by name.
+    // 2026-12-31 (trust-layer fork): +3 for runtime-doors (shared recovery
+    // paths), doctor-trust-layer and trust-layer-hooks (doctor import closure).
     check('T02a runtime evidence makes every required missing runtime file visible',
-      Boolean(runtime) && runtime.adapters.filter((a) => a.state === 'missing').length === 74,
+      Boolean(runtime) && runtime.adapters.filter((a) => a.state === 'missing').length === 77,
       `count=${runtime?.adapters?.filter((a) => a.state === 'missing').length} ` + JSON.stringify(runtime ?? null).slice(0, 300));
     check('T02b missing runtime rows carry their exact destination paths',
       Boolean(runtime) && runtime.adapters.some((a) => a.state === 'missing' && a.path === missingGateHook)

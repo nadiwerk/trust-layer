@@ -195,6 +195,14 @@ const PAYLOAD_MAP = [
   ['plugin/scripts/receipt-contract.mjs', join(ROOT, 'scripts', 'receipt-contract.mjs')],
   ['plugin/scripts/evidence-binding.mjs', join(ROOT, 'scripts', 'evidence-binding.mjs')],
   ['plugin/scripts/action-gate.mjs', join(ROOT, 'scripts', 'action-gate.mjs')],
+  ['plugin/scripts/runtime-doors.mjs', join(ROOT, 'scripts', 'runtime-doors.mjs')],
+  ['plugin/scripts/doctor-trust-layer.mjs', join(ROOT, 'scripts', 'doctor-trust-layer.mjs')],
+  ['plugin/scripts/trust-layer-hooks.mjs', join(ROOT, 'scripts', 'trust-layer-hooks.mjs')],
+  ['plugin/scripts/trust-layer.mjs', join(ROOT, 'scripts', 'trust-layer.mjs')],
+  ['plugin/scripts/trust-layer-commit-gate.mjs', join(ROOT, 'scripts', 'trust-layer-commit-gate.mjs')],
+  ['plugin/scripts/trust-layer-meta.mjs', join(ROOT, 'scripts', 'trust-layer-meta.mjs')],
+  ['plugin/scripts/trust-layer-integrity.mjs', join(ROOT, 'scripts', 'trust-layer-integrity.mjs')],
+  ['.opencode/plugins/tna-gate/runtime-doors.mjs', join(ROOT, 'scripts', 'runtime-doors.mjs')],
   // The action-gate lane split — same closure argument as the F29 and
   // orchestrator-brief lanes above: the byte-identical entrypoint imports
   // its lanes by sibling name, so a payload missing one ships an action
@@ -386,6 +394,9 @@ const discoverRouterMirrors = () => {
       let st;
       try { st = lstatSync(p); } catch { continue; }
       if (st.isSymbolicLink()) continue;
+      // The fork's trust-layer/AGENTS.md and WORKFLOW.md are the standalone
+      // CLI templates, not copies of the upstream root router.
+      if (dir === ROOT && name === 'trust-layer') continue;
       if (st.isDirectory()) { walkAll(p); continue; }
       if (name === 'AGENTS.md' || name === 'WORKFLOW.md') {
         const canonical = join(ROOT, name);

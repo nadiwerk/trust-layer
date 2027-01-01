@@ -12,6 +12,7 @@ import { isRepairEntry } from './receipt-contract.mjs';
 import { findClaim } from './done-gate.mjs';
 import { parseStamp } from './onboarding-stamp.mjs';
 import { withEscape } from './denial-template.mjs';
+import { ledgerDoor } from './runtime-doors.mjs';
 
 /** The body of the first heredoc in a shell command, or null. */
 function heredocBody(command) {
@@ -98,7 +99,7 @@ export function validateLedgerAppend(rawText, { cwd = process.cwd() } = {}) {
   return {
     ok: false,
     reason: withEscape(
-      `ledger append rejected — ${errors.join('; ')}. Write the entry with node scripts/ledger-append.mjs (it validates before the append); the ledger is append-only, a bad partition is permanent.`,
+      `ledger append rejected — ${errors.join('; ')}. Write the entry with ${ledgerDoor()} (it validates before the append); the ledger is append-only, a bad partition is permanent.`,
     ),
   };
 }
@@ -114,7 +115,7 @@ export function ledgerAppendVerdict(payload) {
   if (payloadText === null) {
     return {
       allow: false,
-      reason: 'ledger append rejected — unrecognized append form; use node scripts/ledger-append.mjs (stdin), which validates before writing.',
+      reason: `ledger append rejected — unrecognized append form; use ${ledgerDoor()} (stdin), which validates before writing.`,
     };
   }
   const check = validateLedgerAppend(payloadText, { cwd });

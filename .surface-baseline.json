@@ -1,8 +1,10 @@
 {
-  "scripts": 132,
-  "lines": 29576,
-  "updated": "2026-12-30",
-  "reason": "Droid failed-Execute journal replay plus compact comments: net -15 lines in gate scripts",
+  "scripts": 139,
+  "lines": 30613,
+  "updated": "2027-01-01",
+  "reason": "trust-layer installed-runtime integrity pins, symlink-safe git exclude, real veto/receipt/consent/ledger doctor probes, and overlay validation in trust-layer mode",
+  "offset": "extracted shared overlay validation used by both doctor paths; installed runtime doctor no longer duplicates source/template comparison; added one shared integrity helper (trust-layer-integrity.mjs) reused by CLI check and doctor instead of per-command hash logic",
+  "signoff": "owner (session directive 2026-12-31: Perbaiki dan lakukan sesuai rekomendasi terbaik; pastikan tidak ada pekerjaan lokal yang ikut masuk ke GitHub dan repo ini untuk user trust-layer)",
   "history": [
     {
       "date": "2026-12-27",
@@ -205,6 +207,48 @@
         "lines": 29576
       },
       "reason": "Droid failed-Execute journal replay plus compact comments: net -15 lines in gate scripts"
+    },
+    {
+      "date": "2026-12-31",
+      "from": {
+        "scripts": 132,
+        "lines": 29576
+      },
+      "to": {
+        "scripts": 138,
+        "lines": 30394
+      },
+      "reason": "trust-layer fork slice 1 core without bundled skills: CLI init/check/doctor/uninstall, git commit gate, runtime helper paths, isolated doctor behavior probes",
+      "offset": "no scripts deleted; growth is only the requested fork core (6 new non-test scripts; tests stay outside the meter; no new dependencies or per-harness copies added)",
+      "signoff": "owner (session directive 2026-12-31: perbaiki dulu, repo baru fokus trust layer tanpa skills, pastikan tidak ada error dan fungsi disiplin berjalan dengan baik)"
+    },
+    {
+      "date": "2026-12-31",
+      "from": {
+        "scripts": 138,
+        "lines": 30394
+      },
+      "to": {
+        "scripts": 138,
+        "lines": 30399
+      },
+      "reason": "trust-layer payload mirror map entries for runtime-doors, doctor-trust-layer, and trust-layer CLI/hooks/meta in shipped plugin surfaces",
+      "offset": "no scripts deleted; same fork core, only 5 mapping lines in sync-payloads.mjs; no new modules",
+      "signoff": "owner (session directive 2026-12-31: perbaiki dulu, repo baru fokus trust layer tanpa skills, pastikan tidak ada error dan fungsi disiplin berjalan dengan baik)"
+    },
+    {
+      "date": "2027-01-01",
+      "from": {
+        "scripts": 138,
+        "lines": 30399
+      },
+      "to": {
+        "scripts": 139,
+        "lines": 30613
+      },
+      "reason": "trust-layer installed-runtime integrity pins, symlink-safe git exclude, real veto/receipt/consent/ledger doctor probes, and overlay validation in trust-layer mode",
+      "offset": "extracted shared overlay validation used by both doctor paths; installed runtime doctor no longer duplicates source/template comparison; added one shared integrity helper (trust-layer-integrity.mjs) reused by CLI check and doctor instead of per-command hash logic",
+      "signoff": "owner (session directive 2026-12-31: Perbaiki dan lakukan sesuai rekomendasi terbaik; pastikan tidak ada pekerjaan lokal yang ikut masuk ke GitHub dan repo ini untuk user trust-layer)"
     }
   ]
 }

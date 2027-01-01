@@ -20,9 +20,8 @@
  *   --all        audit every indexed file, not just the staged delta
  *   --limit=N    override the default 5,000-token budget
  *
- * Also pins distribution: the guard ships in every setup-tna skill payload
- * (release payload, not a repo-local artifact - the v0.1.35 lesson), so the
- * N-series checks byte-identity across all nine payload dirs.
+ * Also pins distribution: when shipped in plugin/scripts, the mirror stays
+ * byte-identical to the canonical guard (the v0.1.35 lesson).
  */
 import { spawnSync, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -33,18 +32,6 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
 const GUARD = join(HERE, 'file-budget.mjs');
-
-// The eight setup-tna payload dirs that ship executable scripts beside onboarding.mjs.
-const PAYLOAD_DIRS = [
-  'skills/meta/setup-tna',
-  'plugin/skills/setup-tna',
-  '.agents/skills/setup-tna',
-  '.claude/skills/setup-tna',
-  'plugin/.agents/skills/setup-tna',
-  'plugin/.claude/skills/setup-tna',
-  'plugin/.opencode/skills/setup-tna',
-  'plugin/copilot/.agents/skills/setup-tna',
-];
 
 let failures = 0;
 const check = (label, cond, detail = '') => {
@@ -258,14 +245,12 @@ const baselineOf = (dir, obj) => writeFileSync(join(dir, '.filebudget-baseline.j
   }
 }
 
-// ---- N. Distribution: byte-identical in every setup-tna payload ----
+// ---- N. Distribution: plugin mirror byte-identity ----
 {
   const canonical = existsSync(GUARD) ? readFileSync(GUARD) : null;
-  for (const rel of PAYLOAD_DIRS) {
-    const p = join(ROOT, rel, 'scripts', 'file-budget.mjs');
-    check(`N1 byte-identical in payload ${rel}`,
-      canonical !== null && existsSync(p) && readFileSync(p).equals(canonical), p);
-  }
+  const pluginGuard = join(ROOT, 'plugin', 'scripts', 'file-budget.mjs');
+  check('N1 file-budget.mjs mirror in plugin/scripts is byte-identical when shipped',
+    !existsSync(pluginGuard) || (canonical !== null && readFileSync(pluginGuard).equals(canonical)), pluginGuard);
 }
 
 console.log(failures === 0 ? '\nAll file-budget expectations hold.' : `\n${failures} failing expectation(s)`);

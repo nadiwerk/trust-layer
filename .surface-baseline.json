@@ -1,8 +1,8 @@
 {
-  "scripts": 129,
-  "lines": 28955,
+  "scripts": 127,
+  "lines": 27142,
   "updated": "2027-01-01",
-  "reason": "Ticket 2 removed skill-only modules and tests",
+  "reason": "ticket 3 purge removed skill payload modules and skill-only test/script surface",
   "history": [
     {
       "date": "2026-12-27",
@@ -283,6 +283,18 @@
         "lines": 28955
       },
       "reason": "Ticket 2 removed skill-only modules and tests"
+    },
+    {
+      "date": "2027-01-01",
+      "from": {
+        "scripts": 129,
+        "lines": 28955
+      },
+      "to": {
+        "scripts": 127,
+        "lines": 27142
+      },
+      "reason": "ticket 3 purge removed skill payload modules and skill-only test/script surface"
     }
   ]
 }

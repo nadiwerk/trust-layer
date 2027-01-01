@@ -93,43 +93,9 @@ const shipped = new Set(readdirSync(join(ROOT, 'plugin', 'scripts')).filter((f) 
 check('G5 control: every GATE_RUNTIME entry exists in the shipped payload', [...gateRuntime].every((f) => shipped.has(f)));
 check('G6 control: the reachable-closure walk actually traversed modules (guard not vacuous)', seen.size > 30, `traversed ${seen.size}`);
 
-// G7 — the NESTED packaged payload closure (v1.1.3 T04): the user-level guard
-// above walks plugin/scripts/, but a packaged install RUNS the installer from
-// skills/meta/setup-tna/scripts/ — a different shipment surface with its own
-// fileset. v1.1.2 shipped two latent gaps here: overlay-registry (lazy import,
-// survivable until the mapping path) and — introduced in this batch — the
-// static live-host-proof -> action-approval edge, which crashed every packaged
-// install at module load while this guard stayed green. Walk the payload's
-// own closure and require every relative import to resolve inside it.
-{
-  const payloadScripts = join(ROOT, 'skills', 'meta', 'setup-tna', 'scripts');
-  const payloadMissing = [];
-  const payloadSeen = new Set();
-  const payloadQueue = [join(payloadScripts, 'onboarding.mjs')];
-  while (payloadQueue.length) {
-    const file = payloadQueue.shift();
-    if (payloadSeen.has(file)) continue;
-    payloadSeen.add(file);
-    for (const rel of relativeImports(file)) {
-      const target = join(dirname(file), rel);
-      const t = target.endsWith('.mjs') ? target : `${target}.mjs`;
-      if (!existsSync(t)) payloadMissing.push(`${basename(file)} -> ${rel}`);
-      else payloadQueue.push(t);
-    }
-  }
-  check('G7 every relative import in the nested packaged payload resolves inside the payload', payloadMissing.length === 0,
-    payloadMissing.slice(0, 4).join('; '));
-  check('G7b control: the payload walk is not vacuous', payloadSeen.size >= 8, `traversed ${payloadSeen.size}`);
-  // G7c — byte-identity: payload copies must be the same bytes as the canonical
-  // shared modules, or the packaged installer runs different logic than tested.
-  const payloadDrift = [];
-  for (const file of payloadSeen) {
-    const name = basename(file);
-    const canonical = join(HERE, name);
-    if (existsSync(canonical) && readFileSync(canonical, 'utf8') !== readFileSync(file, 'utf8')) payloadDrift.push(name);
-  }
-  check('G7c nested payload modules are byte-identical to the canonical shared modules', payloadDrift.length === 0, payloadDrift.slice(0, 4).join(', '));
-}
+// G7 — the nested setup-tna payload is gone in the zero-skill fork; the plugin
+// tree is the one shipped closure the guard above walks.
+check('G7 no nested setup-tna payload surface remains', !existsSync(join(ROOT, 'skills')));
 
 // G8 — modules spawned by PATH from installed veto-hooks adapters are not
 // relative imports, so the closure walk above cannot see them. A spawn target

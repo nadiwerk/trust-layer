@@ -28,40 +28,27 @@ const check = (label, cond, detail = '') => {
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const standing = measureContextBudget(repo);
 check('always-on budget <= 3600 estimated tokens', standing.totalChars <= 14400, String(standing.totalChars));
-const mandatory = ['discipline/receipts', 'engineering/root-cause', 'engineering/expect-fail'];
-const chars = mandatory.reduce((n, skill) => n + readFileSync(join(repo, 'skills', skill, 'SKILL.md'), 'utf8').length, 0);
-check('mandatory cores <= 4000 estimated tokens', chars <= 16000, String(chars));
+check('zero bundled skills contribute to the always-on surface',
+  standing.skillChars === 0 && standing.skills.length === 0, JSON.stringify(standing.skills));
 
 const dir = mkdtempSync(join(tmpdir(), 'tna-context-'));
 try {
   writeFileSync(join(dir, 'AGENTS.md'), '# Router\n\nrouter text here\n');
   writeFileSync(join(dir, 'WORKFLOW.md'), '# Workflow\n\nworkflow text here\n');
-  mkdirSync(join(dir, 'skills', 'engineering', 'alpha'), { recursive: true });
-  mkdirSync(join(dir, 'skills', 'engineering', 'beta'), { recursive: true });
-  writeFileSync(join(dir, 'skills', 'engineering', 'alpha', 'SKILL.md'),
-    '---\nname: alpha\ndescription: "alpha description"\n---\n\nbody\n');
-  writeFileSync(join(dir, 'skills', 'engineering', 'beta', 'SKILL.md'),
-    '---\nname: beta\ndescription: "beta description"\n---\n\nbody\n');
-  // A vendored copy is not another skill: the startup registry names alpha once.
-  mkdirSync(join(dir, 'skills', 'meta', 'setup-tna', 'skills', 'engineering', 'alpha'), { recursive: true });
-  writeFileSync(join(dir, 'skills', 'meta', 'setup-tna', 'skills', 'engineering', 'alpha', 'SKILL.md'),
-    '---\nname: alpha\ndescription: "duplicate alpha description that must not count"\n---\n');
 
   const m = measureContextBudget(dir);
   check('M1 router characters are the sum of both router files',
     m.routerChars === readFileSync(join(dir, 'AGENTS.md'), 'utf8').length +
       readFileSync(join(dir, 'WORKFLOW.md'), 'utf8').length,
     String(m.routerChars));
-  check('M2 skill characters include the two top-level names and descriptions',
-    m.skillChars === ('alpha'.length + 'alpha description'.length + 'beta'.length + 'beta description'.length),
-    String(m.skillChars));
-  check('M3 vendored nested skill copies are not counted',
-    m.skills.length === 2 && m.skills.includes('alpha') && m.skills.includes('beta'),
-    JSON.stringify(m.skills));
+  check('M2 skill characters stay zero without a skill tree',
+    m.skillChars === 0, String(m.skillChars));
+  check('M3 no skill names are reported',
+    m.skills.length === 0, JSON.stringify(m.skills));
   check('M4 the floor is measured from the router text',
     m.floorChars > 0 && m.floorChars < m.routerChars + 1000,
     String(m.floorChars));
-  check('M5 total is the sum of the three components',
+  check('M5 total is the sum of the components',
     m.totalChars === m.routerChars + m.skillChars + m.floorChars,
     `${m.totalChars}`);
   check('M6 token estimate is labelled chars/4',
@@ -79,10 +66,10 @@ try {
     compareBudget(m, baseline).ok,
     JSON.stringify(compareBudget(m, baseline)));
 
-  const grown = { ...m, skillChars: m.skillChars + 1, totalChars: m.totalChars + 1 };
+  const grown = { ...m, routerChars: m.routerChars + 1, totalChars: m.totalChars + 1 };
   const verdict = compareBudget(grown, baseline);
   check('B3 growth fails and names the component',
-    verdict.ok === false && verdict.violations.some((v) => v.component === 'skillChars'),
+    verdict.ok === false && verdict.violations.some((v) => v.component === 'routerChars'),
     JSON.stringify(verdict));
   check('B4 the report prints all components',
     /router/i.test(formatBudget(m)) && /skills/i.test(formatBudget(m)) && /floor/i.test(formatBudget(m)),
@@ -99,10 +86,9 @@ try {
   check('C2b --report still exits 0 when the budget passes',
     reportPass.status === 0 && /PASS: within the pinned baseline/.test(reportPass.stdout),
     `status=${reportPass.status} ${reportPass.stdout}`);
-  writeFileSync(join(dir, 'skills', 'engineering', 'beta', 'SKILL.md'),
-    '---\nname: beta\ndescription: "beta description that grew past the pin"\n---\n');
+  writeFileSync(join(dir, 'AGENTS.md'), '# Router\n\nrouter text here that grew past the pin\n');
   const fail = spawnSync(process.execPath, [cli, '--root', dir], { encoding: 'utf8' });
-  check('C3 the CLI fails when a description grows', fail.status === 1 && /skill/i.test(fail.stdout), `status=${fail.status} ${fail.stdout}`);
+  check('C3 the CLI fails when the router grows', fail.status === 1 && /router/i.test(fail.stdout), `status=${fail.status} ${fail.stdout}`);
   const reportFail = spawnSync(process.execPath, [cli, '--root', dir, '--report'], { encoding: 'utf8' });
   check('C4 --report preserves the FAIL verdict exit code on overrun',
     reportFail.status === 1 && /FAIL:/.test(reportFail.stdout),

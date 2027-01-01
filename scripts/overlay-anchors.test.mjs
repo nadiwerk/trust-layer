@@ -16,13 +16,16 @@ const check = (name, cond, detail = '') => {
   else { fail++; console.log(`FAIL - ${name} :: ${detail}`); }
 };
 
-const SKILLS = join(process.cwd(), 'plugin', '.agents', 'skills');
+const ANCHOR_MANIFEST = join(process.cwd(), 'trust-layer', 'overlay-anchors.json');
 
-// A1 the canonical skills expose a non-empty anchor catalog
-const catalog = deriveAnchorCatalog(SKILLS);
-check('A1 the derived catalog is non-empty for the canonical skills', catalog.size > 0, `size=${catalog.size}`);
+// A1 the static trust-layer anchor catalog replaces canonical skill files
+const { deriveCanonicalAnchorCatalog } = await import('./overlay-registry.mjs');
+const catalog = deriveCanonicalAnchorCatalog(join(process.cwd(), 'no-skills-here'));
+check('A1 the static anchor manifest exists', existsSync(ANCHOR_MANIFEST), ANCHOR_MANIFEST);
+check('A1b the default catalog comes from the static manifest when skills are absent',
+  catalog.size > 0 && [...catalog].every((a) => /^(expect-fail|root-cause|receipts|pr-flow|roast-my-code)\//.test(a)), `size=${catalog.size}`);
 check('A2 a stable receipts anchor exists (the gate section)',
-  [...catalog].some((a) => a.startsWith('receipts/')), [...catalog].filter((a) => a.startsWith('receipts/')).slice(0, 4).join(',') || '(none)');
+  [...catalog].some((a) => a === 'receipts/the-gate-function'), [...catalog].filter((a) => a.startsWith('receipts/')).slice(0, 4).join(',') || '(none)');
 check('A3 the Phase-N grammar still derives when present',
   (() => {
     const d = mkdtempSync(join(tmpdir(), 'tna-anchors-'));
@@ -35,7 +38,7 @@ check('A3 the Phase-N grammar still derives when present',
 
 // A4/A5 onboarding proposals anchor workflow-known skills when the catalog carries the anchor
 const { planOnboarding } = await import('./onboarding.mjs');
-const catalog2 = deriveAnchorCatalog(SKILLS);
+const catalog2 = catalog;
 const plan = planOnboarding({
   anchorCatalog: catalog2,
   discovered: [{ name: 'verification-before-completion', path: '/x/skills/verification-before-completion' }],

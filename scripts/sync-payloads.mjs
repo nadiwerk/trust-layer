@@ -368,7 +368,7 @@ const INSIDE_REPO = (() => {
   const rel = relative(ROOT, process.cwd());
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 })();
-const MIRRORS_AVAILABLE = INSIDE_REPO && existsSync(join(CANON_SKILL, 'SKILL.md')) && existsSync(join(ROOT, 'AGENTS.md'));
+const MIRRORS_AVAILABLE = INSIDE_REPO && existsSync(join(ROOT, 'trust-layer', 'AGENTS.md')) && existsSync(join(ROOT, 'AGENTS.md'));
 
 /**
  * Router mirrors: AGENTS.md/WORKFLOW.md mirror the root router, except the
@@ -393,6 +393,9 @@ const discoverRouterMirrors = () => {
     }
   };
   walkAll(ROOT);
+  const manifest = join(ROOT, 'trust-layer', 'overlay-anchors.json');
+  const pluginManifest = join(ROOT, 'plugin', 'trust-layer', 'overlay-anchors.json');
+  if (existsSync(manifest) && !same(pluginManifest, manifest)) out.push({ mirror: pluginManifest, canonical: manifest });
   return out;
 };
 

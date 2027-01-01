@@ -351,13 +351,10 @@ if (args[0] === '--version' || args[0] === '-v') {
   // residue by design and correctly prints no matrix row at all.
   mkdirSync(join(home, '.config', 'opencode'), { recursive: true });
   writeFileSync(join(home, '.config', 'opencode', 'opencode.json'), JSON.stringify({ theme: 'adopter-owned', model: 'fixture/model' }) + '\n');
-  const cache = join(tmp, 'cache');
-  cpSync(join(ROOT, 'plugin'), cache, { recursive: true });
-
   // The install runs with the shim dir FIRST on PATH — fixture droid wins over
   // any real binary, and detection exercises the same resolution path the wild
   // uses (a shim never planted on PATH proves nothing about PATH resolution).
-  const install = run(process.execPath, [join(cache, '.agents', 'skills', 'setup-tna', 'scripts', 'onboarding.mjs'), '--yes'], {
+  const install = run(process.execPath, [join(ROOT, 'scripts', 'onboarding.mjs'), '--yes'], {
     cwd: proj, home, extraEnv: { PATH: [shimBin, process.env.PATH ?? ''].join(delimiter) },
   });
   // The doctor inspection runs with the same PATH composition: detection at
@@ -469,7 +466,7 @@ if (args[0] === '--version' || args[0] === '-v') {
       doc.PreToolUse = doc.PreToolUse.map((g) => ({ ...g, hooks: (g.hooks ?? []).filter((h) => !/output-trim\.mjs/.test(String(h.command ?? ''))) }));
       writeFileSync(file, JSON.stringify(doc));
     }
-    const staleCheck = run(process.execPath, [join(cache, '.agents', 'skills', 'setup-tna', 'scripts', 'onboarding.mjs'), '--refresh'], {
+    const staleCheck = run(process.execPath, [join(ROOT, 'scripts', 'onboarding.mjs'), '--refresh'], {
       cwd: proj, home, extraEnv: { PATH: [shimBin, process.env.PATH ?? ''].join(delimiter) },
     });
     const after = readDroidCache();

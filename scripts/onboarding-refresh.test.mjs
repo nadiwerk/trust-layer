@@ -35,7 +35,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, cpSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -148,31 +148,25 @@ const ALL = { components: { floor: true, hooks: true, overlays: false, evidenceG
   rmSync(dir, { recursive: true, force: true });
 }
 
-// ---- AC3. Consenting the floor installs the skills into the harness dir ----
-// "floor" is the component that quotes the MANDATORY skills into every session;
-// quoting a skill that was never installed is the inert half-install.
+// ---- AC3. Consenting the floor installs zero bundled skills ----
+// The inline fallback contract replaces bundled skills, so floor consent must
+// not populate a project skill directory and --undo stays clean.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-skills-pi-'));
+  const dir = mkdtempSync(join(tmpdir(), 'tna-noskills-pi-'));
   const r = onboard(dir, '.pi', ALL);
   const skillsDir = join(dir, '.agents', 'skills');
-  const has = (name) => existsSync(join(skillsDir, name, 'SKILL.md'));
   check('AC3a onboarding exits 0', r.status === 0, r.out.slice(-400));
-  check('AC3b a canonical skill lands in the harness discovery dir', has('receipts'), skillsDir);
-  check('AC3c the MANDATORY trio is present', has('expect-fail') && has('root-cause') && has('receipts'), skillsDir);
-  check('AC3d the receipt reports how many skills were installed',
-    /Skills:\s*\d+\s+installed/.test(r.out), r.out.slice(-600));
-
+  check('AC3b onboarding creates no canonical skill payload', !existsSync(skillsDir), skillsDir);
   const stamp = JSON.parse(readFileSync(join(dir, '.trust', 'onboarding.json'), 'utf8'));
   const copied = (stamp.did && stamp.did.skillsCopied) || [];
-  check('AC3e the stamp records the skills it created (for --undo)', copied.length >= 3, JSON.stringify(copied).slice(0, 200));
+  check('AC3c the stamp records zero copied skills', copied.length === 0, JSON.stringify(copied).slice(0, 200));
 
-  // --undo removes what it created.
   const u = spawnSync(process.execPath, [ONB, '--undo'], {
     cwd: dir, input: '', encoding: 'utf8', timeout: 120000,
     env: { ...process.env, HOME: join(dir, 'home'), USERPROFILE: join(dir, 'home') },
   });
-  check('AC3f --undo exits 0', u.status === 0, `${u.stdout ?? ''}${u.stderr ?? ''}`.slice(-300));
-  check('AC3g --undo removes the installed skills (no residue)', has('receipts') === false, skillsDir);
+  check('AC3d --undo exits 0', u.status === 0, `${u.stdout ?? ''}${u.stderr ?? ''}`.slice(-300));
+  check('AC3e --undo leaves no skills payload', !existsSync(skillsDir), skillsDir);
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -189,16 +183,16 @@ const ALL = { components: { floor: true, hooks: true, overlays: false, evidenceG
   rmSync(dir, { recursive: true, force: true });
 }
 
-// ---- AC5. dsh gets the skills where dsh actually reads them ----
-// dsh reads $DSH_HOME/skills/<name>/SKILL.md — not .agents/skills.
+// ---- AC5. dsh gets no bundled skill payload ----
+// dsh reads $DSH_HOME/skills/<name>/SKILL.md; the trust-layer fork leaves that
+// user-owned directory untouched because no canonical skills ship.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-skills-dsh-'));
+  const dir = mkdtempSync(join(tmpdir(), 'tna-noskills-dsh-'));
   const r = onboard(dir, '.dsh', ALL);
   const home = join(dir, 'home');
   const dshSkills = join(home, '.dsh', 'skills');
   check('AC5a dsh onboarding exits 0', r.status === 0, r.out.slice(-400));
-  check('AC5b skills land in ~/.dsh/skills (the dir dsh reads)',
-    existsSync(join(dshSkills, 'receipts', 'SKILL.md')), dshSkills);
+  check('AC5b no skill payload lands in ~/.dsh/skills', !existsSync(dshSkills), dshSkills);
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -230,28 +224,13 @@ const ALL = { components: { floor: true, hooks: true, overlays: false, evidenceG
   rmSync(dir, { recursive: true, force: true });
 }
 
-// ---- AC7. Unregistered byte-identical skill copy heals its ownership record ----
-// P1-1 project-local skill payload (2026-12-22): pre-ownership copies were
-// skipped as "unregistered" forever even when their bytes equal the shipped
-// copy — a refresh could never manage them. Canonical bytes cannot be a user
-// edit, so refresh re-registers the record without rewriting; a modified copy
-// still stays untouched.
+// ---- AC7. Refresh never resurrects a deleted skill payload ----
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-refresh-skill-heal-'));
-  const projSkill = join(dir, '.agents', 'skills', 'receipts');
-  mkdirSync(projSkill, { recursive: true });
-  cpSync(join(ROOT, 'skills', 'discipline', 'receipts'), projSkill, { recursive: true });
+  const dir = mkdtempSync(join(tmpdir(), 'tna-refresh-noskills-'));
   const r = onboard(dir, '.pi', ALL, ['--refresh']);
-  check('AC7a refresh exits 0', r.status === 0, r.out.slice(-400));
-  check('AC7b a byte-identical unregistered skill copy is re-registered',
-    /re-registered[^\n]*receipts/i.test(r.out), r.out.slice(-900));
-  const registryPath = join(dir, 'home', '.tna', 'ownership.json');
-  let registered = false;
-  try {
-    const reg = JSON.parse(readFileSync(registryPath, 'utf8'));
-    registered = Object.keys(reg.resources || {}).some((k) => /\.agents\/skills\/receipts$/.test(k));
-  } catch { /* reported */ }
-  check('AC7c the ownership registry records the project-local skill dir', registered, registryPath);
+  check('AC7a refresh exits 0 with zero bundled skills', r.status === 0, r.out.slice(-400));
+  check('AC7b refresh creates no project skill payload',
+    !existsSync(join(dir, '.agents', 'skills')), join(dir, '.agents', 'skills'));
   rmSync(dir, { recursive: true, force: true });
 }
 

@@ -50,10 +50,15 @@ function run(node, args, { cwd, home }) {
 
 const tmp = mkdtempSync(join(tmpdir(), 'tna-upgrade-smoke-'));
 try {
-  // Packaged cache layout: the plugin/ tree IS what the marketplace ships.
+  // Packaged cache layout: root scripts + plugin/scripts + adapters, no skills.
   const cache = join(tmp, 'cache');
-  cpSync(join(ROOT, 'plugin'), cache, { recursive: true });
-  check('S1 packaged-layout cache copy carries flat skills + nested payload', existsSync(join(cache, 'skills', 'receipts')) && existsSync(join(cache, '.agents', 'skills', 'setup-tna', 'scripts', 'onboarding.mjs')));
+  mkdirSync(cache, { recursive: true });
+  for (const rel of ['scripts', 'plugin', 'veto-hooks', 'trust-layer', '.opencode', '.claude', '.claude-plugin', 'AGENTS.md', 'WORKFLOW.md']) {
+    if (existsSync(join(ROOT, rel))) cpSync(join(ROOT, rel), join(cache, rel), { recursive: true });
+  }
+  cpSync(join(ROOT, 'plugin', 'plugin.json'), join(cache, 'plugin.json'));
+  check('S1 packaged-layout cache copy carries inline trust-layer payload and no skills',
+    !existsSync(join(cache, 'skills')) && existsSync(join(cache, 'scripts', 'onboarding.mjs')) && existsSync(join(cache, 'trust-layer', 'AGENTS.md')));
 
   // Adopter fixture: devin project marker, executable repository hooks, git.
   const proj = join(tmp, 'proj');
@@ -66,8 +71,8 @@ try {
   spawnSync('git', ['init', '-q', '.'], { cwd: proj });
   spawnSync('git', ['add', '.'], { cwd: proj });
 
-  // Install through the nested canonical entrypoint (the documented path).
-  const install = run(process.execPath, [join(cache, '.agents', 'skills', 'setup-tna', 'scripts', 'onboarding.mjs'), '--yes'], { cwd: proj, home });
+  // Install through the packaged root entrypoint.
+  const install = run(process.execPath, [join(cache, 'scripts', 'onboarding.mjs'), '--yes'], { cwd: proj, home });
   check('S2 install exits 0', install.status === 0, install.out.slice(-400));
 
   // D1 — the installed doctor (the exact copy the adopter ends up with) runs
@@ -83,7 +88,8 @@ try {
   // types); the receipt must carry the operator proof runbook inline.
   const refresh = run(process.execPath, [join(cache, 'scripts', 'onboarding.mjs'), '--refresh'], { cwd: proj, home });
   check('S6 refresh exits 0', refresh.status === 0, refresh.out.slice(-400));
-  check('S7 cache-root entrypoint re-dispatches to the nested canonical payload', refresh.out.includes('Re-dispatching to the canonical packaged entrypoint'));
+  check('S7 cache-root refresh stays inline-only and creates no skill payload',
+    !existsSync(join(cache, '.agents', 'skills')) && !existsSync(join(proj, '.agents', 'skills')));
   check('S8 (D2) the refresh receipt prints the operator proof runbook inline', /operator proof runbook/.test(refresh.out), '');
   check('S9 (D2) the runbook carries the pre-filled attestation command', refresh.out.includes('--attest-live-host'), '');
   check('S10 repository hooks wired active after refresh', spawnSync('git', ['config', 'core.hooksPath'], { cwd: proj, encoding: 'utf8' }).stdout?.trim() === 'scripts/hooks');

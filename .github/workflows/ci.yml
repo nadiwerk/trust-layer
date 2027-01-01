@@ -60,9 +60,6 @@ jobs:
       - name: Hook trust-boundary regression self-test
         run: node scripts/hook-trust-boundary.test.mjs
 
-      - name: Skill-merge structural invariants self-test
-        run: node scripts/skill-merge.test.mjs
-
       - name: Action-gate self-test
         run: node scripts/action-gate.test.mjs
 
@@ -141,8 +138,8 @@ jobs:
       - name: First-run gate self-test
         run: node scripts/first-run.test.mjs
 
-      - name: Eval adapter pins self-test
-        run: node scripts/eval-adapter.test.mjs
+      - name: Trust-layer purge acceptance self-test
+        run: node scripts/trust-layer-purge.test.mjs
 
       - name: Autonomy ladder self-test
         run: node scripts/autonomy-ladder.test.mjs
@@ -212,8 +209,6 @@ jobs:
         run: node scripts/automation-lint.test.mjs
       - name: orchestrator brief gate self-test
         run: node scripts/orchestrator-brief.test.mjs
-      - name: slice-it skill self-test
-        run: node scripts/slice-it.test.mjs
       - name: coverage check
         run: node scripts/coverage.mjs
       - name: coverage checker self-test
@@ -240,10 +235,6 @@ jobs:
         run: node scripts/resume-brief.test.mjs
       - name: pre-push surface decision self-test
         run: node scripts/pre-push.test.mjs
-      - name: eval canary — scenario battery integrity
-        run: node scripts/eval-canary.mjs
-      - name: eval-canary self-test
-        run: node scripts/eval-canary.test.mjs
       - name: eval README-table pin regression
         run: node scripts/eval-readme-pin.test.mjs
       - name: vacuity ratchet — parse-pin guard coverage
@@ -304,8 +295,6 @@ jobs:
         run: node scripts/marketplace-copilot.test.mjs
       - name: Payload sync (zero drift by discovery)
         run: node scripts/payload-sync.test.mjs
-      - name: Skill lazy-load split (thin orchestrator)
-        run: node scripts/skill-lazyload.test.mjs
       - name: Integrated first-install trust-layer gate
         run: TNA_FIRST_INSTALL_SKIP_SUITES=1 node scripts/first-install-gate.test.mjs
 
@@ -426,12 +415,6 @@ jobs:
 
       - name: Onboarding install-state honesty
         run: node scripts/onboarding-install-state.test.mjs
-
-      - name: Packaged-install entrypoint honesty
-        run: node scripts/packaged-entrypoint.test.mjs
-
-      - name: Packaged setup-tna self-refresh
-        run: node scripts/packaged-self-refresh.test.mjs
 
       - name: OpenCode plugin payload migration
         run: node scripts/opencode-plugin-refresh.test.mjs

@@ -930,8 +930,10 @@ const ledgerWithDate = (dateStr) =>
 
   // Repo mode keeps the strict two-file contract
   const t3 = mkdtempSync(join(tmpdir(), 'doctor-c15c-'));
-  mkdirSync(join(t3, 'skills', 'engineering', 'breakpoint'), { recursive: true });
-  writeFileSync(join(t3, 'skills', 'engineering', 'breakpoint', 'SKILL.md'), 'x');
+  mkdirSync(join(t3, 'trust-layer'), { recursive: true });
+  mkdirSync(join(t3, 'scripts', 'hooks'), { recursive: true });
+  writeFileSync(join(t3, 'trust-layer', 'AGENTS.md'), '# Trust Layer\n');
+  writeFileSync(join(t3, 'trust-layer', 'WORKFLOW.md'), '# Trust Layer Workflow\n');
   writeFileSync(join(t3, 'AGENTS.md'), '# Router\n\n## Iron Laws\n\n- one\n\n## MANDATORY discipline skills\n\n- **`expect-fail`**\n');
   const out3 = run(t3);
   check('C15c repo mode still FAILs a missing WORKFLOW.md',
@@ -1064,15 +1066,14 @@ These important skills must be loaded when appropriate.
     rmSync(fx.dir, { recursive: true, force: true });
   }
 
-  // U-e2e (ticket 10, G4): a real devin-flavored install must land the canonical
-  // skills in the SHARED user-level ~/.agents/skills of the fixtured home, not
-  // only in the project — the pre-ticket-10 install left that copy to sync by hand.
+  // U-e2e: a real install is zero-skill — it must not create any skill payload
+  // in the project or the shared user-level ~/.agents/skills of the fixtured home.
   {
     const fx = mkProject('doctor-u-e2e-');
     const ins = install(fx, { floor: true, hooks: false, overlays: false, evidenceGate: false });
-    const userLevel = join(fx.env.HOME, '.agents', 'skills', 'expect-fail', 'SKILL.md');
-    check('U-e2e a real install copies canonical skills into the shared user-level ~/.agents/skills',
-      ins.status === 0 && existsSync(userLevel),
+    const userLevel = join(fx.env.HOME, '.agents', 'skills');
+    check('U-e2e a real install creates no skill payload in project or user skill roots',
+      ins.status === 0 && !existsSync(userLevel) && !existsSync(join(fx.dir, '.agents', 'skills')),
       `install=${ins.status} path=${userLevel}`);
     rmSync(fx.dir, { recursive: true, force: true });
   }

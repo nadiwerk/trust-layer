@@ -293,168 +293,35 @@ const put = (root, name, text) => {
   }
 }
 
-// ---- E9. --refresh upgrades owned+untouched skills; user-modified and unregistered are never overwritten (AC1) ----
-// Origin 2026-12-07 (measured on this machine): `onboarding --refresh` answered
-// "already current" while 7 global opencode skills were stale — installSkills
-// is onlyMissing-only, so a shipped skill update could never reach an existing
-// copy. The refresh contract: a skill whose installed hash matches the
-// ownership record (user never touched it) is replaced with the shipped copy;
-// a locally-modified or unregistered skill is skipped with a named reason.
+// ---- E9/E10. Zero-skill onboarding install/refresh ----
+// The trust-layer fork ships no bundled skills: onboarding must not copy a
+// skill payload into project or user skill roots, and refresh must stay green
+// without any canonical skill source.
 {
-  const dir = tmp('onboard-skillrefresh-');
+  const dir = tmp('onboard-noskills-');
   const ONBOARD = join(HERE, 'onboarding.mjs');
   mkdirSync(join(dir, '.opencode'), { recursive: true });
   const home = join(dir, 'home');
   mkdirSync(home, { recursive: true });
   const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home };
+  const userSkill = join(home, '.config', 'opencode', 'skills', 'owner-kept');
+  mkdirSync(userSkill, { recursive: true });
+  writeFileSync(join(userSkill, 'SKILL.md'), '# OWNER skill\n');
   const run = (extraArgs = []) => {
     const r = spawnSync(process.execPath, [ONBOARD, ...extraArgs], { cwd: dir, input: '', encoding: 'utf8', timeout: 120000, env });
     return { code: r.status, out: String(r.stdout ?? '') + String(r.stderr ?? '') };
   };
-  // dirHash fixture plumbing — mirrors the installer so fixtures can write a
-  // correct ownership record; assertions below are purely on files and output.
-  const hashTree = (root) => {
-    const h = createHash('sha256');
-    const walk = (d, prefix) => {
-      for (const e of readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-        const p = join(d, e.name);
-        if (e.isDirectory()) walk(p, `${prefix}${e.name}/`);
-        else if (e.isFile()) { h.update(prefix + e.name); h.update(readFileSync(p)); }
-      }
-    };
-    walk(root, '');
-    return h.digest('hex');
-  };
-  const findSkill = (name) => {
-    let found = null;
-    const walk = (d) => {
-      if (found) return;
-      for (const e of readdirSync(d, { withFileTypes: true })) {
-        const p = join(d, e.name);
-        if (e.isDirectory() && e.name === name && existsSync(join(p, 'SKILL.md'))) { found = p; return; }
-        if (e.isDirectory() && !e.name.startsWith('.') || e.name === '.agents' || e.name === '.claude') walk(p);
-      }
-    };
-    walk(dir);
-    return found;
-  };
-  const regPath = join(home, '.tna', 'ownership.json');
-  const regKey = (p) => 'dir:' + String(p).replace(/\\/g, '/');
-  const readReg = () => JSON.parse(readFileSync(regPath, 'utf8'));
-
   const seed = run(['--yes']);
-  const efDir = findSkill('expect-fail');
-  const rcDir = findSkill('root-cause');
-  const reDir = findSkill('receipts');
-  check('E9-pre seed install places the skills',
-    seed.code === 0 && efDir && rcDir && reDir,
-    `code=${seed.code} ef=${efDir} rc=${rcDir} re=${reDir} out=${seed.out.slice(-150)}`);
-
-  if (efDir && rcDir && reDir) {
-    // Registry fixtures are hand-written (independent source of truth): the
-    // seed's own registration is part of what the fix changes, so the test
-    // must not depend on it.
-    mkdirSync(join(home, '.tna'), { recursive: true });
-    if (!existsSync(regPath)) writeFileSync(regPath, JSON.stringify({ schema: 1, resources: {} }, null, 2));
-
-    // AC1a fixture: expect-fail is "stale" — content diverges from shipped, but
-    // the ownership record matches the installed bytes (user never touched it).
-    writeFileSync(join(efDir, 'SKILL.md'), readFileSync(join(efDir, 'SKILL.md'), 'utf8') + '\nstale-line\n');
-    const reg = readReg();
-    reg.resources[regKey(efDir)] = { kind: 'dir', owners: ['fixture'], hash: hashTree(efDir) };
-    reg.resources[regKey(rcDir)] = { kind: 'dir', owners: ['fixture'], hash: hashTree(rcDir) };
-    writeFileSync(regPath, JSON.stringify(reg, null, 2));
-    const r1 = run(['--refresh']);
-    check('E9a --refresh replaces an owned+untouched stale skill with the shipped copy',
-      !/stale-line/.test(readFileSync(join(efDir, 'SKILL.md'), 'utf8')),
-      `stale-line survived; out=${r1.out.slice(-250)}`);
-
-    // AC1b fixture: root-cause is user-modified — the record does NOT match.
-    writeFileSync(join(rcDir, 'SKILL.md'), readFileSync(join(rcDir, 'SKILL.md'), 'utf8') + '\nuser-edit\n');
-    const r2 = run(['--refresh']);
-    const rcAfter = readFileSync(join(rcDir, 'SKILL.md'), 'utf8');
-    check('E9b a user-modified skill is never overwritten and the skip names it with a reason',
-      /user-edit/.test(rcAfter) && /root-cause/.test(r2.out) && /modified/i.test(r2.out),
-      `user-edit lost or no report; out=${r2.out.slice(-300)}`);
-
-    // AC1c fixture: receipts is unregistered — drop its record, then refresh.
-    const reg2 = readReg();
-    delete reg2.resources[regKey(reDir)];
-    writeFileSync(regPath, JSON.stringify(reg2, null, 2));
-    writeFileSync(join(reDir, 'SKILL.md'), readFileSync(join(reDir, 'SKILL.md'), 'utf8') + '\nlegacy-line\n');
-    const r3 = run(['--refresh']);
-    check('E9c an unregistered skill is never overwritten and the skip names it with a reason',
-      /legacy-line/.test(readFileSync(join(reDir, 'SKILL.md'), 'utf8')) && /receipts/.test(r3.out) && /unregistered/i.test(r3.out),
-      `legacy-line lost or no report; out=${r3.out.slice(-300)}`);
-
-    // AC1d: explicit opt-in adoption overwrites once and records the copy.
-    const r4 = run(['--refresh', '--adopt-legacy-skills']);
-    const reg3 = existsSync(regPath) ? readReg() : { resources: {} };
-    check('E9d --adopt-legacy-skills adopts the legacy copy (overwritten to shipped, now registered)',
-      !/legacy-line/.test(readFileSync(join(reDir, 'SKILL.md'), 'utf8')) && Boolean(reg3.resources[regKey(reDir)]),
-      `not adopted; out=${r4.out.slice(-250)}`);
-  }
-  rmSync(dir, { recursive: true, force: true });
-}
-
-// ---- E10. opencode skills also land in the user-level dest and refresh there (AC3) ----
-// Origin 2026-12-07 (measured): ~/.config/opencode/skills was unmanaged by
-// onboarding entirely — zero opencode keys in the ownership registry — so the
-// global opencode skill set only ever synced by hand. The dest is user-level
-// shared: every opencode project converges on it, and the registry's
-// multi-owner semantics are what make that safe.
-{
-  const dir = tmp('onboard-ocuser-');
-  const ONBOARD = join(HERE, 'onboarding.mjs');
-  mkdirSync(join(dir, '.opencode'), { recursive: true });
-  const home = join(dir, 'home');
-  mkdirSync(home, { recursive: true });
-  const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home };
-  const run = (extraArgs = []) => {
-    const r = spawnSync(process.execPath, [ONBOARD, ...extraArgs], { cwd: dir, input: '', encoding: 'utf8', timeout: 120000, env });
-    return { code: r.status, out: String(r.stdout ?? '') + String(r.stderr ?? '') };
-  };
-  const userSkill = join(home, '.config', 'opencode', 'skills', 'expect-fail');
-  const userSkillMd = join(userSkill, 'SKILL.md');
-  const regPath = join(home, '.tna', 'ownership.json');
-
-  const seed = run(['--yes']);
-  check('E10a an opencode install lands the skill payload in the user-level dest',
-    seed.code === 0 && existsSync(userSkillMd),
-    `code=${seed.code} exists=${existsSync(userSkillMd)} out=${seed.out.slice(-150)}`);
-
-  const regText = existsSync(regPath) ? readFileSync(regPath, 'utf8') : '';
-  check('E10b the user-level copy is recorded in the ownership registry',
-    regText.includes(('dir:' + userSkill.replace(/\\/g, '/'))),
-    `key absent in ${regText.slice(0, 200)}`);
-
-  // AC3 refresh proof (units 1+3 together): a stale-but-owned user-level copy
-  // is replaced on --refresh. Fixture reuses the written record: diverge the
-  // installed bytes, then rewrite the record to match — the state a shipped
-  // update produces.
-  if (existsSync(userSkillMd) && existsSync(regPath)) {
-    writeFileSync(userSkillMd, readFileSync(userSkillMd, 'utf8') + '\nstale-user-line\n');
-    const hashTree = (root) => {
-      const h = createHash('sha256');
-      const walk = (d, prefix) => {
-        for (const e of readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-          const p = join(d, e.name);
-          if (e.isDirectory()) walk(p, `${prefix}${e.name}/`);
-          else if (e.isFile()) { h.update(prefix + e.name); h.update(readFileSync(p)); }
-        }
-      };
-      walk(root, '');
-      return h.digest('hex');
-    };
-    const reg = JSON.parse(readFileSync(regPath, 'utf8'));
-    const key = 'dir:' + userSkill.replace(/\\/g, '/');
-    if (reg.resources[key]) reg.resources[key].hash = hashTree(userSkill);
-    writeFileSync(regPath, JSON.stringify(reg, null, 2));
-    const r1 = run(['--refresh']);
-    check('E10c --refresh replaces the owned stale user-level copy with the shipped copy',
-      !/stale-user-line/.test(readFileSync(userSkillMd, 'utf8')),
-      `stale-user-line survived; out=${r1.out.slice(-250)}`);
-  }
+  check('E9 a --yes install exits 0 with no bundled skill source', seed.code === 0, seed.out.slice(-150));
+  check('E9b onboarding does not create a project skill payload',
+    !existsSync(join(dir, '.agents', 'skills')) && !existsSync(join(dir, '.claude', 'skills')));
+  check('E9c a pre-existing user skill is left untouched',
+    readFileSync(join(userSkill, 'SKILL.md'), 'utf8') === '# OWNER skill\n');
+  const refresh = run(['--refresh']);
+  check('E9d --refresh exits 0 with zero bundled skills', refresh.code === 0, refresh.out.slice(-200));
+  check('E10 the user skill root gains no canonical copy after refresh',
+    !existsSync(join(home, '.config', 'opencode', 'skills', 'expect-fail'))
+    && readFileSync(join(userSkill, 'SKILL.md'), 'utf8') === '# OWNER skill\n');
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -902,10 +769,6 @@ const put = (root, name, text) => {
     // test seeded a synthetic fixture when the source was missing - that crutch
     // let the release ship empty. The test now reads the real shipped files.
     const adapters = ['omp', 'pi'];
-    const payloadRoots = [
-      join(HERE, '..'),
-      join(HERE, '..', 'skills', 'meta', 'setup-tna'),
-    ];
     const rel = { omp: join('veto-hooks', 'omp', 'tna-veto.ts'), pi: join('veto-hooks', 'pi', 'tna-veto.ts') };
     const ompSource = join(HERE, '..', rel.omp);
     const piSource = join(HERE, '..', rel.pi);
@@ -915,14 +778,8 @@ const put = (root, name, text) => {
       tracked.split('\n').map((s) => s.trim()).includes(rel.omp.split('\\').join('/')), `tracked=[${tracked.trim().split('\n').join(', ')}]`);
     check('L0b the pi veto adapter is TRACKED in git (release payload, not a gitignored artifact)',
       tracked.split('\n').map((s) => s.trim()).includes(rel.pi.split('\\').join('/')), `tracked=[${tracked.trim().split('\n').join(', ')}]`);
-    for (const a of adapters) {
-      const canonical = readFileSync(join(HERE, '..', rel[a]), 'utf8');
-      for (const root of payloadRoots.slice(1)) {
-        const p = join(root, rel[a]);
-        check(`L0c veto-hooks/${a} byte-identical in payload ${basename(root)}`,
-          existsSync(p) && readFileSync(p, 'utf8') === canonical, p);
-      }
-    }
+    check('L0c no nested setup-tna skill payload carries duplicate adapters',
+      !existsSync(join(HERE, '..', 'skills', 'meta', 'setup-tna')));
     const srcOmp = ompSource;
     const srcPi = piSource;
 
@@ -1070,42 +927,6 @@ const put = (root, name, text) => {
     check('M4 the stamp records workflowChoice=both when consented',
       runM4.status === 0 && stampM4 && stampM4.workflowChoice === 'both', 'status=' + runM4.status + ' wf=' + (stampM4 && stampM4.workflowChoice));
 
-    // M5 (item 13; H3): the skill JSON contract is executable — the exact
-    // example a model forwards must install the same workflowChoice the skill
-    // told the human it recorded. Docs carry the required field too.
-    const ROOT = join(HERE, '..');
-    const skillText = readFileSync(join(ROOT, '.agents', 'skills', 'setup-tna', 'SKILL.md'), 'utf8');
-    const skillBlock = /```json\s*([\s\S]*?)```/.exec(skillText);
-    let skillAnswers = null;
-    try { skillAnswers = JSON.parse(skillBlock?.[1] ?? ''); } catch { skillAnswers = null; }
-    check('M5a setup-tna SKILL.md carries a parseable answers JSON example',
-      Boolean(skillAnswers) && typeof skillAnswers === 'object', String(skillBlock?.[1] ?? '').slice(0, 120));
-    check('M5b the skill JSON names the workflowChoice field',
-      Boolean(skillAnswers) && ['tna-chain', 'bring-your-own', 'both'].includes(skillAnswers.workflowChoice),
-      JSON.stringify(skillAnswers));
-    const docText = readFileSync(join(ROOT, 'docs', 'installation.md'), 'utf8');
-    const docJson = /--from-chat '([^']+)'/.exec(docText);
-    let docAnswers = null;
-    try { docAnswers = JSON.parse(docJson?.[1] ?? ''); } catch { docAnswers = null; }
-    check('M5c docs/installation.md --from-chat example carries the required workflowChoice and matches the skill',
-      Boolean(docAnswers) && docAnswers.workflowChoice === skillAnswers?.workflowChoice
-      && Array.isArray(docAnswers.mapSkills) && docAnswers.components && typeof docAnswers.components === 'object',
-      JSON.stringify(docAnswers));
-    if (skillAnswers) {
-      const dirSkill = mkRepo('onboard-wf-skilljson-');
-      writeFileSync(join(dirSkill, '.gitignore'), '.trust/\n');
-      mkdirSync(join(dirSkill, '.opencode'), { recursive: true });
-      const runSkill = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify(skillAnswers)], {
-        cwd: dirSkill, input: '', encoding: 'utf8', timeout: 60000,
-        env: { ...process.env, USERPROFILE: dirSkill, HOME: dirSkill },
-      });
-      const stampSkill = existsSync(join(dirSkill, '.trust', 'onboarding.json'))
-        ? parseStamp(readFileSync(join(dirSkill, '.trust', 'onboarding.json'), 'utf8')) : null;
-      check('M5d the skill JSON installs the same workflowChoice it advertises',
-        runSkill.status === 0 && stampSkill?.workflowChoice === skillAnswers.workflowChoice,
-        `status=${runSkill.status} wf=${stampSkill?.workflowChoice} expected=${skillAnswers.workflowChoice} err=${String(runSkill.stderr ?? '').slice(0, 160)}`);
-      rmSync(dirSkill, { recursive: true, force: true });
-    }
     rmSync(dirM, { recursive: true, force: true });
     rmSync(dirM2, { recursive: true, force: true });
     rmSync(dirM3, { recursive: true, force: true });
@@ -1264,14 +1085,14 @@ const put = (root, name, text) => {
     check('N1 terminal --yes installs the same adapter/runtime layer --from-chat installs',
       rt.status === 0 && rc.status === 0 && termTna.length > 0 && JSON.stringify(termTna) === JSON.stringify(chatTna),
       `term=${rt.status}/${termTna.length} chat=${rc.status}/${chatTna.length}`);
-    check('N2 terminal --yes installs the same floor skills --from-chat installs',
-      termSkills.length > 0 && JSON.stringify(termSkills) === JSON.stringify(chatSkills),
+    check('N2 terminal --yes installs zero bundled skill files like --from-chat',
+      termSkills.length === 0 && JSON.stringify(termSkills) === JSON.stringify(chatSkills),
       `term=${termSkills.length} chat=${chatSkills.length}`);
     check('N17 interactive terminal consent installs the same adapter/runtime layer --from-chat installs',
       ri.status === 0 && interactiveTna.length > 0 && JSON.stringify(interactiveTna) === JSON.stringify(chatTna),
       `interactive=${ri.status}/${interactiveTna.length} chat=${chatTna.length} err=${String(ri.stderr ?? '').slice(0, 120)}`);
-    check('N18 interactive terminal consent installs the same floor skills --from-chat installs',
-      interactiveSkills.length > 0 && JSON.stringify(interactiveSkills) === JSON.stringify(chatSkills),
+    check('N18 interactive terminal consent installs zero bundled skill files like --from-chat',
+      interactiveSkills.length === 0 && JSON.stringify(interactiveSkills) === JSON.stringify(chatSkills),
       `interactive=${interactiveSkills.length} chat=${chatSkills.length}`);
     const chatCfg = JSON.parse(readFileSync(join(chat.appData, 'devin', 'config.json'), 'utf8'));
     check('N22 install preserves unrelated devin settings and foreign hook entries',
@@ -1340,129 +1161,12 @@ const put = (root, name, text) => {
       retry.status === 0 && existsSync(join(fx.dir, '.trust', 'onboarding.json'))
       && existsSync(join(fx.dir, '.tna', 'veto-hooks', 'devin', 'hook.mjs'))
       && existsSync(join(fx.dir, '.tna', 'plugin', 'scripts', 'gate-hook.mjs'))
-      && existsSync(join(fx.dir, '.agents', 'skills', 'expect-fail', 'SKILL.md')),
+      && !existsSync(join(fx.dir, '.agents', 'skills')),
       `status=${retry.status} err=${String(retry.stderr ?? '').slice(0, 160)}`);
     check('N9 successful install and retry never rewrite router/workflow bytes',
       readFileSync(join(fx.dir, 'AGENTS.md'), 'utf8') === 'OWNER ROUTER — DO NOT REWRITE\n'
       && readFileSync(join(fx.dir, 'WORKFLOW.md'), 'utf8') === 'OWNER WORKFLOW — DO NOT REWRITE\n');
     rmSync(fx.dir, { recursive: true, force: true });
-  }
-
-  {
-    // The distributed payload is the install surface a chat user actually gets:
-    // copy ONLY skills/meta/setup-tna into a temp home and run its onboarding.
-    // It must carry the skills source it installs; depending on the repo checkout
-    // beside it is exactly the broken assumption the re-audit measured.
-    const payloadHome = tmp('onboard-n-payload-home-');
-    const payload = join(payloadHome, 'setup-tna');
-    copyDir(join(HERE, '..', 'skills', 'meta', 'setup-tna'), payload);
-    const fx = devinFixture('onboard-n-payload-project-');
-    writeFileSync(join(fx.dir, 'AGENTS.md'), 'OWNER ROUTER — DO NOT REWRITE\n');
-    writeFileSync(join(fx.dir, 'WORKFLOW.md'), 'OWNER WORKFLOW — DO NOT REWRITE\n');
-    const script = join(payload, 'scripts', 'onboarding.mjs');
-    const r = runOnboard(script, fx.dir, ['--from-chat', allConsent], fx.env);
-    check('N10 the distributed payload first-install exits zero without a repo checkout beside it',
-      r.status === 0, `status=${r.status} err=${String(r.stderr ?? '').slice(0, 240)}`);
-    check('N11 the distributed payload installs adapters, runtime, and floor skills',
-      existsSync(join(fx.dir, '.tna', 'veto-hooks', 'devin', 'hook.mjs'))
-      && existsSync(join(fx.dir, '.tna', 'plugin', 'scripts', 'gate-hook.mjs'))
-      && existsSync(join(fx.dir, '.agents', 'skills', 'expect-fail', 'SKILL.md')),
-      `hook=${existsSync(join(fx.dir, '.tna', 'veto-hooks', 'devin', 'hook.mjs'))} runtime=${existsSync(join(fx.dir, '.tna', 'plugin', 'scripts', 'gate-hook.mjs'))} skill=${existsSync(join(fx.dir, '.agents', 'skills', 'expect-fail', 'SKILL.md'))}`);
-    check('N12 the payload install never rewrites pre-existing router/workflow bytes',
-      readFileSync(join(fx.dir, 'AGENTS.md'), 'utf8') === 'OWNER ROUTER — DO NOT REWRITE\n'
-      && readFileSync(join(fx.dir, 'WORKFLOW.md'), 'utf8') === 'OWNER WORKFLOW — DO NOT REWRITE\n');
-    const payloadHook = join(fx.dir, '.tna', 'veto-hooks', 'devin', 'hook.mjs');
-    const hookRun = (target, payload) => spawnSync(process.execPath, [payloadHook, target], {
-      input: JSON.stringify(payload), cwd: fx.dir, encoding: 'utf8', timeout: 30000,
-      env: { ...fx.env, DEVIN_PROJECT_DIR: fx.dir },
-    });
-    const deny = hookRun('gate-hook', {
-      hook_event_name: 'PreToolUse', tool_name: 'exec', tool_input: { command: 'git commit -m x' }, cwd: fx.dir,
-    });
-    check('N15 the payload-installed adapter denies a commit without fresh evidence',
-      /"decision":"block"/.test(deny.stdout ?? ''), `status=${deny.status} out=${(deny.stdout ?? '').slice(0, 200)}`);
-    hookRun('gate-hook', {
-      hook_event_name: 'PostToolUse', tool_name: 'exec', tool_input: { command: 'npm test' },
-      tool_response: { exitCode: 0, output: '3 passed' }, cwd: fx.dir,
-    });
-    makeGitRepo(fx.dir);
-    const allow = hookRun('gate-hook', {
-      hook_event_name: 'PreToolUse', tool_name: 'exec', tool_input: { command: 'git commit -m x' }, cwd: fx.dir,
-    });
-    check('N16 the same commit is allowed after recorded evidence (two-sided payload proof)',
-      allow.status === 0
-      && !/"decision":"block"/.test(allow.stdout ?? '')
-      && /evaluated:\s*allow/.test(String(allow.stderr ?? '')),
-      `status=${allow.status} out=${(allow.stdout ?? '').slice(0, 200)} err=${String(allow.stderr ?? '').slice(0, 200)}`);
-    rmSync(fx.dir, { recursive: true, force: true });
-    rmSync(payloadHome, { recursive: true, force: true });
-  }
-
-  {
-    // An incomplete distributed payload is not a degraded install: missing
-    // runtime/skill sources are preflight failures before the first write.
-    const payloadHome = tmp('onboard-n-incomplete-payload-home-');
-    const payload = join(payloadHome, 'setup-tna');
-    copyDir(join(HERE, '..', 'skills', 'meta', 'setup-tna'), payload);
-    rmSync(join(payload, 'skills'), { recursive: true, force: true });
-    rmSync(join(payload, 'plugin', 'scripts', 'gate-hook.mjs'), { force: true });
-    const fx = devinFixture('onboard-n-incomplete-payload-project-');
-    writeFileSync(join(fx.dir, '.gitignore'), 'node_modules/\n');
-    writeFileSync(join(fx.dir, 'AGENTS.md'), 'OWNER ROUTER — DO NOT REWRITE\n');
-    writeFileSync(join(fx.dir, 'WORKFLOW.md'), 'OWNER WORKFLOW — DO NOT REWRITE\n');
-    const r = runOnboard(join(payload, 'scripts', 'onboarding.mjs'), fx.dir, ['--from-chat', allConsent], fx.env);
-    const out = String(r.stdout ?? '') + String(r.stderr ?? '');
-    check('N19 unavailable payload sources exit nonzero before any install write',
-      r.status !== 0
-      && !existsSync(join(fx.dir, '.trust', 'onboarding.json'))
-      && !existsSync(join(fx.dir, '.tna', 'veto-hooks', 'devin', 'hook.mjs'))
-      && !existsSync(join(fx.dir, '.agents', 'skills', 'expect-fail'))
-      && readFileSync(join(fx.dir, '.gitignore'), 'utf8') === 'node_modules/\n',
-      `status=${r.status} stamp=${existsSync(join(fx.dir, '.trust', 'onboarding.json'))} hook=${existsSync(join(fx.dir, '.tna', 'veto-hooks', 'devin', 'hook.mjs'))}`);
-    check('N20 the refusal names the missing runtime and skills sources',
-      /missing required adapter source/i.test(out) && /gate-hook\.mjs/.test(out) && /missing required skills source/i.test(out),
-      out.slice(0, 320));
-    check('N21 the incomplete payload never rewrites router/workflow bytes',
-      readFileSync(join(fx.dir, 'AGENTS.md'), 'utf8') === 'OWNER ROUTER — DO NOT REWRITE\n'
-      && readFileSync(join(fx.dir, 'WORKFLOW.md'), 'utf8') === 'OWNER WORKFLOW — DO NOT REWRITE\n');
-    rmSync(fx.dir, { recursive: true, force: true });
-    rmSync(payloadHome, { recursive: true, force: true });
-  }
-
-  {
-    // The payload is harness-neutral: an opencode adopter must receive the
-    // same self-contained project plugin the manual cp -r path documents.
-    const payloadHome = tmp('onboard-n-payload-opencode-home-');
-    const payload = join(payloadHome, 'setup-tna');
-    copyDir(join(HERE, '..', 'skills', 'meta', 'setup-tna'), payload);
-    const fx = tmp('onboard-n-payload-opencode-project-');
-    mkdirSync(join(fx, '.opencode'), { recursive: true });
-    writeFileSync(join(fx, 'AGENTS.md'), 'OWNER ROUTER — DO NOT REWRITE\n');
-    writeFileSync(join(fx, 'WORKFLOW.md'), 'OWNER WORKFLOW — DO NOT REWRITE\n');
-    const env = { ...process.env, USERPROFILE: fx, HOME: fx };
-    const r = runOnboard(join(payload, 'scripts', 'onboarding.mjs'), fx, ['--from-chat', allConsent], env);
-    const pluginDir = join(fx, '.opencode', 'plugins', 'tna-gate');
-    const hookPath = join(pluginDir, 'output-trim-hook.mjs');
-    const runtimePath = join(pluginDir, 'output-trim-runtime.mjs');
-    const corePath = join(pluginDir, 'output-trim-core.mjs');
-    const probe = existsSync(hookPath) && existsSync(runtimePath) && existsSync(corePath)
-      ? spawnSync(process.execPath, ['--input-type=module', '-e', `const m = await import(${JSON.stringify(hookPath)});process.stdout.write(typeof m.trimTextForOpencode)`], { encoding: 'utf8', timeout: 30000 })
-      : { status: -1, stdout: '', stderr: 'shared engine missing' };
-    check('N23 the distributed payload installs a self-contained opencode veto plugin on the shared engine',
-      r.status === 0
-      && existsSync(join(pluginDir, 'index.js'))
-      && existsSync(hookPath)
-      && existsSync(runtimePath)
-      && existsSync(corePath)
-      && !existsSync(join(pluginDir, 'output-trim'))
-      && probe.status === 0
-      && probe.stdout === 'function',
-      `install=${r.status} index=${existsSync(join(pluginDir, 'index.js'))} engine=${existsSync(hookPath)}/${existsSync(runtimePath)}/${existsSync(corePath)} vendor=${existsSync(join(pluginDir, 'output-trim'))} probe=${probe.status}/${String(probe.stdout ?? '')} err=${(String(r.stderr ?? '') + String(probe.stderr ?? '')).slice(0, 220)}`);
-    check('N24 the payload opencode install never rewrites router/workflow bytes',
-      readFileSync(join(fx, 'AGENTS.md'), 'utf8') === 'OWNER ROUTER — DO NOT REWRITE\n'
-      && readFileSync(join(fx, 'WORKFLOW.md'), 'utf8') === 'OWNER WORKFLOW — DO NOT REWRITE\n');
-    rmSync(fx, { recursive: true, force: true });
-    rmSync(payloadHome, { recursive: true, force: true });
   }
 
   {
@@ -1848,12 +1552,9 @@ const put = (root, name, text) => {
   }
 }
 
-// ---- F2. Shared dsh skills carry project ownership (roast r1) ----
-// dsh skills install into the shared ~/.dsh/skills — two projects can claim
-// the same copies. Undo used to rmSync every stamped skillsCopied path with
-// no owner check, so one project's --undo ripped the floor out from under a
-// sibling. The byte-identical rule as other resources: only the FINAL owner
-// deletes, and only while the copy still matches what was installed.
+// ---- F2. Zero-skill installs never populate the shared dsh skills dir ----
+// Onboarding must leave the shared ~/.dsh/skills untouched for every project
+// lifecycle (install, second project, undo) now that no skills ship.
 {
   const { spawnSync } = await import('node:child_process');
   const ONB = join(HERE, 'onboarding.mjs');
@@ -1875,14 +1576,14 @@ const put = (root, name, text) => {
     const a = tmp('onboard-f2-a-');
     const b = tmp('onboard-f2-b-');
     const ra = install(a);
-    check('F2a a dsh install copies skills into the shared skills dir',
-      ra.status === 0 && installed(), `status=${ra.status} out=${String(ra.stdout ?? '').slice(-300)}`);
+    check('F2a a dsh install creates no shared skills payload',
+      ra.status === 0 && !installed(), `status=${ra.status} out=${String(ra.stdout ?? '').slice(-300)}`);
     const rb = install(b);
-    check('F2b a second project install keeps the shared skills (claimed as co-owner)',
-      rb.status === 0 && installed(), `status=${rb.status} out=${String(rb.stdout ?? '').slice(-300)}`);
+    check('F2b a second project install still creates no shared skills payload',
+      rb.status === 0 && !installed(), `status=${rb.status} out=${String(rb.stdout ?? '').slice(-300)}`);
     const ua = undo(a);
-    check('F2c undoing the first project leaves shared skills in place (another owner remains)',
-      ua.status === 0 && installed(), `status=${ua.status} out=${String(ua.stdout ?? '').slice(-400)}`);
+    check('F2c undoing the first project keeps the shared skills dir empty',
+      ua.status === 0 && !installed(), `status=${ua.status} out=${String(ua.stdout ?? '').slice(-400)}`);
     const ub = undo(b);
     check('F2d undoing the FINAL owner removes the shared skills',
       ub.status === 0 && !installed(), `status=${ub.status} out=${String(ub.stdout ?? '').slice(-400)}`);
@@ -1905,7 +1606,7 @@ const put = (root, name, text) => {
     const uc = spawnSync(process.execPath, [ONB, '--undo'], {
       cwd: c, input: '', encoding: 'utf8', timeout: 60000, env: env2,
     });
-    check('F2e a sole owner undo still removes the shared skills it installed',
+    check('F2e a sole owner install and undo never creates shared skills',
       rc.status === 0 && uc.status === 0
       && !(existsSync(skillsDir2) && readdirSync(skillsDir2).filter((n) => existsSync(join(skillsDir2, n, 'SKILL.md'))).length > 0),
       `install=${rc.status} undo=${uc.status} out=${String(uc.stdout ?? '').slice(-300)}`);

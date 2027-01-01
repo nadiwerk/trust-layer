@@ -171,7 +171,7 @@ function copyRuntime(project) {
     if (!existsSync(src)) throw new Error(`missing trust-layer template: ${src}`);
     copyFileSync(src, join(runtimeDir, name));
   }
-  const anchors = [...deriveCanonicalAnchorCatalog(join(REPO_ROOT, 'skills'))].sort();
+  const anchors = [...deriveCanonicalAnchorCatalog()].sort();
   writeFileSync(join(runtimeDir, 'overlay-anchors.json'), JSON.stringify({ schema: 1, anchors }, null, 2) + '\n');
   writeFileSync(join(runtimeDir, 'trust-layer-runtime.json'), JSON.stringify({
     schema: 1,

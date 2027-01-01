@@ -439,7 +439,7 @@ export async function checkWorkflow(text, opts = {}) {
       'scripts/gate-hook.test.mjs',
       'scripts/ledger-audit.test.mjs',
       'scripts/plugin.test.mjs',
-      'scripts/eval-adapter.test.mjs',
+      'scripts/trust-layer-purge.test.mjs',
       'scripts/autonomy-ladder.test.mjs',
       'scripts/stale-probe.test.mjs',
       'scripts/local-judge.test.mjs',

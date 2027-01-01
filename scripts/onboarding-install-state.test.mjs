@@ -29,7 +29,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
 const ONB = join(HERE, 'onboarding.mjs');
 const DOCTOR = join(HERE, 'doctor.mjs');
-const PAYLOAD_SOURCE = join(ROOT, 'skills', 'meta', 'setup-tna');
 const ALL = JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] });
 
 let failures = 0;
@@ -236,7 +235,11 @@ if (process.platform !== 'win32') {
 {
   const payloadHome = mkdtempSync(join(tmpdir(), 'tna-install-state-payload-home-'));
   const payload = join(payloadHome, 'setup-tna');
-  cpSync(PAYLOAD_SOURCE, payload, { recursive: true });
+  mkdirSync(payload, { recursive: true });
+  for (const rel of ['scripts', 'plugin', 'veto-hooks', 'trust-layer', '.opencode', '.claude', '.claude-plugin', 'AGENTS.md', 'WORKFLOW.md']) {
+    if (existsSync(join(ROOT, rel))) cpSync(join(ROOT, rel), join(payload, rel), { recursive: true });
+  }
+  cpSync(join(ROOT, 'plugin', 'plugin.json'), join(payload, 'plugin.json'));
 
   const changelog = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8');
   const expectedVersion = (/^## \[(\d+\.\d+\.\d+)\]/m.exec(changelog) || [])[1] || '';

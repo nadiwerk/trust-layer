@@ -10,10 +10,9 @@
  * steps, never subtract gates), `triggers` (optional, comma-separated; absent
  * = explicit-invocation-only).
  *
- * The anchor catalog is DERIVED from the canonical skills' phase headings —
- * a single source of truth, never a hand-maintained list that can drift. A
- * canonical skill without phase headings exposes no anchors, so no overlay can
- * attach to it (attachment requires a named phase).
+ * The anchor catalog comes from the trust-layer contract manifest
+ * (`trust-layer/overlay-anchors.json`) or, for legacy skill fixtures, from
+ * headings under an injected skills root.
  *
  * Run:  node scripts/overlay-registry.mjs [overlay-dir]   (prints entries + errors)
  * Exit 0 = registry consistent. Exit 1 = defects found.
@@ -100,31 +99,43 @@ export function deriveAnchorCatalog(skillsRoot) {
 }
 
 /**
- * Derive the canonical anchor catalog across all source categories (or a flat
- * packaged skills tree). Installed trust-layer runtimes carry no bundled skill
- * catalog, so they ship the derived anchors in overlay-anchors.json beside the
- * runtime and read that anchor set instead.
+ * Canonical contract anchors for the trust layer. The fork ships no skill
+ * trees, so the source manifest lives in `trust-layer/overlay-anchors.json`;
+ * installed runtimes copy it beside their runtime, and the plugin carries the
+ * same template copy. A caller-provided skills tree (legacy or test fixture)
+ * still derives from headings when present.
  */
-export function deriveCanonicalAnchorCatalog(skillsRoot = join(ROOT, 'skills')) {
+const STATIC_ANCHOR_FILES = [
+  join(ROOT, 'overlay-anchors.json'),
+  join(ROOT, 'trust-layer', 'overlay-anchors.json'),
+];
+
+function readStaticAnchors() {
   const catalog = new Set();
-  const cats = ['discipline', 'engineering', 'meta']
-    .map((category) => join(skillsRoot, category))
-    .filter((dir) => existsSync(dir));
-  for (const dir of cats.length ? cats : [skillsRoot]) {
-    for (const anchor of deriveAnchorCatalog(dir)) catalog.add(anchor);
-  }
-  if (!catalog.size && skillsRoot === join(ROOT, 'skills')) {
-    const anchorsFile = join(ROOT, 'overlay-anchors.json');
-    if (existsSync(anchorsFile)) {
-      try {
-        const parsed = JSON.parse(readFileSync(anchorsFile, 'utf8'));
-        for (const anchor of Array.isArray(parsed?.anchors) ? parsed.anchors : []) {
-          if (typeof anchor === 'string' && anchor) catalog.add(anchor);
-        }
-      } catch { /* unreadable metadata falls back to an empty catalog */ }
-    }
+  for (const anchorsFile of STATIC_ANCHOR_FILES) {
+    if (!existsSync(anchorsFile)) continue;
+    try {
+      const parsed = JSON.parse(readFileSync(anchorsFile, 'utf8'));
+      for (const anchor of Array.isArray(parsed?.anchors) ? parsed.anchors : []) {
+        if (typeof anchor === 'string' && anchor) catalog.add(anchor);
+      }
+      if (catalog.size) return catalog;
+    } catch { /* try the next manifest location */ }
   }
   return catalog;
+}
+
+export function deriveCanonicalAnchorCatalog(skillsRoot = null) {
+  const catalog = new Set();
+  if (skillsRoot && existsSync(skillsRoot)) {
+    const cats = ['discipline', 'engineering', 'meta']
+      .map((category) => join(skillsRoot, category))
+      .filter((dir) => existsSync(dir));
+    for (const dir of cats.length ? cats : [skillsRoot]) {
+      for (const anchor of deriveAnchorCatalog(dir)) catalog.add(anchor);
+    }
+  }
+  return catalog.size ? catalog : readStaticAnchors();
 }
 
 /**
@@ -137,7 +148,7 @@ export function deriveCanonicalAnchorCatalog(skillsRoot = join(ROOT, 'skills')) 
 export function parseSkillOverlays(overlayDir, { skillsRoot } = {}) {
   const entries = [];
   const errors = [];
-  const catalog = deriveCanonicalAnchorCatalog(skillsRoot || join(ROOT, 'skills'));
+  const catalog = deriveCanonicalAnchorCatalog(skillsRoot || null);
   if (!overlayDir || !existsSync(overlayDir)) return { entries, errors };
   for (const d of readdirSync(overlayDir, { withFileTypes: true })) {
     if (!d.isDirectory()) continue;

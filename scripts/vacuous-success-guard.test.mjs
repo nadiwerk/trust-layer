@@ -37,7 +37,7 @@ for (const script of ['validate.mjs']) {
   const dir = fixtureFor(script);
   const r = spawnSync(process.execPath, [join(dir, 'scripts', script)], { encoding: 'utf8' });
   const text = `${r.stdout}\n${r.stderr}`;
-  check(`Z4 ${script} fails on an empty skills tree`, r.status === 1 && /zero|vacuous/i.test(text), `exit=${r.status} tail=${text.trim().split('\n').pop()}`);
+  check(`Z4 ${script} fails on an empty trust-layer fixture`, r.status === 1 && /zero|vacuous|skill payload/i.test(text), `exit=${r.status} tail=${text.trim().split('\n').pop()}`);
   rmSync(dir, { recursive: true, force: true });
 }
 

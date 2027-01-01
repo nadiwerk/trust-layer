@@ -2,10 +2,10 @@
 /**
  * context-budget — the startup surface meter.
  *
- * Every token that is always loaded is paid on every turn: the router, the
- * skill registry's descriptions, and the reinjection floor. Measuring one
- * file cannot see the aggregate grow, so this script pins all three and fails
- * when any component crosses its baseline.
+ * Every token that is always loaded is paid on every turn: the router and the
+ * reinjection floor (the fork bundles no skills). Measuring one file cannot
+ * see the aggregate grow, so this script pins each component and fails when
+ * any crosses its baseline.
  *
  * Estimator: chars/4, the same coarse convention as file-budget and
  * agents-size. No tokenizer dependency; the label says "estTokens".
@@ -16,7 +16,7 @@
  *   node scripts/context-budget.mjs --update-baseline
  *   node scripts/context-budget.mjs --root <dir>    # fixtures/tests
  */
-import { readFileSync, readdirSync, existsSync, writeFileSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildReinject } from './reinject.mjs';
@@ -29,26 +29,10 @@ const read = (path) => {
   try { return readFileSync(path, 'utf8'); } catch { return ''; }
 };
 
-/** The description + name of one skill's frontmatter. */
-function skillLabel(text) {
-  // exec, not match: a missing frontmatter is a handled fallback (the skill
-  // has no registry label), not a pin whose zero-match must fail a gate.
-  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
-  if (!fm) return null;
-  const field = (name) => {
-    const m = new RegExp(`^${name}:\\s*(.+)$`, 'm').exec(fm[1]);
-    if (!m) return '';
-    return m[1].trim().replace(/^["'](.*)["']$/, '$1');
-  };
-  const name = field('name');
-  if (!name) return null;
-  return { name, description: field('description') };
-}
-
 /**
- * Measure the always-on surface under `root`.
- * Skills are read at skills/<category>/<skill>/SKILL.md; vendored copies under
- * setup-tna/skills/ are duplicates of the same registry and never counted.
+ * Measure the always-on surface under `root`. The trust-layer fork bundles no
+ * skills, so skillChars stays 0; the router and reinjection floor remain the
+ * only always-on components.
  */
 export function measureContextBudget(root) {
   if (typeof root !== 'string' || root.trim() === '') throw new Error('root is required');
@@ -69,22 +53,7 @@ export function measureContextBudget(root) {
   const floorChars = buildReinject(`${agents}\n\n${workflow}`).length;
 
   const skills = [];
-  let skillChars = 0;
-  const skillsRoot = join(root, 'skills');
-  if (existsSync(skillsRoot)) {
-    for (const category of readdirSync(skillsRoot, { withFileTypes: true })) {
-      if (!category.isDirectory()) continue;
-      const categoryDir = join(skillsRoot, category.name);
-      for (const skill of readdirSync(categoryDir, { withFileTypes: true })) {
-        if (!skill.isDirectory()) continue;
-        const label = skillLabel(read(join(categoryDir, skill.name, 'SKILL.md')));
-        if (!label) continue;
-        skills.push(label.name);
-        skillChars += label.name.length + label.description.length;
-      }
-    }
-  }
-
+  const skillChars = 0;
   const totalChars = routerChars + skillChars + floorChars;
   return {
     routerChars,
@@ -92,7 +61,7 @@ export function measureContextBudget(root) {
     floorChars,
     totalChars,
     estTokens: Math.round(totalChars / 4),
-    skills: skills.sort(),
+    skills,
   };
 }
 

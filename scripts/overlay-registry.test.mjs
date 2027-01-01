@@ -15,10 +15,10 @@ import { readFileSync, mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseOverlayFrontmatter, deriveAnchorCatalog, parseSkillOverlays } from './overlay-registry.mjs';
+import { parseOverlayFrontmatter, deriveAnchorCatalog, deriveCanonicalAnchorCatalog, parseSkillOverlays } from './overlay-registry.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SKILLS_ROOT = join(HERE, '..', 'skills', 'engineering');
+const SKILLS_ROOT = undefined;
 
 let failures = 0;
 const check = (label, cond, detail = '') => {
@@ -116,9 +116,9 @@ const tmp = (prefix) => mkdtempSync(join(tmpdir(), prefix));
 
 // ---- F. Catalog derivation round-trips (spec AC15) ----
 {
-  const catalog = deriveAnchorCatalog(SKILLS_ROOT);
-  check('F1 the real catalog carries root-cause/Phase-1..4 (derived from headings)',
-    ['root-cause/Phase-1', 'root-cause/Phase-2', 'root-cause/Phase-3', 'root-cause/Phase-4'].every((a) => catalog.has(a)),
+  const catalog = deriveCanonicalAnchorCatalog();
+  check('F1 the static trust-layer catalog carries root-cause/Phase-1..5',
+    ['root-cause/Phase-1', 'root-cause/Phase-2', 'root-cause/Phase-3', 'root-cause/Phase-4', 'root-cause/Phase-5'].every((a) => catalog.has(a)),
     JSON.stringify([...catalog]));
   const dir = tmp('overlay-f-');
   mkdirSync(join(dir, 'fixture-skill'), { recursive: true });

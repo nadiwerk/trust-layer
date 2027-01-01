@@ -49,7 +49,9 @@ export function runStructureChecks({ cwd, ROOT, pass, warn, fail }) {
 // Mode signal hoisted above C1 (it used to be declared below, at C2): the
 // framework checkout must carry both router files; an adopter's router may
 // keep the name its own harness reads — the merge path never renames it.
-const repoMode = existsSync(join(cwd, 'skills', 'engineering', 'breakpoint', 'SKILL.md'));
+const repoMode = existsSync(join(cwd, 'trust-layer', 'AGENTS.md'))
+  && existsSync(join(cwd, 'trust-layer', 'WORKFLOW.md'))
+  && existsSync(join(cwd, 'scripts', 'hooks'));
 const routersFound = ROUTER_CANDIDATES.filter((f) => existsSync(join(cwd, f)));
 if (repoMode) {
   for (const f of ['AGENTS.md', 'WORKFLOW.md']) {
@@ -63,10 +65,10 @@ if (repoMode) {
 }
 
 // ---- C2. git hooks ----
-// Mode is derived, not configured: a directory carrying the framework's own
-// categorized skill tree IS the framework checkout (repo mode, strict C2); any
-// other project adopted the skills and is held to the adopter contract, which
-// never FAILs here (see doctor-checks.mjs hookVerdict for why).
+// Mode is derived, not configured: a directory carrying the trust-layer
+// templates and tracked hook directory IS the framework checkout (repo mode,
+// strict C2); any other project adopted the layer and is held to the adopter
+// contract, which never FAILs here (see doctor-checks.mjs hookVerdict for why).
 //
 // Where the SCRIPT lives is not what the DIRECTORY is (origin 2026-11-01): the
 // old `|| cwd === ROOT` made every distributed payload — plugin/ in the

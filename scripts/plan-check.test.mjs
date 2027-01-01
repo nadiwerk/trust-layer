@@ -58,7 +58,7 @@ const gitRepoWithBranch = (branch, { merged = false } = {}) => {
 const GOOD = `| # | Ticket | Branch | Worktree | PR | Cleanup | Undo | Verify |
 |---|--------|--------|----------|----|---------|------|--------|
 | 1 | coverage checker | \`feat/coverage-check\` | — (serial) | — | after push | \`git revert <sha>\` | \`node scripts/coverage.test.mjs\` |
-| 2 | plan checker | \`feat/plan-check\` | — (serial) | — | after push | \`git revert <sha>\` | \`node scripts/slice-it.test.mjs\` |
+| 2 | plan checker | \`feat/plan-check\` | — (serial) | — | after push | \`git revert <sha>\` | \`node scripts/trust-layer-purge.test.mjs\` |
 `;
 
 // ---- A. A well-formed plan produces no errors ----

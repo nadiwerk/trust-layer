@@ -162,18 +162,12 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // the payload when it carries the canonical shape itself; otherwise the first
 // shape-complete nested mirror is the payload; otherwise the package is
 // incomplete and must fail loudly — never silently copy zero skills.
-const NESTED_PAYLOAD_CANDIDATES = [
-  join('.agents', 'skills', 'setup-tna'),
-  join('.claude', 'skills', 'setup-tna'),
-  join('.opencode', 'skills', 'setup-tna'),
-  join('copilot', '.agents', 'skills', 'setup-tna'),
-  join('skills', 'setup-tna'),
-];
+const NESTED_PAYLOAD_CANDIDATES = [];
 
 function payloadShapeComplete(dir) {
-  return existsSync(join(dir, 'skills', 'discipline'))
+  return existsSync(join(dir, 'scripts', 'onboarding.mjs'))
     && existsSync(join(dir, 'veto-hooks'))
-    && existsSync(join(dir, 'scripts', 'onboarding.mjs'));
+    && (existsSync(join(dir, 'AGENTS.md')) || existsSync(join(dir, 'trust-layer', 'AGENTS.md')));
 }
 
 /** Flat runtime shape: skills/<skill>/SKILL.md one level deep — the signature
@@ -219,15 +213,9 @@ const COMPONENT_LABELS = {
 };
 
 function canonicalSkillNames() {
-  const out = new Set();
-  for (const category of ['discipline', 'engineering', 'meta']) {
-    try {
-      for (const d of readdirSync(join(ROOT, 'skills', category), { withFileTypes: true })) {
-        if (d.isDirectory()) out.add(d.name);
-      }
-    } catch { /* a partial payload still contributes the categories it carries */ }
-  }
-  return out;
+  // Inline contracts are already provided by the trust layer; user copies of
+  // other skills are proposed as overlays instead.
+  return new Set(['expect-fail', 'root-cause', 'receipts', 'pr-flow', 'roast-my-code']);
 }
 
 /**
@@ -369,7 +357,7 @@ export function skillsDirsFor(harness, cwd) {
  */
 function skillsNoteFor(harness) {
   if (harness === 'claude') {
-    return `Skills: none copied — this harness's skills ship inside the plugin payload; verify the plugin is installed (doctor PL).`;
+    return `Skills: none bundled — the trust layer ships inline contracts only.`;
   }
   return null;
 }
@@ -395,7 +383,10 @@ function installSkills(dir, { onlyMissing = true, tx = null, refresh = false, ad
   const refreshed = [];
   const reRegistered = [];
   const source = join(ROOT, 'skills');
-  if (!existsSync(source)) return { copied, skipped, refreshed, reRegistered, missingSource: source };
+  if (!existsSync(source)) {
+    // Trust-layer-only install: no bundled skill payload exists to copy.
+    return { copied, skipped, refreshed, reRegistered };
+  }
   mkdirInstall(tx, dir);
   // Refresh reasons from the ownership registry: a copy whose installed bytes
   // still match the recorded hash was never touched by the user and is safe to
@@ -2139,15 +2130,8 @@ function writeOverlay(cwd, proposal, tx = null) {
  */
 async function mapPhase(cwd, { yes, onlySkills, tx = null } = {}) {
   const discovered = scanSkillDirs(discoveryRoots(cwd));
-  // The anchor catalog is best-effort across the installed skill categories —
-  // an install missing one category still anchors what it carries (xwf-05).
-  const anchorCatalog = new Set();
-  for (const category of ['discipline', 'engineering', 'meta']) {
-    try {
-      const { deriveAnchorCatalog } = await import('./overlay-registry.mjs');
-      for (const a of deriveAnchorCatalog(join(ROOT, 'skills', category))) anchorCatalog.add(a);
-    } catch { /* a partial payload still contributes the categories it carries */ }
-  }
+  const { deriveCanonicalAnchorCatalog } = await import('./overlay-registry.mjs');
+  const anchorCatalog = deriveCanonicalAnchorCatalog();
   const plan = planOnboarding({
     discovered,
     canonicalNames: canonicalSkillNames(),
@@ -2514,22 +2498,7 @@ function preflightFirstInstall({ cwd, components, mapSkills, families }) {
       errors.push(`missing required adapter source — opencode veto plugin: ${join(ROOT, '.opencode', 'plugins', 'tna-gate', 'index.js')}`);
     }
   }
-  if (components.floor && families.some((family) => skillsDirsFor(family, cwd).length > 0)) {
-    const source = join(ROOT, 'skills');
-    if (!existsSync(source)) {
-      errors.push(`missing required skills source: ${source}`);
-    } else {
-      const required = [
-        join('engineering', 'expect-fail'),
-        join('engineering', 'root-cause'),
-        join('discipline', 'receipts'),
-      ];
-      for (const rel of required) {
-        const skillFile = join(source, rel, 'SKILL.md');
-        if (!existsSync(skillFile)) errors.push(`missing required skills source: ${skillFile}`);
-      }
-    }
-  }
+  // The trust-layer fork ships zero skills; no skill source is required.
   return errors;
 }
 

@@ -45,8 +45,8 @@ check('P1b docs record Codex lacking a supported done-gate and the Antigravity S
     && /`Stop` wired 2026-12-24: `done-gate-antigravity\.mjs`/.test(read('docs/compatibility.md')),
   'docs/compatibility.md');
 
-check('P3 the payload mirror of the opencode plugin is byte-identical',
-  read('.opencode/plugins/tna-gate/index.js') === read('skills/meta/setup-tna/.opencode/plugins/tna-gate/index.js'));
+check('P3 the opencode plugin entry exists without a bundled skill payload',
+  existsSync(join(root, '.opencode/plugins/tna-gate/index.js')) && !existsSync(join(root, 'skills')));
 
 const developerLocalCheckout = /projects['",\s\/\\]+trust-no-agent/;
 for (const rel of [

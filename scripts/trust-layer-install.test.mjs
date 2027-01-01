@@ -233,9 +233,10 @@ const temps = [];
     copyFileSync(join(ROOT, f), join(rootNoSkills, f));
     copyFileSync(join(ROOT, 'trust-layer', f), join(rootNoSkills, 'trust-layer', f));
   }
+  copyFileSync(join(ROOT, 'trust-layer', 'overlay-anchors.json'), join(rootNoSkills, 'trust-layer', 'overlay-anchors.json'));
   const v = run([join(rootNoSkills, 'scripts', 'validate.mjs')], { cwd: rootNoSkills, home: fresh('tl-validate-home-') });
   check('AC1 validate exits 0 with no skills/ directory present',
-    v.status === 0 && /trust-layer core validated \(no bundled skills\)/.test(v.stdout),
+    v.status === 0 && /trust-layer core validated.*0 skills/i.test(v.stdout),
     `exit=${v.status} out=${(v.stdout + v.stderr).slice(-500)}`);
   writeFileSync(join(rootNoSkills, 'trust-layer', 'AGENTS.md'),
     readFileSync(join(rootNoSkills, 'trust-layer', 'AGENTS.md'), 'utf8') + '\n`ghost-skill`\n');

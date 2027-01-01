@@ -43,7 +43,7 @@ function run(node, args, { cwd, home }) {
   return { status: r.status, out: `${r.stdout ?? ''}\n${r.stderr ?? ''}` };
 }
 
-const nested = (cache) => join(cache, '.agents', 'skills', 'setup-tna');
+const nested = (cache) => cache;
 const pluginDest = (proj) => join(proj, '.opencode', 'plugins', 'tna-gate');
 
 function opencodeAdopter(tmp) {
@@ -63,8 +63,13 @@ const tmp = mkdtempSync(join(tmpdir(), 'tna-ocrefresh-'));
 try {
   const cacheNew = join(tmp, 'cache-new');
   const cacheOld = join(tmp, 'cache-old');
-  cpSync(join(ROOT, 'plugin'), cacheNew, { recursive: true });
-  cpSync(join(ROOT, 'plugin'), cacheOld, { recursive: true });
+  for (const cache of [cacheNew, cacheOld]) {
+    mkdirSync(cache, { recursive: true });
+    for (const rel of ['scripts', 'plugin', 'veto-hooks', 'trust-layer', '.opencode', '.claude', '.claude-plugin', 'AGENTS.md', 'WORKFLOW.md']) {
+      if (existsSync(join(ROOT, rel))) cpSync(join(ROOT, rel), join(cache, rel), { recursive: true });
+    }
+    cpSync(join(ROOT, 'plugin', 'plugin.json'), join(cache, 'plugin.json'));
+  }
   appendFileSync(join(nested(cacheOld), '.opencode', 'plugins', 'tna-gate', 'tna-gate.mjs'), '\n// fixture-old-bytes\n');
 
   const { proj, home } = adopterFixture();

@@ -222,7 +222,7 @@ check('orchestrator-brief keeps the pretool mode argument', TARGETS['orchestrato
 check('roast-first resolves the TNA plugin script before project scripts',
   TARGETS['roast-first']?.argv?.[1] === join(ROOT, 'plugin', 'scripts', 'roast-first.mjs'),
   `argv=${JSON.stringify(TARGETS['roast-first']?.argv)}`);
-for (const name of ['orchestrator-brief', 'roast-first', 'gate-hook', 'sentinel', 'impeccable', 'task-state', 'restore', 'local-guard', 'reinject']) {
+for (const name of ['orchestrator-brief', 'roast-first', 'gate-hook', 'sentinel', 'impeccable', 'task-state', 'restore', 'reinject']) {
   check(`target registered: ${name}`, Boolean(TARGETS[name]));
 }
 
@@ -263,7 +263,7 @@ try {
 
   // Interpreters exit 2 on a missing script and Devin reads exit 2 as a veto,
   // so an absent project target must be skipped, never spawned.
-  for (const target of ['restore', 'sentinel', 'task-state', 'impeccable', 'local-guard']) {
+  for (const target of ['restore', 'sentinel', 'task-state', 'impeccable']) {
     const r = run(target, { hook_event_name: 'PreToolUse', tool_name: 'exec', tool_input: { command: 'ls' } }, { cwd: project });
     check(`missing project target fails open: ${target}`, r.status === 0 && !r.stdout.includes('block'),
       `status=${r.status} out=${r.stdout.slice(0, 120)}`);

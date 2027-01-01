@@ -158,7 +158,6 @@ export const TARGETS = Object.freeze({
   },
   'task-state': { argv: [process.execPath, join(PROJECT, 'scripts', 'task-state-guard.mjs')], stdin: 'none' },
   'restore': { argv: [SH_EXE, join(PROJECT, 'scripts', 'restore-tooling.sh')], stdin: 'none' },
-  'local-guard': { argv: [PYTHON_EXE, join(PROJECT, '.devin', 'scripts', 'local-guard.py')], stdin: 'payload' },
 });
 
 function runTarget(target, rawStdin) {

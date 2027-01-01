@@ -28,7 +28,8 @@ purge is preserved in [docs/archive/CHANGELOG-upstream.md](docs/archive/CHANGELO
   its fail-first test reject stale skill-bundle claims, stale skill counts,
   legacy chat onboarding, deleted skill-only tooling references, and local
   paths across active docs, site, workflow templates, manifests, and eval
-  guides.
+  guides. It also scans every tracked file for private local paths and private
+  adopter or hook identifiers.
 
 ### Changed
 
@@ -60,8 +61,10 @@ purge is preserved in [docs/archive/CHANGELOG-upstream.md](docs/archive/CHANGELO
 - **Doctor behavior probes.** Readiness now probes a real irreversible-action
   veto, the evidence-to-receipt commit path, all five prompt inline fallbacks,
   consent off/on behavior, and ledger overwrite rejection.
-- **Active docs contain no private local paths.** Proof records and fixtures use
-  generic paths instead of maintainer machine paths or private workspace names.
+- **Tracked files contain no private local paths.** Archived proof records,
+  source comments, fixtures, and generated mirrors use generic paths and sample
+  names instead of maintainer machine paths or private workspace identifiers;
+  the decoupling gate scans every tracked file for those markers.
 
 ### Security
 

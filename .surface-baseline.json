@@ -1,10 +1,10 @@
 {
   "scripts": 128,
-  "lines": 27243,
+  "lines": 27300,
   "updated": "2027-01-01",
-  "reason": "Ticket 4 active-surface decoupling scanner enforces zero-skill claims across docs, site, manifests, workflows, and eval guides",
-  "offset": "Ticket 3 purge already removed deleted skill-only scripts and payload modules (surface remains far below the pre-purge baseline); this adds one scanner script and its test with no other new gate module",
-  "signoff": "owner (approved 4-slice trust-layer purge plan; Ticket 4 baseline re-pin)",
+  "reason": "Follow-up cleanup: decoupling gate now scans all tracked files for private/local references and private adopter or hook identifiers.",
+  "offset": "No new gate scripts (+0); +57 lines are the fail-first D7-D10 tests and tracked-file private-work scan inside the existing scanner/test pair. Private identifiers were removed from source, fixtures, generated mirrors, and archive without adding code.",
+  "signoff": "owner (approved follow-up private/local cleanup slice for local commit)",
   "history": [
     {
       "date": "2026-12-27",
@@ -311,6 +311,20 @@
       "reason": "Ticket 4 active-surface decoupling scanner enforces zero-skill claims across docs, site, manifests, workflows, and eval guides",
       "offset": "Ticket 3 purge already removed deleted skill-only scripts and payload modules (surface remains far below the pre-purge baseline); this adds one scanner script and its test with no other new gate module",
       "signoff": "owner (approved 4-slice trust-layer purge plan; Ticket 4 baseline re-pin)"
+    },
+    {
+      "date": "2027-01-01",
+      "from": {
+        "scripts": 128,
+        "lines": 27243
+      },
+      "to": {
+        "scripts": 128,
+        "lines": 27300
+      },
+      "reason": "Follow-up cleanup: decoupling gate now scans all tracked files for private/local references and private adopter or hook identifiers.",
+      "offset": "No new gate scripts (+0); +57 lines are the fail-first D7-D10 tests and tracked-file private-work scan inside the existing scanner/test pair. Private identifiers were removed from source, fixtures, generated mirrors, and archive without adding code.",
+      "signoff": "owner (approved follow-up private/local cleanup slice for local commit)"
     }
   ]
 }

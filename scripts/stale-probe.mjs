@@ -30,7 +30,7 @@
  *
  *   Execution is opt-in (roast 2026-10-13 security fix): `Probe:` lines are
  *   agent-authored text, and executing agent-authored commands is an
- *   irreversible action class — the local / Iron-Law-4 rule this repo applies
+ *   irreversible action class — the human authorization / Iron-Law-4 rule this repo applies
  *   everywhere else. The DEFAULT run parses and reports only; a stale probed
  *   lesson then classifies `unverifiable` (cannot gate — ragu = blokir) with
  *   a hint to re-run with `--allow-exec`, the human's per-invocation sign-off.

@@ -1763,9 +1763,9 @@ Verified: pre-commit suite green on every commit (4 themed commits + merge),
 
 ### Fixed
 
-- `docs/local-vs-tna-gates.md` comparison table corrected against source
-  before publication (a draft claim that TNA vetoes `git reset --hard`
-  was false — the patterns are commit/push/publish/rm -rf only).
+- Gate comparison table corrected against source before publication (a draft
+  claim that TNA vetoes `git reset --hard` was false — the patterns are
+  commit/push/publish/rm -rf only).
 
 ## [0.1.34] - 2026-10-16
 

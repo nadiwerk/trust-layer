@@ -1,16 +1,17 @@
 #!/usr/bin/env node
 /**
- * Ticket 4 decoupling contract.
+ * Decoupling contract for active product surfaces and private-work leakage.
  *
  * Active docs/site/manifests/evals may not claim a bundled skill catalog,
  * stale skill counts, setup-tna onboarding, deleted skill-only tooling, or
- * private/local paths. Historical prose stays under docs/archive or docs/specs.
+ * private/local paths. Historical skill wording may stay under docs/archive
+ * or docs/specs; private/local references are forbidden in every tracked file.
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scanDecoupling } from './trust-layer-decoupling.mjs';
+import { scanDecoupling, scanPrivateWork } from './trust-layer-decoupling.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 let failures = 0;
@@ -41,6 +42,39 @@ check('D4 opencode gate no longer carries a skill restore snapshot path',
   const stale = scanDecoupling(dir);
   check('D6 stale claim is rejected by label', stale.violations.some((v) => v.label === 'setup-tna onboarding')
     && stale.violations.some((v) => v.label === 'stale skill count'), JSON.stringify(stale.violations));
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// Private/local work is forbidden across every tracked file, including archive,
+// comments, generated mirrors, and tests — not only active product docs.
+{
+  const tracked = scanPrivateWork(ROOT);
+  check('D7 private-work scan is non-vacuous and covers archive and source files',
+    tracked.files.length >= 100
+      && tracked.files.includes('.gitattributes')
+      && tracked.files.includes('scripts/gate-hook.mjs')
+      && tracked.files.some((f) => f.startsWith('docs/archive/')),
+    `files=${tracked.files.length}`);
+  check('D8 tracked files carry zero private/local references',
+    tracked.violations.length === 0,
+    tracked.violations.slice(0, 12).map((v) => `${v.file}:${v.line} [${v.label}]`).join(' | '));
+}
+{
+  const dir = mkdtempSync(join(tmpdir(), 'tna-private-'));
+  mkdirSync(join(dir, 'docs', 'archive'), { recursive: true });
+  mkdirSync(join(dir, 'scripts'), { recursive: true });
+  writeFileSync(join(dir, 'README.md'), '# clean\nC:\\\\Users\\\\<user>\\\\project\n/home/user/project\n');
+  writeFileSync(join(dir, 'scripts', 'note.mjs'), '// sample-app fixture\nexport const x = 1;\n');
+  const clean = scanPrivateWork(dir);
+  check('D9 generic placeholders and sample project names pass private-work scan',
+    clean.violations.length === 0 && clean.files.length === 2, JSON.stringify(clean));
+  writeFileSync(join(dir, 'docs', 'archive', 'old.md'), 'Target: C:\\\\Users\\\\' + ['Len', 'ovo'].join('') + '\\\\proj\n');
+  writeFileSync(join(dir, 'scripts', 'note.mjs'), '// measured on ' + ['ads', '-tracker'].join('') + '\n');
+  const dirty = scanPrivateWork(dir);
+  check('D10 private-work scan rejects local user paths and private adopter identifiers',
+    dirty.violations.some((v) => v.label === 'local or private path')
+      && dirty.violations.some((v) => v.label === 'private adopter or hook identifier'),
+    JSON.stringify(dirty.violations));
   rmSync(dir, { recursive: true, force: true });
 }
 

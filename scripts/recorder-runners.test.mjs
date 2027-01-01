@@ -157,7 +157,7 @@ function record(command, response = { stdout: 'passed', exitCode: 0 }) {
 // (crediting either dir would be the laundering hole F7 closed). The `&&`
 // form is the provable spelling: the resolved dest owns the evidence.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-sample-app-'));
+  const dir = mkdtempSync(join(tmpdir(), 'tna-recorder-scenario-'));
   const project = join(dir, 'sample-app');
   mkdirSync(project);
   const semicolon = `cd ${project}; npx vitest run --config vitest.db-heavy.config.ts src/test/db-heavy/import-replace-owner-only.test.ts`;

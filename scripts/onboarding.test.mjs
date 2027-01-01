@@ -223,7 +223,7 @@ const put = (root, name, text) => {
   // in the enforcer).
   const src = readFileSync(ONBOARD, 'utf8');
   check('E7 the onboarding module names no external product in its strings',
-    !/typesafe/i.test(src) && !/\bjev\b/i.test(src), 'external product name found in onboarding.mjs');
+    !/typesafe/i.test(src), 'external product name found in onboarding.mjs');
 
   // ---- E8. Bare --refresh on a stamped tree routes to the install path ----
   // Origin 2026-11-02 (measured): the "refresh on a stamped tree" branch lived

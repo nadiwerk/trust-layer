@@ -9,8 +9,8 @@ node_modules/
 # Scratch / local state
 .trust/
 *.local
-# The local seam files (stack-select.local.mjs et al.) end in .mjs, not .local —
-# without this line adopter-only routing config could ride into the committed tree.
+# Adopter-only routing config ends in .mjs, not .local — without this line it
+# could ride into the committed tree.
 *.local.mjs
 .omo/
 .omx/
@@ -28,13 +28,7 @@ scripts/contamination-baseline.json
 .tmp/
 .zcode/
 
-# local hook state â€” written into whatever directory a session runs in, never
-# committed. `.local-hook-errors.log` is already covered by *.log above.
-.local-lane.json
-.local-gated.json
-
-# Harness-local installs (onboarding writes these per machine, like ~/.pi) —
-# the payload under skills/meta/setup-tna/ is the distributable copy.
+# Harness-local installs (the trust-layer CLI writes these per machine).
 .pi/
 .omp/
 .dsh/

@@ -18,7 +18,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SPEC = join(HERE, '..', 'docs', 'specs', 'decision-composition.md');
 // The external product names discussed with the owner during breakpoint. Kept
 // as data so the list can grow without touching the assertion logic.
-const EXTERNAL_NAMES = ['typesafe', 'local'];
+const EXTERNAL_NAMES = ['typesafe'];
 
 let failures = 0;
 const check = (label, cond, detail = '') => {

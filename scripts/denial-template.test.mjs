@@ -20,7 +20,7 @@ const check = (label, cond, detail = '') => {
 
 check('D1 withEscape appends once', withEscape('x').includes(ESCAPE_HATCH) && withEscape(withEscape('x')) === withEscape('x'));
 
-const repo = mkdtempSync(join(tmpdir(), 'tna-denial-'));
+const repo = mkdtempSync(join(tmpdir(), 'trust-layer-denial-'));
 mkdirSync(join(repo, '.trust'), { recursive: true });
 writeFileSync(join(repo, 'AGENTS.md'), '# fixture\n\n```proof-commands\nnode scripts/validate.mjs\n```\n');
 

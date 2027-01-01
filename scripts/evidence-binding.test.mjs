@@ -12,8 +12,8 @@
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { observeAfter, readState } from './tna-gate.mjs';
-import { makeStore } from './tna-store.mjs';
+import { observeAfter, readState } from './trust-layer-gate.mjs';
+import { makeStore } from './trust-layer-store.mjs';
 import { writeEvidence } from './record-test-evidence.mjs';
 import { gitSpawn } from './test-fixtures/hermetic-git.mjs';
 
@@ -22,8 +22,8 @@ const check = (label, cond, detail = '') => {
   if (cond) console.log(`ok - ${label}`);
   else { failures++; console.log(`FAIL - ${label}${detail ? ` :: ${detail}` : ''}`); }
 };
-const freshDir = () => mkdtempSync(join(tmpdir(), 'tna-evidence-'));
-const STATE = join('.trust', 'tna-gate-state.json');
+const freshDir = () => mkdtempSync(join(tmpdir(), 'trust-layer-evidence-'));
+const STATE = join('.trust', 'trust-layer-gate-state.json');
 
 // H1/H2 — the fingerprint is content-bound: a green run survives an old
 // timestamp only while the tree is unchanged, and a content edit stales it

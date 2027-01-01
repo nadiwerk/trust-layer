@@ -15,7 +15,7 @@ import { readOwnershipRegistry, fileResourceKey } from './ownership-registry.mjs
  * tree (the bare form is the exact command the doctor's stale-skills warning
  * tells adopters to run — routing it into the consent flow made the named
  * repair a dead end; measured 2026-11-02, pinned by onboarding.test E8).
- * Also writes .trust/tna-version: doctor C6 reads it and nothing else in the
+ * Also writes .trust/trust-layer-version: doctor C6 reads it and nothing else in the
  * CLI ever did, so a successful refresh left the doctor warning "stale"
  * forever. The orchestration returns this module's receipt for the caller.
  */

@@ -86,7 +86,7 @@ const GOALS = `## Goal: live goal\nStatus: active\nAccepts: x\nScope: src/**\nNe
 }
 
 // --- CLI: absent file fail-open, malformed fail-closed ---
-const dir = mkdtempSync(join(tmpdir(), 'tna-autolint-'));
+const dir = mkdtempSync(join(tmpdir(), 'trust-layer-autolint-'));
 try {
   mkdirSync(join(dir, '.trust'));
   const script = join(process.cwd(), 'scripts', 'automation-lint.mjs');
@@ -99,7 +99,7 @@ try {
 
 // --- CLI: positional path survives --now/--goals flags in any order ---
 {
-  const dir2 = mkdtempSync(join(tmpdir(), 'tna-autolint-args-'));
+  const dir2 = mkdtempSync(join(tmpdir(), 'trust-layer-autolint-args-'));
   try {
     const script = join(process.cwd(), 'scripts', 'automation-lint.mjs');
     const badPath = join(dir2, 'bad-auto.json');

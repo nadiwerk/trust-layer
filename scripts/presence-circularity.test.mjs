@@ -5,20 +5,20 @@
  *
  * Measured live on this machine (2026-12-14, matching the upstream reporter's
  * machine class): ~/.gemini/settings.json exists and its ENTIRE content is
- * TNA-owned hook wiring pointing at ~/.tna/veto-hooks/gemini/hook.mjs; no
+ * Trust Layer-owned hook wiring pointing at ~/.trust-layer/veto-hooks/gemini/hook.mjs; no
  * gemini or agy binary exists anywhere. Yet the readiness matrix counted the
- * file as independent gemini presence — TNA's own install writing the
+ * file as independent gemini presence — Trust Layer's own install writing the
  * evidence that then "proves" the harness. Presence by self-certification is
  * circular: dormant/residue collapses into active, and the matrix demands
  * readiness for a harness that does not exist.
  *
  * Required behavior (the upstream acceptance criterion):
- *   - TNA-owned wiring NEVER self-certifies presence — a config whose whole
- *     meaningful content is TNA hook entries is residue, not evidence.
- *   - Independent content still counts: non-TNA keys, non-TNA hooks, binaries
+ *   - Trust Layer-owned wiring NEVER self-certifies presence — a config whose whole
+ *     meaningful content is Trust Layer hook entries is residue, not evidence.
+ *   - Independent content still counts: non-Trust-Layer keys, non-Trust-Layer hooks, binaries
  *     on PATH — the fix must not overreach (real users stay detected).
  *   - Residue without presence classifies dormant — never an active demand.
- *   - An unparseable config is never TNA's own writing — it is independent.
+ *   - An unparseable config is never Trust Layer's own writing — it is independent.
  *
  * Run: node scripts/presence-circularity.test.mjs
  */
@@ -39,13 +39,13 @@ const check = (label, cond, detail = '') => {
 };
 
 // Build the exact shape installUserLevelFixture writes: the harness config
-// containing ONLY TNA-owned hook entries, plus the residue hook file.
+// containing ONLY Trust Layer-owned hook entries, plus the residue hook file.
 function seedCircularFixture(harness) {
-  const dir = mkdtempSync(join(tmpdir(), `tna-circ-${harness}-`));
+  const dir = mkdtempSync(join(tmpdir(), `trust-layer-circ-${harness}-`));
   const home = join(dir, 'home');
   const proj = join(dir, 'proj');
   mkdirSync(proj, { recursive: true });
-  const hookPath = join(home, '.tna', 'veto-hooks', harness, 'hook.mjs');
+  const hookPath = join(home, '.trust-layer', 'veto-hooks', harness, 'hook.mjs');
   mkdirSync(dirname(hookPath), { recursive: true });
   writeFileSync(hookPath, '// residue\n');
   const file = harness === 'devin'
@@ -83,23 +83,23 @@ function evaluate(fx, harness, binDir = null) {
 }
 
 for (const harness of ['gemini', 'antigravity', 'devin']) {
-  // P1 — the upstream shape: pure TNA wiring + no binary => NOT present, dormant row.
+  // P1 — the upstream shape: pure Trust Layer wiring + no binary => NOT present, dormant row.
   {
     const fx = seedCircularFixture(harness);
     const entry = evaluate(fx, harness);
-    check(`${harness} P1 pure TNA-owned wiring never self-certifies presence — the row is dormant, not active`,
+    check(`${harness} P1 pure Trust Layer-owned wiring never self-certifies presence — the row is dormant, not active`,
       entry?.dormant === true, JSON.stringify(entry ?? 'no row').slice(0, 200));
     rmSync(fx.dir, { recursive: true, force: true });
   }
 
-  // P2 — control: one non-TNA key in the same file is independent evidence.
+  // P2 — control: one non-Trust-Layer key in the same file is independent evidence.
   {
     const fx = seedCircularFixture(harness);
     const cfg = JSON.parse(readFileSync(fx.file, 'utf8'));
     cfg.__user_setting = 'independent-content';
     writeFileSync(fx.file, JSON.stringify(cfg, null, 2) + '\n');
     const entry = evaluate(fx, harness);
-    check(`${harness} P2 control: non-TNA content in the config is real presence evidence — no overreach`,
+    check(`${harness} P2 control: non-Trust-Layer content in the config is real presence evidence — no overreach`,
       entry && entry.dormant === false, JSON.stringify(entry ?? 'no row').slice(0, 200));
     rmSync(fx.dir, { recursive: true, force: true });
   }
@@ -127,8 +127,8 @@ for (const harness of ['gemini', 'antigravity', 'devin']) {
   }
 
   // P4a — the undo-shaped residue: hooks arrays stripped empty, exactly what
-  // TNA's undo writes after removing its entries. Indistinguishable from
-  // TNA authorship, so it must not certify presence.
+  // Trust Layer's undo writes after removing its entries. Indistinguishable from
+  // Trust Layer authorship, so it must not certify presence.
   {
     const fx = seedCircularFixture(harness);
     writeFileSync(fx.file, JSON.stringify({ hooks: { BeforeTool: [], AfterTool: [], SessionStart: [] } }) + '\n');
@@ -138,7 +138,7 @@ for (const harness of ['gemini', 'antigravity', 'devin']) {
     rmSync(fx.dir, { recursive: true, force: true });
   }
 
-  // P4b — control: a bare empty object is never TNA-authored (install writes
+  // P4b — control: a bare empty object is never Trust Layer-authored (install writes
   // merged entries, undo preserves shape) — its existence implies foreign
   // origin. Weak evidence, but independent: no overreach.
   {
@@ -150,13 +150,13 @@ for (const harness of ['gemini', 'antigravity', 'devin']) {
     rmSync(fx.dir, { recursive: true, force: true });
   }
 
-  // P5 — a config TNA never could have written (corrupt JSON) is independent:
+  // P5 — a config Trust Layer never could have written (corrupt JSON) is independent:
   // residue analysis can never claim it, so presence evidence stands.
   {
     const fx = seedCircularFixture(harness);
     writeFileSync(fx.file, '{ this is not json ');
     const entry = evaluate(fx, harness);
-    check(`${harness} P5 an unparseable config is independent evidence — TNA never writes corrupt files`,
+    check(`${harness} P5 an unparseable config is independent evidence — Trust Layer never writes corrupt files`,
       entry && entry.dormant === false, JSON.stringify(entry ?? 'no row').slice(0, 200));
     rmSync(fx.dir, { recursive: true, force: true });
   }

@@ -5,7 +5,7 @@
  * WHY THIS EXISTS
  * ---------------
  * The receipt layer only binds work whose newest ledger entry carries a valid
- * TNA-shaped receipt — a shape no foreign workflow
+ * Trust Layer-shaped receipt — a shape no foreign workflow
  * ever produces. Hand-writing the shape is friction measured in
  * minutes per commit; skipping it meant the honesty layer never engaged at
  * all. This bridge makes compliance one command:
@@ -68,7 +68,7 @@ async function main() {
 
   const { resolveGateCommands, validateReceipt, repoGateCommands } = await import('./receipt-enforcement.mjs');
   const { renderReceipt } = await import('./receipt-contract.mjs');
-  const { recordedTestRun } = await import('./tna-gate.mjs');
+  const { recordedTestRun } = await import('./trust-layer-gate.mjs');
   const { writeEvidence } = await import('./record-test-evidence.mjs');
 
   const resolved = resolveGateCommands({ root: args.root });

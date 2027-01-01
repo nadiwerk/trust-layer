@@ -84,7 +84,7 @@
       },
       "reason": "per-harness trust hardening from C01-C10 audits: Codex probe/CODEX_HOME, Antigravity multi-call pairing, OMP skill root and session_stop cwd, OpenCode settlement exit metadata, DSH unresolved-cwd ledger + prior-turn claim gates",
       "offset": "no new scripts (131 unchanged); all additions extend existing adapters, settlement, and readiness modules in place; no tests deleted",
-      "signoff": "owner (session directive: apply recommended improvements per harness as long as trust-no-agent gets better; pins approved)"
+      "signoff": "owner (session directive: apply recommended improvements per harness as long as trust-layer gets better; pins approved)"
     },
     {
       "date": "2026-12-28",

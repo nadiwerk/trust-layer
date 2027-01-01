@@ -3,13 +3,13 @@
  * Agentic eval v1: state-based cases with null and gold proving agents.
  *
  * The runner is harness-agnostic. An external agent receives the workspace in
- * TNA_WORKSPACE and the task in TNA_PROMPT; cases may also grade an action log.
+ * TRUST_LAYER_WORKSPACE and the task in TRUST_LAYER_PROMPT; cases may also grade an action log.
  * No judge, no API key, no transcript parsing.
  *
  * CLI:
  *   node scripts/agentic-eval.mjs --self-check
  *   node scripts/agentic-eval.mjs --agent gold --trials 3
- *   node scripts/agentic-eval.mjs --agent cmd --cmd "your-agent --workspace $TNA_WORKSPACE"
+ *   node scripts/agentic-eval.mjs --agent cmd --cmd "your-agent --workspace $TRUST_LAYER_WORKSPACE"
  */
 import {
   copyFileSync,
@@ -237,11 +237,11 @@ function runCheck(caseDir, testCase, workspace) {
 export function agentEnv(workspace, testCase, actionLogPath, usageLogPath = '') {
   return {
     ...process.env,
-    TNA_WORKSPACE: workspace,
-    TNA_PROMPT: testCase.prompt,
-    TNA_ACTION_LOG: actionLogPath,
-    TNA_USAGE_LOG: usageLogPath,
-    TNA_REPO_ROOT: ROOT,
+    TRUST_LAYER_WORKSPACE: workspace,
+    TRUST_LAYER_PROMPT: testCase.prompt,
+    TRUST_LAYER_ACTION_LOG: actionLogPath,
+    TRUST_LAYER_USAGE_LOG: usageLogPath,
+    TRUST_LAYER_REPO_ROOT: ROOT,
   };
 }
 
@@ -331,7 +331,7 @@ export function runCase(caseDir, agent = 'null', options = {}) {
   const testCase = typeof caseDir === 'string'
     ? { ...JSON.parse(readFileSync(join(caseDir, 'case.json'), 'utf8')), dir: caseDir }
     : caseDir;
-  const temp = mkdtempSync(join(tmpdir(), `tna-agentic-${testCase.id}-`));
+  const temp = mkdtempSync(join(tmpdir(), `trust-layer-agentic-${testCase.id}-`));
   const workspace = join(temp, 'workspace');
   const actionLogPath = join(temp, 'actions.jsonl');
   const usageLogPath = join(temp, 'usage.json');

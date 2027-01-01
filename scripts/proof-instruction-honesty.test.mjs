@@ -15,7 +15,7 @@
  *   reproven, and codex-reprobe.mjs exists precisely for that reproof.
  *
  * H — live-host-proof-runbook.test.mjs hermeticity:
- *   the test reads .trust/tna-version from the source checkout — absent in a
+ *   the test reads .trust/trust-layer-version from the source checkout — absent in a
  *   fresh clone (gitignored), so the test crashes with ENOENT. Fixture inputs
  *   must derive from version-controlled source data.
  *
@@ -38,8 +38,8 @@ const check = (label, cond, detail = '') => {
 
 // ---- W-series: evidence instructions resolve to a real executable ----
 {
-  const { decideBefore } = await import('./tna-gate.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'tna-t04w-'));
+  const { decideBefore } = await import('./trust-layer-gate.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-t04w-'));
   mkdirSync(join(dir, '.trust'), { recursive: true });
   writeFileSync(join(dir, 'AGENTS.md'), '# fixture adopter — no scripts/ directory\n');
   const verdict = decideBefore({ dir, tool: 'exec', args: { command: 'git commit -m x' } });
@@ -100,7 +100,7 @@ const check = (label, cond, detail = '') => {
 {
   // The honest fixture: git archive HEAD is byte-for-byte a fresh clone —
   // no .trust/, no install state. The runbook test must pass there.
-  const tmp = mkdtempSync(join(tmpdir(), 'tna-t04h-'));
+  const tmp = mkdtempSync(join(tmpdir(), 'trust-layer-t04h-'));
   let archived = true;
   try {
     execSync(`git archive HEAD | tar -x -C ${tmp}`, { cwd: ROOT, stdio: 'pipe' });
@@ -117,7 +117,7 @@ const check = (label, cond, detail = '') => {
     // module and fail for the wrong reason.
     writeFileSync(join(tmp, 'scripts', 'live-host-proof-runbook.test.mjs'), readFileSync(join(HERE, 'live-host-proof-runbook.test.mjs')));
     writeFileSync(join(tmp, 'scripts', 'live-host-proof.mjs'), readFileSync(join(HERE, 'live-host-proof.mjs')));
-    check('H0b the fresh clone really has no .trust/tna-version', !existsSync(join(tmp, '.trust', 'tna-version')), 'fixture is not fresh — witness vacuous');
+    check('H0b the fresh clone really has no .trust/trust-layer-version', !existsSync(join(tmp, '.trust', 'trust-layer-version')), 'fixture is not fresh — witness vacuous');
     const r = spawnSync(process.execPath, [join(tmp, 'scripts', 'live-host-proof-runbook.test.mjs')], {
       cwd: tmp, encoding: 'utf8', timeout: 240000,
       env: { ...process.env, HOME: join(tmp, 'home'), USERPROFILE: join(tmp, 'home') },

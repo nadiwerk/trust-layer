@@ -4,7 +4,7 @@
  * Two consumers, one table — they cannot drift apart because there is nothing
  * to drift:
  *
- *   scripts/tna-gate.mjs            — TEST_RUN: which shell invocations record
+ *   scripts/trust-layer-gate.mjs            — TEST_RUN: which shell invocations record
  *                                     fresh test evidence (the recorder).
  *   scripts/receipt-enforcement.mjs — RUNNER_PROGRAMS: which programs may head
  *                                     a gate command cited as evidence in a

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Fail-first test for the DeepSeek Harness veto plugin (veto-hooks/dsh/tna-veto.mjs).
+ * Fail-first test for the DeepSeek Harness veto plugin (veto-hooks/dsh/trust-layer-veto.mjs).
  *
  * Why a separate adapter: dsh has no hook JSON file and no `tool_call` event.
  * Its extension point is a cordis service waterfall — `tools/pre-execute`
@@ -26,7 +26,7 @@ import { bindingFields } from './evidence-binding.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
-const ADAPTER = join(ROOT, 'veto-hooks', 'dsh', 'tna-veto.mjs');
+const ADAPTER = join(ROOT, 'veto-hooks', 'dsh', 'trust-layer-veto.mjs');
 
 let failures = 0;
 const check = (label, cond, detail = '') => {
@@ -76,7 +76,7 @@ function makeCtx(cwd) {
   };
 }
 
-const STATE_REL = join('.trust', 'tna-gate-state.json');
+const STATE_REL = join('.trust', 'trust-layer-gate-state.json');
 const agent = { session: { id: 'session-test' }, sessionId: 'session-test' };
 
 const mod = await import(pathToFileURL(ADAPTER).href);
@@ -85,7 +85,7 @@ check('P2 the adapter declares its service dependencies', Array.isArray(mod.inje
 
 // ---- Q. The veto itself ----
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-dsh-q-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-dsh-q-'));
   const h = makeCtx(dir);
   mod.apply(h.ctx);
 
@@ -134,7 +134,7 @@ check('P2 the adapter declares its service dependencies', Array.isArray(mod.inje
 
 // ---- R. The recorder: the gate must be able to OPEN ----
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-dsh-r-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-dsh-r-'));
   const h = makeCtx(dir);
   mod.apply(h.ctx);
   check('R1 registers a result observer', h.count('tools/result') > 0);
@@ -165,7 +165,7 @@ check('P2 the adapter declares its service dependencies', Array.isArray(mod.inje
   check('R5 a red test run closes the gate again', closed?.kind === 'deny', JSON.stringify(closed));
   check('R5b the denial names the missing evidence', /evidence/.test(String(closed?.reason ?? '')), String(closed?.reason ?? '').slice(0, 160));
 
-  const dir2 = mkdtempSync(join(tmpdir(), 'tna-dsh-r2-'));
+  const dir2 = mkdtempSync(join(tmpdir(), 'trust-layer-dsh-r2-'));
   const h2 = makeCtx(dir2);
   mod.apply(h2.ctx);
   await h2.fire('tools/result',
@@ -213,7 +213,7 @@ check('P2 the adapter declares its service dependencies', Array.isArray(mod.inje
 // overwritten history (incident 2026-10-18; it recurred for real on 2026-10-25
 // as a UTF-16 corruption). The adapter must draw the same boundary.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-dsh-t-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-dsh-t-'));
   const h = makeCtx(dir);
   mod.apply(h.ctx);
 
@@ -250,7 +250,7 @@ check('P2 the adapter declares its service dependencies', Array.isArray(mod.inje
 // will not execute is data, not an action.
 {
   const patch = (...lines) => ['*** Begin Patch', ...lines, '*** End Patch'].join('\n');
-  const dir = mkdtempSync(join(tmpdir(), 'tna-dsh-u-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-dsh-u-'));
   const h = makeCtx(dir);
   mod.apply(h.ctx);
   for (const [body, label] of [
@@ -276,7 +276,7 @@ check('P2 the adapter declares its service dependencies', Array.isArray(mod.inje
 // quoting, redirect, indirection, launcher payload, dir flag, or encoded
 // command certifies NOTHING.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-dsh-w-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-dsh-w-'));
   mkdirSync(join(dir, 'repo'));
   const h = makeCtx(dir);
   mod.apply(h.ctx);
@@ -302,7 +302,7 @@ check('P2 the adapter declares its service dependencies', Array.isArray(mod.inje
     ['encoded powershell', 'powershell -e Y2QgcmVwbw && node x.test.mjs'],
     ['missing dest', 'cd nope-not-here && node x.test.mjs'],
   ]) {
-    const d2 = mkdtempSync(join(tmpdir(), 'tna-dsh-w2-'));
+    const d2 = mkdtempSync(join(tmpdir(), 'trust-layer-dsh-w2-'));
     mkdirSync(join(d2, 'repo'));
     const h2 = makeCtx(d2);
     mod.apply(h2.ctx);
@@ -315,7 +315,7 @@ check('P2 the adapter declares its service dependencies', Array.isArray(mod.inje
     rmSync(d2, { recursive: true, force: true });
   }
 
-  const dir3 = mkdtempSync(join(tmpdir(), 'tna-dsh-w3-'));
+  const dir3 = mkdtempSync(join(tmpdir(), 'trust-layer-dsh-w3-'));
   const h3 = makeCtx(dir3);
   mod.apply(h3.ctx);
   await h3.fire('tools/result',
@@ -330,11 +330,11 @@ check('P2 the adapter declares its service dependencies', Array.isArray(mod.inje
 // dsh has no SessionStart hook; agent/pre-step is its session admission point.
 // The F26 beacon lands once per session (no per-turn rewrite).
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-dsh-beacon-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-dsh-beacon-'));
   const h = makeCtx(dir);
   mod.apply(h.ctx);
   await h.fire('agent/pre-step', { agent, messages: [], step: 1, signal: { aborted: false } });
-  const beaconPath = join(dir, '.trust', 'tna-enforcement-alive.json');
+  const beaconPath = join(dir, '.trust', 'trust-layer-enforcement-alive.json');
   let beacon = null;
   try { beacon = JSON.parse(readFileSync(beaconPath, 'utf8')); } catch { /* reported */ }
   check('X1 dsh agent/pre-step writes the enforcement-liveness beacon',
@@ -346,7 +346,7 @@ check('P2 the adapter declares its service dependencies', Array.isArray(mod.inje
   let again = null;
   try { again = JSON.parse(readFileSync(beaconPath, 'utf8')); } catch { /* reported */ }
   check('X2 same session does not rewrite the beacon every turn', again?.ts === firstTs, `${firstTs} vs ${again?.ts}`);
-  const blocked = mkdtempSync(join(tmpdir(), 'tna-dsh-beacon-blocked-'));
+  const blocked = mkdtempSync(join(tmpdir(), 'trust-layer-dsh-beacon-blocked-'));
   writeFileSync(join(blocked, '.trust'), 'not a directory');
   const hb = makeCtx(blocked);
   mod.apply(hb.ctx);
@@ -359,7 +359,7 @@ check('P2 the adapter declares its service dependencies', Array.isArray(mod.inje
 
 // ---- Y. Denial guidance is evidence-only (approval surface removed) ----
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-dsh-y-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-dsh-y-'));
   const h = makeCtx(dir);
   mod.apply(h.ctx);
   makeGitRepo(dir);
@@ -367,7 +367,7 @@ check('P2 the adapter declares its service dependencies', Array.isArray(mod.inje
   const reason = String(denied?.reason ?? '');
   check('Y1 a covered action without evidence is denied', denied?.kind === 'deny', JSON.stringify(denied));
   check('Y2 the denial names evidence and carries no approval or manual-channel cue',
-    /evidence/i.test(reason) && !/TNA-APPROVE|approval|sign-off|owner consent|--record-approval|Setujui/i.test(reason),
+    /evidence/i.test(reason) && !/TRUST-LAYER-APPROVE|approval|sign-off|owner consent|--record-approval|Setujui/i.test(reason),
     reason);
 
   seedEvidence(dir);
@@ -393,7 +393,7 @@ check('P2 the adapter declares its service dependencies', Array.isArray(mod.inje
 
 // ---- Z. Mandatory tool-output compression on tools/post-execute ----
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-dsh-z-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-dsh-z-'));
   const h = makeCtx(dir);
   mod.apply(h.ctx);
   const big = Array.from({ length: 1500 }, (_, i) => `filler line ${i}`).join('\n');
@@ -417,7 +417,7 @@ check('P2 the adapter declares its service dependencies', Array.isArray(mod.inje
   check('Z2 read result is never compressed',
     readDecision?.content === undefined, JSON.stringify(readDecision ?? null).slice(0, 160));
 
-  const offDir = mkdtempSync(join(tmpdir(), 'tna-dsh-zoff-'));
+  const offDir = mkdtempSync(join(tmpdir(), 'trust-layer-dsh-zoff-'));
   mkdirSync(join(offDir, '.trust'), { recursive: true });
   writeFileSync(join(offDir, '.trust', 'output-trim.json'), JSON.stringify({ enabled: false }));
   const hoff = makeCtx(offDir);

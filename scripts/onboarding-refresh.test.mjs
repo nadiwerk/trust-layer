@@ -9,14 +9,14 @@
  *
  *   1. NO UPDATE PATH. Onboarding skips a destination that already exists
  *      ("left untouched"). So when the framework ships a new adapter, an old
- *      install never receives it — measured: `~/.pi/agent/extensions/tna-discipline.ts`
- *      and `~/.omp/agent/hooks/pre/tna-discipline.ts` both DIFFER from the repo
+ *      install never receives it — measured: `~/.pi/agent/extensions/trust-layer-discipline.ts`
+ *      and `~/.omp/agent/hooks/pre/trust-layer-discipline.ts` both DIFFER from the repo
  *      canonical copy, and nothing tells the operator. A copy-once install with
  *      no reconciliation is how a stale veto keeps reporting green.
  *   2. NO DRIFT VISIBILITY. Even without overwriting, the installer said nothing
  *      about the difference, so "hooks: consented" read as "hooks current".
  *   3. NO SKILLS. `onboarding.mjs` copied zero skill directories, so "one
- *      command installs TNA" was true for hooks only; the 12 skills stayed a
+ *      command installs Trust Layer" was true for hooks only; the 12 skills stayed a
  *      manual `cp -r` in the docs.
  *
  * This test pins the contract:
@@ -66,32 +66,32 @@ function onboard(dir, harnessDir, answers, extraArgs = []) {
   return { status: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }
 
-const ALL = { components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] };
+const ALL = { components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] };
 
 // ---- AC1. --refresh reconciles a drifted adapter (the update path) ----
 // The exact failure measured on this machine: an installed discipline adapter
 // that differs from the shipped one and is silently kept forever.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-refresh-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-refresh-'));
   const ext = join(dir, '.pi', 'extensions');
   mkdirSync(ext, { recursive: true });
-  writeFileSync(join(ext, 'tna-veto.ts'), '// STALE ADAPTER FROM AN OLD RELEASE\n');
+  writeFileSync(join(ext, 'trust-layer-veto.ts'), '// STALE ADAPTER FROM AN OLD RELEASE\n');
 
   const r = onboard(dir, '.pi', ALL, ['--refresh', '--adopt-legacy-adapters']);
-  const canonical = readFileSync(join(ROOT, 'veto-hooks', 'pi', 'tna-veto.ts'));
-  const installed = readFileSync(join(ext, 'tna-veto.ts'));
+  const canonical = readFileSync(join(ROOT, 'veto-hooks', 'pi', 'trust-layer-veto.ts'));
+  const installed = readFileSync(join(ext, 'trust-layer-veto.ts'));
 
   check('AC1a --refresh exits 0', r.status === 0, r.out.slice(-400));
   check('AC1b the stale adapter is replaced by the shipped copy',
     installed.equals(canonical), `installed ${sha(installed).slice(0, 12)} vs canonical ${sha(canonical).slice(0, 12)}`);
   check('AC1c the receipt names the refresh, not "left untouched"',
-    /refresh/i.test(r.out) && !/tna-veto\.ts.*left untouched/i.test(r.out), r.out.slice(-600));
+    /refresh/i.test(r.out) && !/trust-layer-veto\.ts.*left untouched/i.test(r.out), r.out.slice(-600));
 
   // The stamp records the content hash of what it wrote — doctor's only way to
   // notice drift later without guessing which file was current.
   const stamp = JSON.parse(readFileSync(join(dir, '.trust', 'onboarding.json'), 'utf8'));
   const hashes = stamp.did && stamp.did.adapterHashes ? stamp.did.adapterHashes : {};
-  const recorded = Object.entries(hashes).find(([p]) => p.endsWith('tna-veto.ts'));
+  const recorded = Object.entries(hashes).find(([p]) => p.endsWith('trust-layer-veto.ts'));
   check('AC1d the stamp records the adapter content hash',
     Boolean(recorded) && recorded[1] === sha(canonical), JSON.stringify(hashes).slice(0, 300));
 
@@ -100,14 +100,14 @@ const ALL = { components: { floor: true, hooks: true, overlays: false, evidenceG
 
 // ---- AC1e. An unregistered legacy adapter is preserved unless explicitly adopted ----
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-refresh-unregistered-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-refresh-unregistered-'));
   const ext = join(dir, '.pi', 'extensions');
   mkdirSync(ext, { recursive: true });
-  writeFileSync(join(ext, 'tna-veto.ts'), '// UNREGISTERED LEGACY COPY\n');
+  writeFileSync(join(ext, 'trust-layer-veto.ts'), '// UNREGISTERED LEGACY COPY\n');
 
   const r = onboard(dir, '.pi', ALL, ['--refresh']);
   check('AC1e unregistered legacy adapter is preserved without explicit adoption',
-    readFileSync(join(ext, 'tna-veto.ts'), 'utf8') === '// UNREGISTERED LEGACY COPY\n', r.out.slice(-700));
+    readFileSync(join(ext, 'trust-layer-veto.ts'), 'utf8') === '// UNREGISTERED LEGACY COPY\n', r.out.slice(-700));
   check('AC1f the repair path names --adopt-legacy-adapters',
     /no ownership record/i.test(r.out) && /--adopt-legacy-adapters/.test(r.out), r.out.slice(-900));
   rmSync(dir, { recursive: true, force: true });
@@ -115,19 +115,19 @@ const ALL = { components: { floor: true, hooks: true, overlays: false, evidenceG
 
 // ---- AC1g. A pre-existing custom copy is never laundered into installer ownership ----
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-refresh-launder-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-refresh-launder-'));
   const ext = join(dir, '.pi', 'extensions');
   mkdirSync(ext, { recursive: true });
-  writeFileSync(join(ext, 'tna-veto.ts'), '// OWNER COPY BEFORE FIRST INSTALL\n');
+  writeFileSync(join(ext, 'trust-layer-veto.ts'), '// OWNER COPY BEFORE FIRST INSTALL\n');
   const first = onboard(dir, '.pi', ALL);
   check('AC1g first install preserves the pre-existing owner copy',
-    first.status === 0 && readFileSync(join(ext, 'tna-veto.ts'), 'utf8') === '// OWNER COPY BEFORE FIRST INSTALL\n', first.out.slice(-500));
+    first.status === 0 && readFileSync(join(ext, 'trust-layer-veto.ts'), 'utf8') === '// OWNER COPY BEFORE FIRST INSTALL\n', first.out.slice(-500));
   const stamp = JSON.parse(readFileSync(join(dir, '.trust', 'onboarding.json'), 'utf8'));
   check('AC1h first install does not record a custom copy as installer-owned',
-    !Object.keys(stamp.did?.adapterHashes || {}).some((p) => p.endsWith('tna-veto.ts')), JSON.stringify(stamp.did?.adapterHashes ?? {}));
+    !Object.keys(stamp.did?.adapterHashes || {}).some((p) => p.endsWith('trust-layer-veto.ts')), JSON.stringify(stamp.did?.adapterHashes ?? {}));
   const refresh = onboard(dir, null, ALL, ['--refresh']);
   check('AC1i refresh preserves the custom copy with no ownership record',
-    refresh.status === 0 && readFileSync(join(ext, 'tna-veto.ts'), 'utf8') === '// OWNER COPY BEFORE FIRST INSTALL\n' && /no ownership record/i.test(refresh.out), refresh.out.slice(-800));
+    refresh.status === 0 && readFileSync(join(ext, 'trust-layer-veto.ts'), 'utf8') === '// OWNER COPY BEFORE FIRST INSTALL\n' && /no ownership record/i.test(refresh.out), refresh.out.slice(-800));
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -135,14 +135,14 @@ const ALL = { components: { floor: true, hooks: true, overlays: false, evidenceG
 // Never clobber silently (AC5 of onboarding-layers.test.mjs still holds), but
 // silence is what made a stale install look current.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-refresh-keep-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-refresh-keep-'));
   const ext = join(dir, '.pi', 'extensions');
   mkdirSync(ext, { recursive: true });
-  writeFileSync(join(ext, 'tna-veto.ts'), '// OWNER EDITED\n');
+  writeFileSync(join(ext, 'trust-layer-veto.ts'), '// OWNER EDITED\n');
 
   const r = onboard(dir, '.pi', ALL);
   check('AC2a the owner copy is left untouched without --refresh',
-    readFileSync(join(ext, 'tna-veto.ts'), 'utf8') === '// OWNER EDITED\n', r.out.slice(-300));
+    readFileSync(join(ext, 'trust-layer-veto.ts'), 'utf8') === '// OWNER EDITED\n', r.out.slice(-300));
   check('AC2b the drift is NAMED (the operator is told to run --refresh)',
     /differs|drift/i.test(r.out) && /--refresh/.test(r.out), r.out.slice(-800));
   rmSync(dir, { recursive: true, force: true });
@@ -152,7 +152,7 @@ const ALL = { components: { floor: true, hooks: true, overlays: false, evidenceG
 // The inline fallback contract replaces bundled skills, so floor consent must
 // not populate a project skill directory and --undo stays clean.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-noskills-pi-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-noskills-pi-'));
   const r = onboard(dir, '.pi', ALL);
   const skillsDir = join(dir, '.agents', 'skills');
   check('AC3a onboarding exits 0', r.status === 0, r.out.slice(-400));
@@ -172,7 +172,7 @@ const ALL = { components: { floor: true, hooks: true, overlays: false, evidenceG
 
 // ---- AC4. A pre-existing skill is never overwritten ----
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-skills-keep-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-skills-keep-'));
   const skillsDir = join(dir, '.agents', 'skills');
   mkdirSync(join(skillsDir, 'receipts'), { recursive: true });
   writeFileSync(join(skillsDir, 'receipts', 'SKILL.md'), '# OWNER receipts\n');
@@ -187,7 +187,7 @@ const ALL = { components: { floor: true, hooks: true, overlays: false, evidenceG
 // dsh reads $DSH_HOME/skills/<name>/SKILL.md; the trust-layer fork leaves that
 // user-owned directory untouched because no canonical skills ship.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-noskills-dsh-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-noskills-dsh-'));
   const r = onboard(dir, '.dsh', ALL);
   const home = join(dir, 'home');
   const dshSkills = join(home, '.dsh', 'skills');
@@ -204,29 +204,29 @@ const ALL = { components: { floor: true, hooks: true, overlays: false, evidenceG
 // install exists, refresh must maintain ONLY the user-wide copy; project-local
 // is the fallback when no user-wide dir exists.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-refresh-pi-userwide-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-refresh-pi-userwide-'));
   const fakeHome = join(dir, 'home');
   const homeExt = join(fakeHome, '.pi', 'agent', 'extensions');
   mkdirSync(homeExt, { recursive: true });
-  writeFileSync(join(homeExt, 'tna-veto.ts'), '// STALE USER-WIDE VETO\n');
-  writeFileSync(join(homeExt, 'tna-discipline.ts'), '// STALE USER-WIDE DISCIPLINE\n');
+  writeFileSync(join(homeExt, 'trust-layer-veto.ts'), '// STALE USER-WIDE VETO\n');
+  writeFileSync(join(homeExt, 'trust-layer-discipline.ts'), '// STALE USER-WIDE DISCIPLINE\n');
   const r = onboard(dir, '.pi', ALL, ['--refresh', '--adopt-legacy-adapters']);
-  const vetoCanon = readFileSync(join(ROOT, 'veto-hooks', 'pi', 'tna-veto.ts'));
-  const discCanon = readFileSync(join(ROOT, 'veto-hooks', 'pi', 'tna-discipline.ts'));
+  const vetoCanon = readFileSync(join(ROOT, 'veto-hooks', 'pi', 'trust-layer-veto.ts'));
+  const discCanon = readFileSync(join(ROOT, 'veto-hooks', 'pi', 'trust-layer-discipline.ts'));
   check('AC6a --refresh exits 0 with a user-wide pi install', r.status === 0, r.out.slice(-400));
   check('AC6b the user-wide copies are refreshed to the shipped bytes',
-    readFileSync(join(homeExt, 'tna-veto.ts')).equals(vetoCanon) &&
-    readFileSync(join(homeExt, 'tna-discipline.ts')).equals(discCanon), r.out.slice(-400));
+    readFileSync(join(homeExt, 'trust-layer-veto.ts')).equals(vetoCanon) &&
+    readFileSync(join(homeExt, 'trust-layer-discipline.ts')).equals(discCanon), r.out.slice(-400));
   const projExt = join(dir, '.pi', 'extensions');
   check('AC6c no project-local .pi/extensions copy is created alongside it (one consuming owner)',
-    !existsSync(join(projExt, 'tna-veto.ts')) && !existsSync(join(projExt, 'tna-discipline.ts')),
+    !existsSync(join(projExt, 'trust-layer-veto.ts')) && !existsSync(join(projExt, 'trust-layer-discipline.ts')),
     `project dir exists=${existsSync(projExt)}`);
   rmSync(dir, { recursive: true, force: true });
 }
 
 // ---- AC7. Refresh never resurrects a deleted skill payload ----
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-refresh-noskills-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-refresh-noskills-'));
   const r = onboard(dir, '.pi', ALL, ['--refresh']);
   check('AC7a refresh exits 0 with zero bundled skills', r.status === 0, r.out.slice(-400));
   check('AC7b refresh creates no project skill payload',
@@ -241,44 +241,44 @@ const ALL = { components: { floor: true, hooks: true, overlays: false, evidenceG
 // second approval-consuming registration. Refresh moves the installer-shaped
 // global copy into a sibling backup dir (never deletes).
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-refresh-oc-global-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-refresh-oc-global-'));
   const home = join(dir, 'home');
   const globalPlugins = join(home, '.config', 'opencode', 'plugins');
-  mkdirSync(join(globalPlugins, 'tna-gate'), { recursive: true });
-  writeFileSync(join(globalPlugins, 'tna-gate', 'index.js'), '// trust-no-agent legacy global tna-gate plugin copy\n');
-  writeFileSync(join(globalPlugins, 'tna-gate.js'), '// trust-no-agent tna-gate shim\n');
+  mkdirSync(join(globalPlugins, 'trust-layer-gate'), { recursive: true });
+  writeFileSync(join(globalPlugins, 'trust-layer-gate', 'index.js'), '// trust-layer legacy global trust-layer-gate plugin copy\n');
+  writeFileSync(join(globalPlugins, 'trust-layer-gate.js'), '// trust-layer trust-layer-gate shim\n');
   const r = onboard(dir, '.opencode', ALL, ['--refresh']);
   const backupDirs = existsSync(join(home, '.config', 'opencode'))
-    ? readdirSync(join(home, '.config', 'opencode')).filter((n) => n.startsWith('plugins-tna-backup-'))
+    ? readdirSync(join(home, '.config', 'opencode')).filter((n) => n.startsWith('plugins-trust-layer-backup-'))
     : [];
   check('AC8a refresh moves the legacy global opencode plugin into a backup dir',
-    r.status === 0 && !existsSync(join(globalPlugins, 'tna-gate')) && backupDirs.length === 1 &&
-    existsSync(join(home, '.config', 'opencode', backupDirs[0], 'tna-gate', 'index.js')),
+    r.status === 0 && !existsSync(join(globalPlugins, 'trust-layer-gate')) && backupDirs.length === 1 &&
+    existsSync(join(home, '.config', 'opencode', backupDirs[0], 'trust-layer-gate', 'index.js')),
     `backups=${JSON.stringify(backupDirs)} out=${r.out.slice(-500)}`);
-  check('AC8b the project-local canonical plugin is installed', existsSync(join(dir, '.opencode', 'plugins', 'tna-gate', 'index.js')));
+  check('AC8b the project-local canonical plugin is installed', existsSync(join(dir, '.opencode', 'plugins', 'trust-layer-gate', 'index.js')));
   rmSync(dir, { recursive: true, force: true });
 }
 
 // ---- AC9. Stale Claude/Devin plugin cache versions are pruned ----
 // P1-1 Claude marketplace/cache + Devin plugins_cache (2026-12-22): both CLIs
 // keep every version dir they ever installed. Prune removes superseded
-// trust-no-agent cache dirs: Claude keeps whatever installed_plugins.json
+// trust-layer cache dirs: Claude keeps whatever installed_plugins.json
 // references; Devin keeps the newest semver dir.
 {
   const { pruneStalePluginCaches } = await import('./onboarding.mjs');
-  const home = mkdtempSync(join(tmpdir(), 'tna-prune-home-'));
+  const home = mkdtempSync(join(tmpdir(), 'trust-layer-prune-home-'));
   const cBase = join(home, '.claude', 'plugins');
-  const active = join(cBase, 'cache', 'trust-no-agent-local', 'trust-no-agent', '1.2.0');
-  const stale = join(cBase, 'cache', 'trust-no-agent-local', 'trust-no-agent', '1.1.5');
+  const active = join(cBase, 'cache', 'trust-layer-local', 'trust-layer', '1.2.0');
+  const stale = join(cBase, 'cache', 'trust-layer-local', 'trust-layer', '1.1.5');
   mkdirSync(active, { recursive: true });
   mkdirSync(stale, { recursive: true });
-  writeFileSync(join(cBase, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'trust-no-agent@trust-no-agent-local': [{ scope: 'user', installPath: active, version: '1.2.0' }] } }));
-  const dBase = join(home, '.local', 'share', 'devin', 'cli', 'plugins_cache', 'cache', 'github.com_nadiwerk_trust-no-agent_plugin-x');
+  writeFileSync(join(cBase, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'trust-layer@trust-layer-local': [{ scope: 'user', installPath: active, version: '1.2.0' }] } }));
+  const dBase = join(home, '.local', 'share', 'devin', 'cli', 'plugins_cache', 'cache', 'github.com_nadiwerk_trust-layer_plugin-x');
   const dOld = join(dBase, 'aaa');
   const dNew = join(dBase, 'bbb');
   for (const [dir, version] of [[dOld, '1.1.5'], [dNew, '1.2.0']]) {
     mkdirSync(join(dir, 'copilot'), { recursive: true });
-    writeFileSync(join(dir, 'copilot', 'plugin.json'), JSON.stringify({ name: 'trust-no-agent', version }));
+    writeFileSync(join(dir, 'copilot', 'plugin.json'), JSON.stringify({ name: 'trust-layer', version }));
   }
   pruneStalePluginCaches({ home });
   check('AC9a Claude stale cache version removed, active kept', !existsSync(stale) && existsSync(active));

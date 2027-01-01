@@ -39,7 +39,7 @@ const run = (label, script, extra = []) => {
 // In CI each of these suites already runs as a standalone validate step; skip
 // the duplicate execution only when CI explicitly opts in. Default/local runs
 // stay full, and the unique sync-payload plus hook deny/allow proof below stay.
-const SKIP_INNER_SUITES = process.env.TNA_FIRST_INSTALL_SKIP_SUITES === '1';
+const SKIP_INNER_SUITES = process.env.TRUST_LAYER_FIRST_INSTALL_SKIP_SUITES === '1';
 const runSuite = (label, script, extra = []) => {
   if (SKIP_INNER_SUITES) {
     console.log(`SKIP - ${label} (standalone validate step covers it in CI)`);
@@ -60,7 +60,7 @@ runSuite('AC3-AC11 doctor/readiness regressions', 'scripts/doctor.test.mjs');
 // contract; the self-check below executes the plugin copy rather than trusting
 // byte identity alone.
 runSuite('published plugin mirror regressions', 'scripts/plugin.test.mjs');
-runSuite('setup-tna payload synchronization regressions', 'scripts/payload-sync.test.mjs');
+runSuite('setup-trust-layer payload synchronization regressions', 'scripts/payload-sync.test.mjs');
 run('payload zero-drift check', 'scripts/sync-payloads.mjs');
 
 {

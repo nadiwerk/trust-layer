@@ -6,7 +6,7 @@ flowchart TD
     E --> M["Mandatory skills<br/>expect-fail<br/>root-cause<br/>receipts"]
     M --> C["Claim: done"]
     C --> R["Receipt enforcement<br/>fresh evidence<br/>or nothing"]
-    R -->|"receipt valid"| V["TNA gates<br/>+ veto"]
+    R -->|"receipt valid"| V["Trust Layer gates<br/>+ veto"]
     V -->|"evidence fresh"| OK["Landed"]
     V -->|"no evidence"| D["Denied<br/>run the proof"]
     D --> M

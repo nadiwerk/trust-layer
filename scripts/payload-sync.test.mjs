@@ -2,7 +2,7 @@
 /**
  * Fail-first test for scripts/sync-payloads.mjs — zero-skill mirror contract.
  *
- * The trust-layer fork has no setup-tna payload roots and no skill mirrors.
+ * The trust-layer fork has no setup-trust-layer payload roots and no skill mirrors.
  * The generator still owns the repo's plugin/OpenCode/router/template mirrors:
  * zero drift by default, --write repairs drift, and runs outside the repo stay
  * hermetic.
@@ -32,7 +32,7 @@ const run = (args, cwd = ROOT) => {
   const r = run(['--list']);
   const normalized = r.out.replaceAll(String.fromCharCode(92), '/');
   check('D1 generator runs (--list exits 0)', r.code === 0, r.out.slice(0, 200));
-  check('D2 discovery finds zero setup-tna payload roots', !/^payload root: /m.test(r.out), r.out.slice(0, 300));
+  check('D2 discovery finds zero setup-trust-layer payload roots', !/^payload root: /m.test(r.out), r.out.slice(0, 300));
   check('D3 no skill mirrors are discovered', !/^skill mirror: /m.test(r.out), r.out.slice(0, 300));
   check('D4 .trust is never listed', !/\.trust/.test(r.out), r.out.slice(0, 300));
   check('D5 router mirrors include plugin/AGENTS.md and plugin/trust-layer/AGENTS.md',
@@ -43,7 +43,7 @@ const run = (args, cwd = ROOT) => {
       && readFileSync(join(ROOT, 'plugin', 'trust-layer', 'overlay-anchors.json')).equals(readFileSync(join(ROOT, 'trust-layer', 'overlay-anchors.json'))));
   check('D7 script mirrors include plugin/scripts/mandatory-gate.mjs and omit removed skill modules',
     normalized.includes('script mirror: plugin/scripts/mandatory-gate.mjs')
-      && !/(?:plugin\/scripts|\.opencode\/plugins\/tna-gate)\/(?:skill-recommendation|skill-registry|skill-matcher|stack-select|stacks-gate)\.mjs/.test(normalized),
+      && !/(?:plugin\/scripts|\.opencode\/plugins\/trust-layer-gate)\/(?:skill-recommendation|skill-registry|skill-matcher|stack-select|stacks-gate)\.mjs/.test(normalized),
     r.out.split('\n').filter((l) => /skill-|mandatory-gate/.test(l)).slice(0, 8).join(' | '));
 }
 
@@ -85,7 +85,7 @@ const run = (args, cwd = ROOT) => {
     check('X2 one --write pass exits 0', w.status === 0, `${w.stdout}${w.stderr}`.slice(-300));
     const bytes = readFileSync(canonical);
     check('X3 the .opencode mirror converged',
-      readFileSync(join(mini, '.opencode', 'plugins', 'tna-gate', 'roast-first.mjs')).equals(bytes));
+      readFileSync(join(mini, '.opencode', 'plugins', 'trust-layer-gate', 'roast-first.mjs')).equals(bytes));
     check('X4 the plugin/scripts mirror converged in the same pass',
       readFileSync(join(mini, 'plugin', 'scripts', 'roast-first.mjs')).equals(bytes));
     const after = runMini([]);

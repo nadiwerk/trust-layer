@@ -50,7 +50,7 @@ const SOUND = [
   '    steps:',
   '      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5',
   '      - name: Gate',
-  '        run: node scripts/eval.mjs && node scripts/action-gate.test.mjs && node scripts/tna-gate.test.mjs && node scripts/tna-gate-v2.test.mjs && node scripts/tna-store.test.mjs && node scripts/tna-portable.test.mjs && node scripts/gate-hook.test.mjs && node scripts/ledger-audit.test.mjs && node scripts/plugin.test.mjs && node scripts/trust-layer-purge.test.mjs && node scripts/autonomy-ladder.test.mjs && node scripts/stale-probe.test.mjs && node scripts/local-judge.test.mjs && node scripts/overlay-registry.test.mjs && node scripts/spec-scrub.test.mjs && node scripts/floor-composer.test.mjs && node scripts/onboarding.test.mjs && node scripts/receipt-enforcement.test.mjs',
+  '        run: node scripts/eval.mjs && node scripts/action-gate.test.mjs && node scripts/trust-layer-gate.test.mjs && node scripts/trust-layer-gate-v2.test.mjs && node scripts/trust-layer-store.test.mjs && node scripts/trust-layer-portable.test.mjs && node scripts/gate-hook.test.mjs && node scripts/ledger-audit.test.mjs && node scripts/plugin.test.mjs && node scripts/trust-layer-purge.test.mjs && node scripts/autonomy-ladder.test.mjs && node scripts/stale-probe.test.mjs && node scripts/local-judge.test.mjs && node scripts/overlay-registry.test.mjs && node scripts/spec-scrub.test.mjs && node scripts/floor-composer.test.mjs && node scripts/onboarding.test.mjs && node scripts/receipt-enforcement.test.mjs',
   '      - name: Validate structure',
   '        run: node scripts/validate.mjs',
   '  windows:',
@@ -228,8 +228,8 @@ const SOUND_WITH_GATES = SOUND;
   // G3 generalizes G2 over every M7 ref: strip each gate suite in turn, expect
   // its name in the error. A list M7 cannot fail is a list that cannot protect.
   const refs = [
-    'scripts/eval.mjs', 'scripts/action-gate.test.mjs', 'scripts/tna-gate.test.mjs',
-    'scripts/tna-gate-v2.test.mjs', 'scripts/tna-store.test.mjs', 'scripts/tna-portable.test.mjs',
+    'scripts/eval.mjs', 'scripts/action-gate.test.mjs', 'scripts/trust-layer-gate.test.mjs',
+    'scripts/trust-layer-gate-v2.test.mjs', 'scripts/trust-layer-store.test.mjs', 'scripts/trust-layer-portable.test.mjs',
     'scripts/gate-hook.test.mjs', 'scripts/ledger-audit.test.mjs',
     'scripts/plugin.test.mjs', 'scripts/trust-layer-purge.test.mjs',
     'scripts/autonomy-ladder.test.mjs',
@@ -405,7 +405,7 @@ const SOUND_WITH_GATES = SOUND;
 {
   const { readFileSync } = await import('node:fs');
   const { resolve } = await import('node:path');
-  const { parseSteps } = await import('./tna-ci.mjs');
+  const { parseSteps } = await import('./trust-layer-ci.mjs');
   const ciText = readFileSync(resolve(import.meta.dirname, '..', '.github', 'workflows', 'ci.yml'), 'utf8');
 
   const steps = parseSteps(ciText);

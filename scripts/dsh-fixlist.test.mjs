@@ -31,8 +31,8 @@ import { bindingFields } from './evidence-binding.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
-const VETO = join(ROOT, 'veto-hooks', 'dsh', 'tna-veto.mjs');
-const DISCIPLINE = join(ROOT, 'veto-hooks', 'dsh', 'tna-discipline.mjs');
+const VETO = join(ROOT, 'veto-hooks', 'dsh', 'trust-layer-veto.mjs');
+const DISCIPLINE = join(ROOT, 'veto-hooks', 'dsh', 'trust-layer-discipline.mjs');
 
 let failures = 0;
 const check = (label, cond, detail = '') => {
@@ -88,12 +88,12 @@ function makeCtx(cwd) {
 
 /** A live-agent stand-in: the plugin only reads `agent.session`. */
 const AGENT = { session: { id: 'fixture-session' } };
-const STATE = join('.trust', 'tna-gate-state.json');
-const LOG = join('.trust', 'tna-gate-log.jsonl');
+const STATE = join('.trust', 'trust-layer-gate-state.json');
+const LOG = join('.trust', 'trust-layer-gate-log.jsonl');
 
 /** Fresh isolated repo + wired plugin. */
 async function freshVeto() {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-dshfix-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-dshfix-'));
   const mod = await import(pathToFileURL(VETO).href);
   const h = makeCtx(dir);
   mod.apply(h.ctx);
@@ -104,13 +104,13 @@ async function freshVeto() {
 const resultText = (text) => ({ isError: false, content: [{ type: 'text', text }] });
 
 // ---- F1. validate.mjs: file names in backticks are not skill names ----
-// Prose that names `cordis.patch.yml` / `tna-veto.mjs` / `testPassFresh` used to
+// Prose that names `cordis.patch.yml` / `trust-layer-veto.mjs` / `testPassFresh` used to
 // fail CI, so no dsh doc change could land.
 {
   const r = spawnSync(process.execPath, [join(HERE, 'validate.mjs')], { cwd: ROOT, encoding: 'utf8' });
   check('F1 scripts/validate.mjs exits 0', r.status === 0, `${r.stdout ?? ''}${r.stderr ?? ''}`.slice(-400));
   check('F1b the error names a file, not a skill',
-    !/unknown skill: `(cordis\.patch\.yml|tna-veto\.mjs|testPassFresh)`/.test(r.stdout ?? ''), r.stdout ?? '');
+    !/unknown skill: `(cordis\.patch\.yml|trust-layer-veto\.mjs|testPassFresh)`/.test(r.stdout ?? ''), r.stdout ?? '');
 }
 
 // ---- F2. A RED suite must not record green evidence ----
@@ -323,7 +323,7 @@ const resultText = (text) => ({ isError: false, content: [{ type: 'text', text }
 {
   const mod = await import(pathToFileURL(DISCIPLINE).href);
   const run = async (messages) => {
-    const dir = mkdtempSync(join(tmpdir(), 'tna-dsh6-'));
+    const dir = mkdtempSync(join(tmpdir(), 'trust-layer-dsh6-'));
     const h = makeCtx(dir);
     mod.apply(h.ctx);
     const decision = await h.waterfall('agent/pre-step',
@@ -401,7 +401,7 @@ const resultText = (text) => ({ isError: false, content: [{ type: 'text', text }
   const { dir, h, cleanup } = await freshVeto();
   await h.waterfall('tools/pre-execute',
     { name: 'bash', agent: AGENT, arguments: { command: 'git commit -m x' } });
-  check('F8a a denial writes .trust/tna-gate-log.jsonl', existsSync(join(dir, LOG)));
+  check('F8a a denial writes .trust/trust-layer-gate-log.jsonl', existsSync(join(dir, LOG)));
 
   if (existsSync(join(dir, LOG))) {
     const { parseVetoLog } = await import(pathToFileURL(join(HERE, 'gate-meter.mjs')).href);
@@ -434,12 +434,12 @@ const resultText = (text) => ({ isError: false, content: [{ type: 'text', text }
 }
 
 // ---- F10. The payload install path must not no-op silently ----
-// Run from `~/.dsh/skills/setup-tna/`, `ROOT` is the skill folder: it carries
+// Run from `~/.dsh/skills/setup-trust-layer/`, `ROOT` is the skill folder: it carries
 // `veto-hooks/` but no `skills/`, so skill installation silently copied nothing
 // while the receipt still said the floor was consented.
 {
-  const sandbox = mkdtempSync(join(tmpdir(), 'tna-payload-'));
-  const payload = join(sandbox, '.dsh', 'skills', 'setup-tna');
+  const sandbox = mkdtempSync(join(tmpdir(), 'trust-layer-payload-'));
+  const payload = join(sandbox, '.dsh', 'skills', 'setup-trust-layer');
   mkdirSync(join(payload, 'scripts'), { recursive: true });
   cpSync(join(ROOT, 'scripts', 'onboarding.mjs'), join(payload, 'scripts', 'onboarding.mjs'));
   cpSync(join(ROOT, 'veto-hooks'), join(payload, 'veto-hooks'), { recursive: true });
@@ -449,7 +449,7 @@ const resultText = (text) => ({ isError: false, content: [{ type: 'text', text }
   writeFileSync(join(repo, 'AGENTS.md'), '# project router\n');
   writeFileSync(join(repo, '.gitignore'), '.trust/\n');
 
-  const answers = JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] });
+  const answers = JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] });
   const r = spawnSync(process.execPath, [join(payload, 'scripts', 'onboarding.mjs'), '--from-chat', answers], {
     cwd: repo, input: '', encoding: 'utf8', timeout: 120000,
     env: { ...process.env, HOME: join(sandbox, 'home'), USERPROFILE: join(sandbox, 'home') },
@@ -472,7 +472,7 @@ const resultText = (text) => ({ isError: false, content: [{ type: 'text', text }
 // session working in repo A read repo B's evidence. An unresolvable project is
 // now a deny with the reason named.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-nocwd-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-nocwd-'));
   const mod = await import(pathToFileURL(VETO).href);
   const listeners = new Map();
   const ctx = {

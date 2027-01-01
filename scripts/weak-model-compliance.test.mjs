@@ -22,7 +22,7 @@ const check = (label, cond, detail = '') => {
   else { failures++; console.log(`FAIL - ${label}${detail ? ` :: ${detail}` : ''}`); }
 };
 
-const root = mkdtempSync(join(tmpdir(), 'tna-weak-'));
+const root = mkdtempSync(join(tmpdir(), 'trust-layer-weak-'));
 mkdirSync(join(root, '.trust'), { recursive: true });
 const git = (args) => spawnSync('git', args, { cwd: root, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
 git(['init', '-q']);
@@ -50,7 +50,7 @@ check('W3 rm through a script is gated', classifyAction({ tool: 'bash', args: { 
 // W4 — release-artifact writes are ordinary writes (approval surface removed).
 const releaseRepo = join(root, 'release-repo');
 mkdirSync(join(releaseRepo, 'plugin'), { recursive: true });
-writeFileSync(join(releaseRepo, 'plugin', 'plugin.json'), JSON.stringify({ name: 'tna', version: '1.2.0' }, null, 2) + '\n');
+writeFileSync(join(releaseRepo, 'plugin', 'plugin.json'), JSON.stringify({ name: 'trust-layer', version: '1.2.0' }, null, 2) + '\n');
 writeFileSync(join(releaseRepo, 'CHANGELOG.md'), '# Changelog\n\n## [Unreleased]\n\n## [1.2.0] - 2026-12-21\n');
 const bump = buildPreToolVerdict({
   tool_name: 'Write',
@@ -77,7 +77,7 @@ for (const [label, toolName, input] of [
 }
 
 // W5 — fresh evidence opens a covered action without an approval artifact.
-writeFileSync(join(root, '.trust', 'tna-gate-state.json'), JSON.stringify({
+writeFileSync(join(root, '.trust', 'trust-layer-gate-state.json'), JSON.stringify({
   testPassFresh: true, command: 'node scripts/x.test.mjs', ...bindingFields(root), updatedAt: new Date().toISOString(),
 }));
 const fresh = buildPreToolVerdict({
@@ -88,7 +88,7 @@ const fresh = buildPreToolVerdict({
 check('W5 fresh evidence opens a covered commit', fresh?.allow === true, JSON.stringify(fresh));
 
 // W6 — stale evidence closes the gate and names evidence only.
-writeFileSync(join(root, '.trust', 'tna-gate-state.json'), JSON.stringify({
+writeFileSync(join(root, '.trust', 'trust-layer-gate-state.json'), JSON.stringify({
   testPassFresh: true, command: 'node scripts/x.test.mjs', ...bindingFields(root), updatedAt: new Date().toISOString(),
 }));
 writeFileSync(join(root, 'changed-after-evidence.txt'), 'changed\n');

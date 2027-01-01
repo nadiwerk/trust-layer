@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const dir = mkdtempSync(join(tmpdir(), 'tna-state-test-'));
+const dir = mkdtempSync(join(tmpdir(), 'trust-layer-state-test-'));
 try {
   const file = join(dir, 'state.json');
   writeFileSync(file, JSON.stringify({ ok: true }));

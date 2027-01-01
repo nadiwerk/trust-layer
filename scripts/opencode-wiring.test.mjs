@@ -35,7 +35,7 @@ function runDoctor(fx) {
 
 // ---- OW0. Root OpenCode config is project evidence for onboarding too ----
 {
-  const fx = baseFixture('tna-ow-config-only-detection-', (dir) => {
+  const fx = baseFixture('trust-layer-ow-config-only-detection-', (dir) => {
     writeFileSync(join(dir, 'opencode.json'), '{}\n');
   });
   check('OW0 root opencode.json makes onboarding treat the tree as an OpenCode project',
@@ -45,7 +45,7 @@ function runDoctor(fx) {
 
 // ---- OW1/OW2. Auto-discovery is canonical, but auto+explicit is duplicate wiring ----
 {
-  const fx = baseFixture('tna-ow-auto-only-', (dir) => {
+  const fx = baseFixture('trust-layer-ow-auto-only-', (dir) => {
     writeFileSync(join(dir, 'opencode.json'), '{}\n');
   });
   installOpenCodeFixture(ROOT, fx);
@@ -56,7 +56,7 @@ function runDoctor(fx) {
 
 // ---- OW-Shim. F10/F9 loadability: a bare plugin DIRECTORY is not discovery (measured 2026-12-15)
 {
-  const fx = baseFixture('tna-ow-dir-no-shim-', (dir) => {
+  const fx = baseFixture('trust-layer-ow-dir-no-shim-', (dir) => {
     writeFileSync(join(dir, 'opencode.json'), '{}\n');
   });
   installOpenCodeFixture(ROOT, fx);
@@ -65,22 +65,22 @@ function runDoctor(fx) {
   // stable 1.19.x line opencode autodiscovers only direct .js/.ts files one
   // level inside .opencode/plugins/ — a bare directory loads nothing, so a
   // readiness verdict of active here is the phantom F10 names.
-  rmSync(join(fx.dir, '.opencode', 'plugins', 'tna-gate.js'), { force: true });
+  rmSync(join(fx.dir, '.opencode', 'plugins', 'trust-layer-gate.js'), { force: true });
   const floor = rowsFor(fx).find((row) => row.key === 'floor');
   check('OWS1 bare plugin directory without the discovery shim is NOT readiness-active',
     floor?.state !== 'active', JSON.stringify(floor));
   check('OWS2 the degraded verdict names the discovery shim as the missing piece',
-    /tna-gate\.js|shim/i.test(String(floor?.reason ?? '')), JSON.stringify(floor));
+    /trust-layer-gate\.js|shim/i.test(String(floor?.reason ?? '')), JSON.stringify(floor));
   rmSync(fx.dir, { recursive: true, force: true });
 }
 
 {
-  const fx = baseFixture('tna-ow-dir-with-shim-', (dir) => {
+  const fx = baseFixture('trust-layer-ow-dir-with-shim-', (dir) => {
     writeFileSync(join(dir, 'opencode.json'), '{}\n');
   });
   installOpenCodeFixture(ROOT, fx);
-  writeFileSync(join(fx.dir, '.opencode', 'plugins', 'tna-gate.js'),
-    "export { default } from './tna-gate/index.js';\n");
+  writeFileSync(join(fx.dir, '.opencode', 'plugins', 'trust-layer-gate.js'),
+    "export { default } from './trust-layer-gate/index.js';\n");
   const floor = rowsFor(fx).find((row) => row.key === 'floor');
   check('OWS3 directory + discovery shim IS readiness-active (the real install shape)',
     floor?.state === 'active', JSON.stringify(floor));
@@ -88,8 +88,8 @@ function runDoctor(fx) {
 }
 
 {
-  const fx = baseFixture('tna-ow-auto-plus-explicit-', (dir) => {
-    writeFileSync(join(dir, 'opencode.json'), JSON.stringify({ plugins: ['./.opencode/plugins/tna-gate'] }, null, 2) + '\n');
+  const fx = baseFixture('trust-layer-ow-auto-plus-explicit-', (dir) => {
+    writeFileSync(join(dir, 'opencode.json'), JSON.stringify({ plugins: ['./.opencode/plugins/trust-layer-gate'] }, null, 2) + '\n');
   });
   installOpenCodeFixture(ROOT, fx);
   const rows = rowsFor(fx);
@@ -106,27 +106,27 @@ function runDoctor(fx) {
 
 // ---- OW3. Setup must not create a duplicate when explicit wiring already exists ----
 {
-  const fx = baseFixture('tna-ow-explicit-setup-', (dir) => {
-    const external = join(dir, 'plugins', 'tna-gate');
+  const fx = baseFixture('trust-layer-ow-explicit-setup-', (dir) => {
+    const external = join(dir, 'plugins', 'trust-layer-gate');
     mkdirSync(external, { recursive: true });
-    cpSync(join(ROOT, '.opencode', 'plugins', 'tna-gate'), external, { recursive: true });
-    writeFileSync(join(dir, 'opencode.json'), JSON.stringify({ plugins: ['./plugins/tna-gate'] }, null, 2) + '\n');
+    cpSync(join(ROOT, '.opencode', 'plugins', 'trust-layer-gate'), external, { recursive: true });
+    writeFileSync(join(dir, 'opencode.json'), JSON.stringify({ plugins: ['./plugins/trust-layer-gate'] }, null, 2) + '\n');
   });
   const install = runOnboarding(fx);
   const out = `${install.stdout ?? ''}${install.stderr ?? ''}`;
   check('OW3 setup skips canonical auto-discovery copy when explicit OpenCode wiring exists',
-    install.status === 0 && !existsSync(join(fx.dir, '.opencode', 'plugins', 'tna-gate', 'index.js')) && /explicit|skip|duplicate/i.test(out),
+    install.status === 0 && !existsSync(join(fx.dir, '.opencode', 'plugins', 'trust-layer-gate', 'index.js')) && /explicit|skip|duplicate/i.test(out),
     `status=${install.status} out=${out.slice(-800)}`);
   rmSync(fx.dir, { recursive: true, force: true });
 }
 
 
-// ---- OW4/OW5. TNA identity comes from payload content, not the adopter's directory name ----
+// ---- OW4/OW5. Trust Layer identity comes from payload content, not the adopter's directory name ----
 {
-  const fx = baseFixture('tna-ow-explicit-arbitrary-', (dir) => {
+  const fx = baseFixture('trust-layer-ow-explicit-arbitrary-', (dir) => {
     const external = join(dir, 'vendor', 'gate');
     mkdirSync(external, { recursive: true });
-    cpSync(join(ROOT, '.opencode', 'plugins', 'tna-gate'), external, { recursive: true });
+    cpSync(join(ROOT, '.opencode', 'plugins', 'trust-layer-gate'), external, { recursive: true });
     writeFileSync(join(dir, 'opencode.json'), JSON.stringify({ plugins: ['./vendor/gate'] }, null, 2) + '\n');
   });
   const floor = rowsFor(fx).find((row) => row.key === 'floor');
@@ -136,15 +136,15 @@ function runDoctor(fx) {
 }
 
 {
-  const fx = baseFixture('tna-ow-arbitrary-duplicate-', (dir) => {
+  const fx = baseFixture('trust-layer-ow-arbitrary-duplicate-', (dir) => {
     const external = join(dir, 'vendor', 'gate');
     mkdirSync(external, { recursive: true });
-    cpSync(join(ROOT, '.opencode', 'plugins', 'tna-gate'), external, { recursive: true });
+    cpSync(join(ROOT, '.opencode', 'plugins', 'trust-layer-gate'), external, { recursive: true });
     writeFileSync(join(dir, 'opencode.json'), JSON.stringify({ plugins: ['./vendor/gate'] }, null, 2) + '\n');
   });
   installOpenCodeFixture(ROOT, fx);
   const floor = rowsFor(fx).find((row) => row.key === 'floor');
-  check('OW5 auto-discovery plus an arbitrarily named explicit TNA copy is duplicate wiring',
+  check('OW5 auto-discovery plus an arbitrarily named explicit Trust Layer copy is duplicate wiring',
     floor?.state === 'duplicate', JSON.stringify(floor));
   rmSync(fx.dir, { recursive: true, force: true });
 }
@@ -152,14 +152,14 @@ function runDoctor(fx) {
 
 // ---- OW23. OpenCode family membership, not only primary-harness status, gates the plugin install ----
 {
-  const fx = baseFixture('tna-ow-multi-harness-', (dir) => {
+  const fx = baseFixture('trust-layer-ow-multi-harness-', (dir) => {
     writeFileSync(join(dir, 'opencode.json'), '{}\n');
     mkdirSync(join(dir, '.pi'), { recursive: true });
     writeFileSync(join(dir, '.pi', 'settings.json'), '{}\n');
   });
   const install = runOnboarding(fx);
   check('OW23 setup installs the OpenCode veto when opencode config is present in a multi-harness tree',
-    install.status === 0 && existsSync(join(fx.dir, '.opencode', 'plugins', 'tna-gate', 'index.js')),
+    install.status === 0 && existsSync(join(fx.dir, '.opencode', 'plugins', 'trust-layer-gate', 'index.js')),
     `status=${install.status} out=${`${install.stdout ?? ''}${install.stderr ?? ''}`.slice(-800)}`);
   rmSync(fx.dir, { recursive: true, force: true });
 }
@@ -167,20 +167,20 @@ function runDoctor(fx) {
 
 // ---- OW28. Setup must not add a third copy when foreign auto-discovery is already duplicated ----
 {
-  const fx = baseFixture('tna-ow-foreign-duplicate-setup-', (dir) => {
+  const fx = baseFixture('trust-layer-ow-foreign-duplicate-setup-', (dir) => {
     writeFileSync(join(dir, 'opencode.json'), '{}\n');
   });
   for (const target of [
-    join(fx.home, '.opencode', 'plugins', 'tna-gate'),
-    join(fx.dir, '.opencode', 'plugin', 'tna-gate'),
+    join(fx.home, '.opencode', 'plugins', 'trust-layer-gate'),
+    join(fx.dir, '.opencode', 'plugin', 'trust-layer-gate'),
   ]) {
     mkdirSync(target, { recursive: true });
-    cpSync(join(ROOT, '.opencode', 'plugins', 'tna-gate'), target, { recursive: true });
+    cpSync(join(ROOT, '.opencode', 'plugins', 'trust-layer-gate'), target, { recursive: true });
   }
   const install = runOnboarding(fx);
   const out = `${install.stdout ?? ''}${install.stderr ?? ''}`;
   check('OW28 setup skips canonical copy when foreign auto-discovery is already duplicated',
-    install.status === 0 && !existsSync(join(fx.dir, '.opencode', 'plugins', 'tna-gate', 'index.js')) && /duplicate/i.test(out),
+    install.status === 0 && !existsSync(join(fx.dir, '.opencode', 'plugins', 'trust-layer-gate', 'index.js')) && /duplicate/i.test(out),
     `status=${install.status} out=${out.slice(-1000)}`);
   rmSync(fx.dir, { recursive: true, force: true });
 }
@@ -188,19 +188,19 @@ function runDoctor(fx) {
 
 // ---- OW33. Ancestor .opencode auto-discovery is real foreign wiring for a nested project ----
 {
-  const outer = baseFixture('tna-ow-ancestor-auto-', () => {});
+  const outer = baseFixture('trust-layer-ow-ancestor-auto-', () => {});
   const project = join(outer.dir, 'packages', 'app');
   mkdirSync(project, { recursive: true });
   writeFileSync(join(project, 'AGENTS.md'), '# nested project\n');
   writeFileSync(join(project, '.gitignore'), '.trust/\n');
   writeFileSync(join(project, 'opencode.json'), '{}\n');
   mkdirSync(join(outer.dir, '.opencode', 'plugins'), { recursive: true });
-  cpSync(join(ROOT, '.opencode', 'plugins', 'tna-gate'), join(outer.dir, '.opencode', 'plugins', 'tna-gate'), { recursive: true });
+  cpSync(join(ROOT, '.opencode', 'plugins', 'trust-layer-gate'), join(outer.dir, '.opencode', 'plugins', 'trust-layer-gate'), { recursive: true });
   const nestedFx = { dir: project, home: outer.home };
   const install = runOnboarding(nestedFx);
   const out = `${install.stdout ?? ''}${install.stderr ?? ''}`;
-  check('OW33 setup skips canonical copy when an ancestor .opencode plugin already auto-loads TNA',
-    install.status === 0 && !existsSync(join(project, '.opencode', 'plugins', 'tna-gate', 'index.js')) && /ancestor/i.test(out) && !/global auto-discovery/i.test(out),
+  check('OW33 setup skips canonical copy when an ancestor .opencode plugin already auto-loads Trust Layer',
+    install.status === 0 && !existsSync(join(project, '.opencode', 'plugins', 'trust-layer-gate', 'index.js')) && /ancestor/i.test(out) && !/global auto-discovery/i.test(out),
     `status=${install.status} out=${out.slice(-1000)}`);
   rmSync(outer.dir, { recursive: true, force: true });
 }
@@ -208,8 +208,8 @@ function runDoctor(fx) {
 
 // ---- OW41. Project-controlled wiring text cannot forge onboarding output lines ----
 {
-  const fx = baseFixture('tna-ow-output-injection-', (dir) => {
-    writeFileSync(join(dir, 'opencode.json'), JSON.stringify({ plugins: ['trust-no-agent\nFORGED-LINE\u001b[31m'] }, null, 2) + '\n');
+  const fx = baseFixture('trust-layer-ow-output-injection-', (dir) => {
+    writeFileSync(join(dir, 'opencode.json'), JSON.stringify({ plugins: ['trust-layer\nFORGED-LINE\u001b[31m'] }, null, 2) + '\n');
   });
   const install = runOnboarding(fx);
   const out = `${install.stdout ?? ''}${install.stderr ?? ''}`;

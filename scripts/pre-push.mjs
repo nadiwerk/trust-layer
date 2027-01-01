@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * pre-push.mjs — the conditional CI-parity decision (feedback item: tna-ci
+ * pre-push.mjs — the conditional CI-parity decision (feedback item: trust-layer-ci
  * must earn its cost). The hook shim scripts/hooks/pre-push delegates here:
  * git feeds "local_ref local_sha remote_ref remote_sha" on stdin, we diff
  * each pushed range, and only when a path under .github/workflows/ changed
- * do we run `node scripts/tna-ci.mjs` — the validate job, verbatim, locally.
+ * do we run `node scripts/trust-layer-ci.mjs` — the validate job, verbatim, locally.
  *
  * Why conditional: the "green locally, red on CI" class enters through
  * workflow edits (new steps, renamed commands, YAML shape). Scripts and
@@ -51,7 +51,7 @@ export function parsePushLines(stdin) {
 }
 
 /** True when any changed path enters the CI surface. */
-export function shouldRunTnaCi(paths) {
+export function shouldRunTrustLayerCi(paths) {
   return paths.some((p) => p.startsWith(CI_SURFACE));
 }
 
@@ -226,7 +226,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   let trigger = false;
   for (const line of lines) {
     const paths = changedPathsForPush(line);
-    if (paths === null || shouldRunTnaCi(paths)) { trigger = true; break; }
+    if (paths === null || shouldRunTrustLayerCi(paths)) { trigger = true; break; }
   }
   if (!trigger) process.exit(0);
 
@@ -244,8 +244,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.exit(1);
   }
 
-  console.log('CI surface changed in this push — running the validate job locally (tna-ci)...\n');
-  const r = spawnSync(process.execPath, [join(ROOT, 'scripts', 'tna-ci.mjs')],
+  console.log('CI surface changed in this push — running the validate job locally (trust-layer-ci)...\n');
+  const r = spawnSync(process.execPath, [join(ROOT, 'scripts', 'trust-layer-ci.mjs')],
     { cwd: ROOT, stdio: 'inherit' });
   process.exit(r.status ?? 1);
 }

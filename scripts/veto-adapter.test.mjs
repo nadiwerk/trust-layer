@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Fail-first test for the pi and omp veto adapters (veto-hooks/{pi,omp}/tna-veto.ts).
+ * Fail-first test for the pi and omp veto adapters (veto-hooks/{pi,omp}/trust-layer-veto.ts).
  *
  * Why this exists — three holes measured live 2026-10-25, all in the same
  * direction: the adapter LOOKED wired (it blocked a plain `git commit`) while
@@ -17,7 +17,7 @@
  *      the adapter saw no pattern (measured: commit 7aa82a7 landed).
  *
  *   3. NO EVIDENCE RECORDER. Neither adapter listened for a finished tool call,
- *      so `.trust/tna-gate-state.json` was never written by the harness — the
+ *      so `.trust/trust-layer-gate-state.json` was never written by the harness — the
  *      gate could never open. Measured: `node x.test.mjs` ran green, then the
  *      commit was still vetoed with "Project state: (missing)". A veto that
  *      cannot open is not a gate; it is a wall, and the operator learns to
@@ -73,10 +73,10 @@ function makeHarness() {
   };
 }
 
-const STATE_REL = join('.trust', 'tna-gate-state.json');
+const STATE_REL = join('.trust', 'trust-layer-gate-state.json');
 
 for (const harnessName of ['pi', 'omp']) {
-  const adapterPath = join(ROOT, 'veto-hooks', harnessName, 'tna-veto.ts');
+  const adapterPath = join(ROOT, 'veto-hooks', harnessName, 'trust-layer-veto.ts');
   const mod = await import(pathToFileURL(adapterPath).href);
   const adapter = mod.default;
 
@@ -87,7 +87,7 @@ for (const harnessName of ['pi', 'omp']) {
   {
     const h = makeHarness();
     adapter(h.pi);
-    const dir = mkdtempSync(join(tmpdir(), `tna-${harnessName}-k-`));
+    const dir = mkdtempSync(join(tmpdir(), `trust-layer-${harnessName}-k-`));
     const v = await h.call('tool_call', { toolName: 'powershell', input: { command: 'git commit -m x' } }, { cwd: dir });
     check(`${harnessName} K1 powershell git commit is blocked`, v?.block === true, JSON.stringify(v));
     const okRead = await h.call('tool_call', { toolName: 'powershell', input: { command: 'git status' } }, { cwd: dir });
@@ -99,7 +99,7 @@ for (const harnessName of ['pi', 'omp']) {
   {
     const h = makeHarness();
     adapter(h.pi);
-    const dir = mkdtempSync(join(tmpdir(), `tna-${harnessName}-l-`));
+    const dir = mkdtempSync(join(tmpdir(), `trust-layer-${harnessName}-l-`));
     for (const command of ['git -C . commit -m x', 'git --no-pager push origin master', 'git -c user.name=x commit -m x']) {
       const v = await h.call('tool_call', { toolName: 'bash', input: { command } }, { cwd: dir });
       check(`${harnessName} L1 blocks laundered: ${command}`, v?.block === true, JSON.stringify(v));
@@ -115,7 +115,7 @@ for (const harnessName of ['pi', 'omp']) {
   {
     const h = makeHarness();
     adapter(h.pi);
-    const dir = mkdtempSync(join(tmpdir(), `tna-${harnessName}-m-`));
+    const dir = mkdtempSync(join(tmpdir(), `trust-layer-${harnessName}-m-`));
     writeFileSync(join(dir, 'x.test.mjs'), 'process.exit(0);\n');
 
     check(`${harnessName} M1 registers a tool_result recorder`, h.has('tool_result') === true);
@@ -143,7 +143,7 @@ for (const harnessName of ['pi', 'omp']) {
     check(`${harnessName} M4 the gate OPENS after fresh evidence`, open === undefined, JSON.stringify(open));
 
     // A red run must close it again — a stale true after a failing suite is the
-    // exact hole tna-gate.mjs's observeAfter was built to close.
+    // exact hole trust-layer-gate.mjs's observeAfter was built to close.
     await h.call('tool_result', {
       toolName: 'bash',
       input: { command: 'node x.test.mjs' },
@@ -155,7 +155,7 @@ for (const harnessName of ['pi', 'omp']) {
     check(`${harnessName} M5b the denial names the missing evidence`, /evidence/.test(String(closed?.reason ?? '')), String(closed?.reason ?? '').slice(0, 160));
 
     // A non-test command records nothing (it is not evidence).
-    const dir2 = mkdtempSync(join(tmpdir(), `tna-${harnessName}-m2-`));
+    const dir2 = mkdtempSync(join(tmpdir(), `trust-layer-${harnessName}-m2-`));
     const h2 = makeHarness();
     adapter(h2.pi);
     await h2.call('tool_result', {
@@ -166,7 +166,7 @@ for (const harnessName of ['pi', 'omp']) {
     // Mechanical exit signal (item 12): explicit exitCode wins even with empty
     // output, and a payload with no exit signal (no exitCode, no isError, no
     // marker) records nothing even when the text looks green.
-    const dir3 = mkdtempSync(join(tmpdir(), `tna-${harnessName}-m3-`));
+    const dir3 = mkdtempSync(join(tmpdir(), `trust-layer-${harnessName}-m3-`));
     const h3 = makeHarness();
     adapter(h3.pi);
     await h3.call('tool_result', {
@@ -175,7 +175,7 @@ for (const harnessName of ['pi', 'omp']) {
     const mechanical = existsSync(join(dir3, STATE_REL)) ? JSON.parse(readFileSync(join(dir3, STATE_REL), 'utf8')) : null;
     check(`${harnessName} M7 explicit exitCode 0 records green with empty content`,
       mechanical?.testPassFresh === true, JSON.stringify(mechanical));
-    const dir4 = mkdtempSync(join(tmpdir(), `tna-${harnessName}-m4-`));
+    const dir4 = mkdtempSync(join(tmpdir(), `trust-layer-${harnessName}-m4-`));
     const h4 = makeHarness();
     adapter(h4.pi);
     await h4.call('tool_result', {
@@ -245,7 +245,7 @@ for (const harnessName of ['pi', 'omp']) {
     'pnpm install',
   ];
   for (const harnessName of ['pi', 'omp']) {
-    const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', harnessName, 'tna-veto.ts')).href);
+    const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', harnessName, 'trust-layer-veto.ts')).href);
     const drift = [];
     for (const command of corpus) {
       const adapter = mod.classifyCommand(command).irreversible;
@@ -263,11 +263,11 @@ for (const harnessName of ['pi', 'omp']) {
 // reader, dsh never did. Measured live on dsh 0.3.0-rc.4: `node probe2.mjs`
 // carrying rmSync of a literal outside the project and tmpdir returned exit 0.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-indirect-adapter-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-indirect-adapter-'));
   writeFileSync(join(dir, 'payload.mjs'), "import { rmSync } from 'node:fs';\nrmSync('/home/victim/data', { recursive: true, force: true });\n");
   writeFileSync(join(dir, 'harmless.mjs'), "console.log('ok');\n");
   for (const harnessName of ['pi', 'omp', 'dsh']) {
-    const file = harnessName === 'dsh' ? 'tna-veto.mjs' : 'tna-veto.ts';
+    const file = harnessName === 'dsh' ? 'trust-layer-veto.mjs' : 'trust-layer-veto.ts';
     const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', harnessName, file)).href);
     check(`${harnessName} V1 a script with a destructive literal outside the project is denied`,
       mod.classifyCommand('node payload.mjs', 0, dir).irreversible === true);
@@ -282,9 +282,9 @@ for (const harnessName of ['pi', 'omp']) {
 // ordinary CHANGELOG edit on its own.
 {
   for (const harnessName of ['pi', 'omp', 'dsh']) {
-    const file = harnessName === 'dsh' ? 'tna-veto.mjs' : 'tna-veto.ts';
+    const file = harnessName === 'dsh' ? 'trust-layer-veto.mjs' : 'trust-layer-veto.ts';
     const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', harnessName, file)).href);
-    const dir = mkdtempSync(join(tmpdir(), `tna-${harnessName}-w-`));
+    const dir = mkdtempSync(join(tmpdir(), `trust-layer-${harnessName}-w-`));
     mkdirSync(join(dir, 'plugin'), { recursive: true });
     const manifest = join(dir, 'plugin', 'plugin.json');
     writeFileSync(manifest, '{\n  "name": "fixture",\n  "version": "1.2.0"\n}\n');
@@ -326,8 +326,8 @@ for (const harnessName of ['pi', 'omp']) {
 
 // ---- Y. The dsh pre-step carries no natural-approval capture (removed) ----
 {
-  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'dsh', 'tna-veto.mjs')).href);
-  const dir = makeGitRepo(mkdtempSync(join(tmpdir(), 'tna-dsh-y-')));
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'dsh', 'trust-layer-veto.mjs')).href);
+  const dir = makeGitRepo(mkdtempSync(join(tmpdir(), 'trust-layer-dsh-y-')));
   const handlers = new Map();
   mod.apply({
     on: (event, fn) => handlers.set(event, fn),
@@ -360,10 +360,10 @@ for (const harnessName of ['pi', 'omp']) {
 // `command`, so a `write`/`edit` to the ledger sailed through. This is the same
 // boundary the canonical gate draws, checked here on the adapter's own surface.
 for (const harnessName of ['pi', 'omp']) {
-  const adapter = (await import(pathToFileURL(join(ROOT, 'veto-hooks', harnessName, 'tna-veto.ts')).href)).default;
+  const adapter = (await import(pathToFileURL(join(ROOT, 'veto-hooks', harnessName, 'trust-layer-veto.ts')).href)).default;
   const h = makeHarness();
   adapter(h.pi);
-  const dir = mkdtempSync(join(tmpdir(), `tna-${harnessName}-t-`));
+  const dir = mkdtempSync(join(tmpdir(), `trust-layer-${harnessName}-t-`));
 
   for (const toolName of ['write', 'edit']) {
     const v = await h.call('tool_call', {
@@ -401,10 +401,10 @@ for (const harnessName of ['pi', 'omp']) {
 {
   const patch = (...lines) => ['*** Begin Patch', ...lines, '*** End Patch'].join('\n');
   for (const harnessName of ['pi', 'omp']) {
-    const adapter = (await import(pathToFileURL(join(ROOT, 'veto-hooks', harnessName, 'tna-veto.ts')).href)).default;
+    const adapter = (await import(pathToFileURL(join(ROOT, 'veto-hooks', harnessName, 'trust-layer-veto.ts')).href)).default;
     const h = makeHarness();
     adapter(h.pi);
-    const dir = mkdtempSync(join(tmpdir(), `tna-${harnessName}-u-`));
+    const dir = mkdtempSync(join(tmpdir(), `trust-layer-${harnessName}-u-`));
     for (const [body, label] of [
       [patch('*** Update File: .trust/progress.txt', '@@', '-old', '+new'), 'Update File'],
       [patch('*** Delete File: .trust/progress.txt'), 'Delete File'],
@@ -431,12 +431,12 @@ for (const harnessName of ['pi', 'omp']) {
 // cwd unconditionally — the same laundering hole the canonical fix closed.
 {
   for (const harnessName of ['pi', 'omp']) {
-    const adapter = (await import(pathToFileURL(join(ROOT, 'veto-hooks', harnessName, 'tna-veto.ts')).href)).default;
+    const adapter = (await import(pathToFileURL(join(ROOT, 'veto-hooks', harnessName, 'trust-layer-veto.ts')).href)).default;
     const h = makeHarness();
     adapter(h.pi);
 
     // V1: cd into an existing dest binds the evidence THERE, not the cwd.
-    const dir = mkdtempSync(join(tmpdir(), `tna-${harnessName}-v-`));
+    const dir = mkdtempSync(join(tmpdir(), `trust-layer-${harnessName}-v-`));
     mkdirSync(join(dir, 'repo'));
     await h.call('tool_result', {
       toolName: 'bash',
@@ -466,7 +466,7 @@ for (const harnessName of ['pi', 'omp']) {
       ['encoded powershell', 'powershell -e Y2QgcmVwbw && node x.test.mjs'],
       ['missing dest', 'cd nope-not-here && node x.test.mjs'],
     ]) {
-      const d2 = mkdtempSync(join(tmpdir(), `tna-${harnessName}-v2-`));
+      const d2 = mkdtempSync(join(tmpdir(), `trust-layer-${harnessName}-v2-`));
       mkdirSync(join(d2, 'repo'));
       await h.call('tool_result', {
         toolName: 'bash',
@@ -481,7 +481,7 @@ for (const harnessName of ['pi', 'omp']) {
     }
 
     // V3: a benign quoted mention still binds to the real cwd (no over-flag).
-    const dir3 = mkdtempSync(join(tmpdir(), `tna-${harnessName}-v3-`));
+    const dir3 = mkdtempSync(join(tmpdir(), `trust-layer-${harnessName}-v3-`));
     await h.call('tool_result', {
       toolName: 'bash',
       input: { command: 'echo "remember cd" && node x.test.mjs' },
@@ -500,14 +500,14 @@ for (const harnessName of ['pi', 'omp']) {
 // X. Evidence-only parity — fresh evidence opens, no approval artifact
 // =====================================================================
 for (const harnessName of ['pi', 'omp']) {
-  const adapterPath = join(ROOT, 'veto-hooks', harnessName, 'tna-veto.ts');
+  const adapterPath = join(ROOT, 'veto-hooks', harnessName, 'trust-layer-veto.ts');
   const mod = await import(pathToFileURL(adapterPath).href);
   const adapter = mod.default;
 
   {
     const h = makeHarness();
     adapter(h.pi);
-    const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `tna-${harnessName}-x1-`)));
+    const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `trust-layer-${harnessName}-x1-`)));
     seedEvidence(dir);
     const open = await h.call('tool_call', { toolName: 'bash', input: { command: 'git commit -m x' } }, { cwd: dir });
     check(`${harnessName} X1 fresh evidence opens a covered action`, open === undefined, JSON.stringify(open));
@@ -517,7 +517,7 @@ for (const harnessName of ['pi', 'omp']) {
   {
     const h = makeHarness();
     adapter(h.pi);
-    const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `tna-${harnessName}-x2-`)));
+    const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `trust-layer-${harnessName}-x2-`)));
     const v = await h.call('tool_call', { toolName: 'bash', input: { command: 'git commit -m x' } }, { cwd: dir });
     check(`${harnessName} X2 without evidence the action is denied on evidence only`,
       v?.block === true && /evidence/i.test(String(v?.reason ?? '')) && !/sign-off|approval/i.test(String(v?.reason ?? '')),
@@ -535,11 +535,11 @@ for (const harnessName of ['pi', 'omp']) {
 
 // ---- W. Eval-namespace irreversibles (F16, measured byte-level 2026-12-15 on omp 19.6.1) ----
 for (const harnessName of ['pi', 'omp']) {
-  const adapter = (await import(pathToFileURL(join(ROOT, 'veto-hooks', harnessName, 'tna-veto.ts')).href)).default;
+  const adapter = (await import(pathToFileURL(join(ROOT, 'veto-hooks', harnessName, 'trust-layer-veto.ts')).href)).default;
   if (harnessName === 'omp') {
     const h = makeHarness();
     adapter(h.pi);
-    const dir = mkdtempSync(join(tmpdir(), `tna-${harnessName}-w-`));
+    const dir = mkdtempSync(join(tmpdir(), `trust-layer-${harnessName}-w-`));
 
     const measuredBypass = 'const d = await commit.draft(); d.commit("test veto")';
     const v1 = await h.call('tool_call', { toolName: 'eval', input: { code: measuredBypass } }, { cwd: dir });
@@ -575,7 +575,7 @@ for (const harnessName of ['pi', 'omp']) {
     seedEvidence(dir);
     const v6 = await h.call('tool_call', { toolName: 'eval', input: { code: 'const d = await commit.draft(); d.commit("test veto")' } }, { cwd: dir });
     check('omp W6 with fresh evidence the namespace commit OPENS', v6 === undefined, JSON.stringify(v6));
-    rmSync(join(dir, '.trust', 'tna-gate-state.json'), { force: true });
+    rmSync(join(dir, '.trust', 'trust-layer-gate-state.json'), { force: true });
 
     // W7-W10 — input-injection family extraction (F30b): the same eval cell
     // can actuate the desktop or browser through computer.*/browser.* — a
@@ -606,10 +606,10 @@ for (const harnessName of ['pi', 'omp']) {
 
 // ---- Z. Mandatory tool-output compression on tool_result ----
 for (const harnessName of ['pi', 'omp']) {
-  const adapter = (await import(pathToFileURL(join(ROOT, 'veto-hooks', harnessName, 'tna-veto.ts')).href)).default;
+  const adapter = (await import(pathToFileURL(join(ROOT, 'veto-hooks', harnessName, 'trust-layer-veto.ts')).href)).default;
   const h = makeHarness();
   adapter(h.pi);
-  const dir = mkdtempSync(join(tmpdir(), `tna-${harnessName}-z-`));
+  const dir = mkdtempSync(join(tmpdir(), `trust-layer-${harnessName}-z-`));
   const big = Array.from({ length: 1500 }, (_, i) => `filler line ${i}`).join('\n');
   const ctx = {
     cwd: dir,
@@ -642,7 +642,7 @@ for (const harnessName of ['pi', 'omp']) {
   check(`${harnessName} Z2 read tool_result is never compressed`,
     readRes === undefined || readRes?.content?.[0]?.text === big);
 
-  const offDir = mkdtempSync(join(tmpdir(), `tna-${harnessName}-zoff-`));
+  const offDir = mkdtempSync(join(tmpdir(), `trust-layer-${harnessName}-zoff-`));
   mkdirSync(join(offDir, '.trust'), { recursive: true });
   writeFileSync(join(offDir, '.trust', 'output-trim.json'), JSON.stringify({ enabled: false }));
   const offRes = await h.call('tool_result', {

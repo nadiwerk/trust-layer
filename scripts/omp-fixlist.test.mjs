@@ -4,8 +4,8 @@
  *
  * WHY THIS EXISTS (and why the existing suite was green through all of it)
  * ------------------------------------------------------------------------
- * `scripts/veto-adapter.test.mjs` covers `tna-veto.ts` for pi AND omp (K/L/M/N),
- * but nothing imported `tna-discipline.ts` or `tna-receipts-gate.ts` at all. The
+ * `scripts/veto-adapter.test.mjs` covers `trust-layer-veto.ts` for pi AND omp (K/L/M/N),
+ * but nothing imported `trust-layer-discipline.ts` or `trust-layer-receipts-gate.ts` at all. The
  * one defect that mattered most — arming being silently discarded — is invisible
  * unless the handler's return value is pushed through the harness's own merge
  * helper, so no test could have caught it. This file does that (O1).
@@ -96,10 +96,10 @@ function ompMerge(original, handlerResult) {
 
 // ---- O1. Delegation arming reaches the tool call (harness merge) ----
 {
-  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-discipline.ts')).href);
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-discipline.ts')).href);
   const h = makeHarness();
   mod.default(h.pi);
-  const dir = mkdtempSync(join(tmpdir(), 'tna-omp1-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-omp1-'));
 
   const single = { task: 'fix the parser bug' };
   const r1 = await h.call('tool_call', { type: 'tool_call', toolName: 'task', toolCallId: 't1', input: single }, { cwd: dir });
@@ -116,16 +116,16 @@ function ompMerge(original, handlerResult) {
     JSON.stringify(merged2).slice(0, 200));
   const armText = String(merged1?.input?.task ?? '');
   check('O1d the delegation arm uses inline fallback contracts, not skill file paths',
-    /inline fallback/i.test(armText) && !/SKILL\.md|~\/\.omo\/|setup-tna/.test(armText),
+    /inline fallback/i.test(armText) && !/SKILL\.md|~\/\.omo\/|setup-trust-layer/.test(armText),
     armText.slice(0, 500));
   rmSync(dir, { recursive: true, force: true });
 }
 
 // ---- O2. Delegation veto sees omp's real wire shapes ----
 {
-  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-veto.ts')).href);
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-veto.ts')).href);
   const veto = mod.default;
-  const dir = mkdtempSync(join(tmpdir(), 'tna-omp2-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-omp2-'));
   const h = makeHarness();
   veto(h.pi);
   const ask = (input) => h.call('tool_call', { toolName: 'task', input }, { cwd: dir });
@@ -145,10 +145,10 @@ function ompMerge(original, handlerResult) {
 
 // ---- O4. Wrappers and interpreters ----
 {
-  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-veto.ts')).href);
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-veto.ts')).href);
   const h = makeHarness();
   mod.default(h.pi);
-  const dir = mkdtempSync(join(tmpdir(), 'tna-omp4-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-omp4-'));
   const shell = (command) => h.call('tool_call', { toolName: 'bash', input: { command } }, { cwd: dir });
 
   for (const command of [
@@ -169,11 +169,11 @@ function ompMerge(original, handlerResult) {
 
 // ---- O5. An unknown outcome records NOTHING (never a guessed pass) ----
 {
-  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-veto.ts')).href);
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-veto.ts')).href);
   const h = makeHarness();
   mod.default(h.pi);
-  const dir = mkdtempSync(join(tmpdir(), 'tna-omp5-'));
-  const STATE = join(dir, '.trust', 'tna-gate-state.json');
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-omp5-'));
+  const STATE = join(dir, '.trust', 'trust-layer-gate-state.json');
 
   await h.call('tool_result', { toolName: 'bash', input: { command: 'node x.test.mjs' } }, { cwd: dir });
   check('O5a isError ABSENT records nothing', !existsSync(STATE), 'state file written');
@@ -190,12 +190,12 @@ function ompMerge(original, handlerResult) {
 
 // ---- O6. Evidence expires ----
 {
-  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-veto.ts')).href);
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-veto.ts')).href);
   const h = makeHarness();
   mod.default(h.pi);
-  const dir = mkdtempSync(join(tmpdir(), 'tna-omp6-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-omp6-'));
   mkdirSync(join(dir, '.trust'), { recursive: true });
-  const STATE = join(dir, '.trust', 'tna-gate-state.json');
+  const STATE = join(dir, '.trust', 'trust-layer-gate-state.json');
 
   writeFileSync(STATE, JSON.stringify({ testPassFresh: true, updatedAt: '2020-01-01T00:00:00.000Z' }));
   const stale = await h.call('tool_call', { toolName: 'bash', input: { command: 'git commit -m x' } }, { cwd: dir });
@@ -211,14 +211,14 @@ function ompMerge(original, handlerResult) {
 
 // ---- O7. A denial is logged for the meter ----
 {
-  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-veto.ts')).href);
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-veto.ts')).href);
   const h = makeHarness();
   mod.default(h.pi);
-  const dir = mkdtempSync(join(tmpdir(), 'tna-omp7-'));
-  const LOG = join(dir, '.trust', 'tna-gate-log.jsonl');
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-omp7-'));
+  const LOG = join(dir, '.trust', 'trust-layer-gate-log.jsonl');
 
   await h.call('tool_call', { toolName: 'bash', input: { command: 'git commit -m x' } }, { cwd: dir });
-  check('O7a a denial writes .trust/tna-gate-log.jsonl', existsSync(LOG));
+  check('O7a a denial writes .trust/trust-layer-gate-log.jsonl', existsSync(LOG));
 
   if (existsSync(LOG)) {
     const { parseVetoLog } = await import(pathToFileURL(join(HERE, 'gate-meter.mjs')).href);
@@ -233,7 +233,7 @@ function ompMerge(original, handlerResult) {
 
 // ---- O8. The done-gate counts VERIFICATION, not mere work ----
 {
-  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-receipts-gate.ts')).href);
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-receipts-gate.ts')).href);
   const run = async (toolNames, text) => {
     const h = makeHarness();
     mod.default(h.pi);
@@ -254,12 +254,12 @@ function ompMerge(original, handlerResult) {
 
 // ---- O13. Settlement must never spawn the omp binary as its own interpreter ----
 {
-  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-receipts-gate.ts')).href);
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-receipts-gate.ts')).href);
   const pick = mod.pickSettlementRuntime;
   check('O13a inside omp, settlement uses node instead of process.execPath',
     pick({ execPath: '/opt/tools/bin/omp', env: {}, hasCommand: (c) => c === 'node' }) === 'node');
   check('O13b an explicit runtime override wins',
-    pick({ execPath: '/opt/tools/bin/omp', env: { TNA_SETTLEMENT_RUNTIME: '/usr/bin/node' }, hasCommand: () => false }) === '/usr/bin/node');
+    pick({ execPath: '/opt/tools/bin/omp', env: { TRUST_LAYER_SETTLEMENT_RUNTIME: '/usr/bin/node' }, hasCommand: () => false }) === '/usr/bin/node');
   check('O13c a real node execPath is preserved',
     pick({ execPath: '/usr/bin/node', env: {}, hasCommand: () => false }) === '/usr/bin/node');
   check('O13d no node or bun fails open instead of recursing',
@@ -268,9 +268,9 @@ function ompMerge(original, handlerResult) {
 
 // ---- O14. session_stop settlement resolves the session cwd, not a stale process cwd ----
 {
-  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-receipts-gate.ts')).href);
-  const rootA = mkdtempSync(join(tmpdir(), 'tna-omp14-a-'));
-  const rootB = mkdtempSync(join(tmpdir(), 'tna-omp14-b-'));
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-receipts-gate.ts')).href);
+  const rootA = mkdtempSync(join(tmpdir(), 'trust-layer-omp14-a-'));
+  const rootB = mkdtempSync(join(tmpdir(), 'trust-layer-omp14-b-'));
   const cli = (root) => join(root, '.trust', 'trust-layer', 'runtime', 'scripts', 'settlement-cli.mjs');
   const script = (allow, reason) => `process.stdin.resume(); let s = ''; process.stdin.on('data', (d) => { s += d; }); process.stdin.on('end', () => process.stdout.write(JSON.stringify({ allow: ${allow}, claim: 'Done.', reason: ${JSON.stringify(reason)} })));\n`;
   mkdirSync(join(rootA, '.trust', 'trust-layer', 'runtime', 'scripts'), { recursive: true });
@@ -297,8 +297,8 @@ function ompMerge(original, handlerResult) {
 
 // ---- O9. The floor resolves from the SESSION cwd, never a stale fallback ----
 {
-  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-discipline.ts')).href);
-  const dir = mkdtempSync(join(tmpdir(), 'tna-omp9-'));
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-discipline.ts')).href);
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-omp9-'));
   writeFileSync(join(dir, 'AGENTS.md'), [
     '# project router',
     '1. No acting until shared understanding is confirmed.',
@@ -317,7 +317,7 @@ function ompMerge(original, handlerResult) {
 
   // A directory with no router at all must NOT silently yield a stale router
   // that claims rules it does not contain. Fail-open means "no floor", honestly.
-  const empty = mkdtempSync(join(tmpdir(), 'tna-omp9b-'));
+  const empty = mkdtempSync(join(tmpdir(), 'trust-layer-omp9b-'));
   const none = mod.resolveFloor(empty);
   const staleFallback = none && /\.omo[\\/]agent[\\/]hooks[\\/]router/.test(String(none.source));
   check('O9c an unadopted directory does not borrow the stale ~/.omo router', !staleFallback,
@@ -328,8 +328,8 @@ function ompMerge(original, handlerResult) {
 
 // ---- O9d. The hook uses ctx.cwd, not process.cwd() ----
 {
-  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-discipline.ts')).href);
-  const dir = mkdtempSync(join(tmpdir(), 'tna-omp9d-'));
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-discipline.ts')).href);
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-omp9d-'));
   writeFileSync(join(dir, 'AGENTS.md'), [
     '# project router',
     '1. No acting until shared understanding is confirmed.',
@@ -352,8 +352,8 @@ function ompMerge(original, handlerResult) {
 
 // ---- O12. omp prompt seam uses inline contracts, never project skill files ----
 {
-  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-discipline.ts')).href);
-  const dir = mkdtempSync(join(tmpdir(), 'tna-omp-rec-'));
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-discipline.ts')).href);
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-omp-rec-'));
   writeFileSync(join(dir, 'AGENTS.md'), [
     '# project router',
     '1. No acting until shared understanding is confirmed.',
@@ -369,7 +369,7 @@ function ompMerge(original, handlerResult) {
   const r = await h.call('before_agent_start', { prompt: 'buat branch dan worktree untuk fitur ini' }, { cwd: dir });
   const text = String(r?.message?.content ?? '');
   check('O12a branch/worktree prompt carries no registry recommendation',
-    !/<tna-skill-rec>|skill recommendations/i.test(text) && !/slice-it/.test(text), text.slice(-700));
+    !/<trust-layer-skill-rec>|skill recommendations/i.test(text) && !/slice-it/.test(text), text.slice(-700));
   const mandatory = await h.call('before_agent_start', { prompt: 'write a test for the parser bug' }, { cwd: dir });
   const mandatoryText = String(mandatory?.message?.content ?? '');
   check('O12b mandatory prompt carries inline fallback without skill bodies or paths',
@@ -380,13 +380,13 @@ function ompMerge(original, handlerResult) {
   mod.default(h2.pi);
   const neutral = await h2.call('before_agent_start', { prompt: 'what is the weather like today' }, { cwd: dir });
   check('O12c omp neutral prompt carries no recommendation or domain directive',
-    !/<tna-skill-rec>|MANDATORY DOMAIN DETECTED/i.test(String(neutral?.message?.content ?? '')), String(neutral?.message?.content ?? '').slice(-300));
+    !/<trust-layer-skill-rec>|MANDATORY DOMAIN DETECTED/i.test(String(neutral?.message?.content ?? '')), String(neutral?.message?.content ?? '').slice(-300));
   rmSync(dir, { recursive: true, force: true });
 }
 
 // ---- O11. MANDATORY classifier parity with the canonical gate ----
 {
-  const omp = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-discipline.ts')).href);
+  const omp = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-discipline.ts')).href);
   const canonical = await import(pathToFileURL(join(HERE, 'mandatory-gate.mjs')).href);
 
   for (const text of [
@@ -424,13 +424,13 @@ function ompMerge(original, handlerResult) {
 
 // ---- O11d. Host-injected instruction blocks are not user prompts ----
 {
-  const omp = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-discipline.ts')).href);
+  const omp = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-discipline.ts')).href);
   const userText = 'Tolong temukan error di omp';
   // Both shapes a host injects: with the `Instructions from:` preamble, and the
   // router's own section headings inlined without any preamble (measured).
   const prefixedBlock = [
     'Instructions from: C:\\Users\\user\\.config\\the coding agent\\AGENTS.md',
-    '# Trust No Agent — discipline floor',
+    '# Trust Layer — discipline floor',
     'Three skills are MANDATORY: expect-fail, root-cause, receipts.',
     'Before any "done" claim, commit, or PR: load receipts.',
   ].join('\n');
@@ -468,7 +468,7 @@ function ompMerge(original, handlerResult) {
 // provenance. A single leftover directory made the omp install silently empty.
 {
   const { detectHarness, detectHarnessFamilies } = await import(pathToFileURL(join(ROOT, 'scripts', 'onboarding.mjs')).href);
-  const dir = mkdtempSync(join(tmpdir(), 'tna-omp10-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-omp10-'));
   mkdirSync(join(dir, '.opencode'), { recursive: true });
   mkdirSync(join(dir, '.omp'), { recursive: true });
   mkdirSync(join(dir, '.pi'), { recursive: true });
@@ -489,21 +489,21 @@ function ompMerge(original, handlerResult) {
 }
 
 // ---- X. Enforcement-liveness beacon at session_start (2026-12-22) ----
-// omp resolves its floor in tna-discipline (pi.on('session_start')), never via
+// omp resolves its floor in trust-layer-discipline (pi.on('session_start')), never via
 // gate-hook's SessionStart — same blind spot pi had. Write the F26 beacon here.
 {
-  const modX = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-discipline.ts')).href);
+  const modX = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-discipline.ts')).href);
   const h = makeHarness();
   modX.default(h.pi);
-  const dir = mkdtempSync(join(tmpdir(), 'tna-omp-beacon-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-omp-beacon-'));
   await h.call('session_start', { type: 'session_start', reason: 'startup' }, { cwd: dir });
-  const beaconPath = join(dir, '.trust', 'tna-enforcement-alive.json');
+  const beaconPath = join(dir, '.trust', 'trust-layer-enforcement-alive.json');
   let beacon = null;
   try { beacon = JSON.parse(readFileSync(beaconPath, 'utf8')); } catch { /* reported */ }
   check('X1 omp session_start writes the enforcement-liveness beacon',
     beacon?.event === 'SessionStart' && beacon?.source === 'startup' && Math.abs(Date.now() - Date.parse(beacon?.ts ?? '')) < 60000,
     JSON.stringify(beacon));
-  const blocked = mkdtempSync(join(tmpdir(), 'tna-omp-beacon-blocked-'));
+  const blocked = mkdtempSync(join(tmpdir(), 'trust-layer-omp-beacon-blocked-'));
   writeFileSync(join(blocked, '.trust'), 'not a directory');
   let threw = false;
   try { await h.call('session_start', { type: 'session_start', reason: 'resume' }, { cwd: blocked }); } catch { threw = true; }
@@ -514,8 +514,8 @@ function ompMerge(original, handlerResult) {
 
 // ---- X3. Indirect execution (T03): the script is still the action ----
 {
-  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-veto.ts')).href);
-  const dir = mkdtempSync(join(tmpdir(), 'tna-omp-indirect-'));
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-veto.ts')).href);
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-omp-indirect-'));
   const script = join(dir, 'destroy.mjs');
   writeFileSync(script, "import { rmSync } from 'node:fs';\nrmSync('/home/victim/data', { recursive: true, force: true });\n");
   const hit = mod.classifyCommand(`node ${script}`, 0, dir);
@@ -531,10 +531,10 @@ function ompMerge(original, handlerResult) {
 
 // ---- X4. Raw ledger append validation (T05) ----
 {
-  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-veto.ts')).href);
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-veto.ts')).href);
   const h = makeHarness();
   mod.default(h.pi);
-  const dir = mkdtempSync(join(tmpdir(), 'tna-omp-ledger-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-omp-ledger-'));
   const call = (command) => h.call('tool_call', { toolName: 'bash', input: { command } }, { cwd: dir });
   const variable = await call('T=.trust/progress.txt; echo "Done, all tests pass." >> "$T"');
   check('X4 an unresolved variable-target append is blocked', variable?.block === true, JSON.stringify(variable));

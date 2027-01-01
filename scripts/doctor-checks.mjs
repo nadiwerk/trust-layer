@@ -22,7 +22,7 @@
 /**
  * C2 — are git hooks wired for this project's mode?
  *
- * repo mode: the project IS a trust-no-agent checkout, so the strict contract
+ * repo mode: the project IS a trust-layer checkout, so the strict contract
  *   holds (hooksPath set, dir complete, matching the tracked copies).
  * adopter mode: the project copied skills only. The contract is weaker and
  *   honest about it — SOME hook must exist (any custom guard counts), and
@@ -144,7 +144,7 @@ export function hookVerdict({ mode, hooksPath, hasPre, hasMsg, preRunnable = has
  */
 /**
  * Enforcement-liveness beacon surfacing (F26 detector, 2026-12-16). The beacon
- * (.trust/tna-enforcement-alive.json) is written by gate-hook on SessionStart —
+ * (.trust/trust-layer-enforcement-alive.json) is written by gate-hook on SessionStart —
  * a project whose ledger shows activity but carries no beacon either ran all
  * its sessions before the beacon existed (1.1.4) or ran them with enforcement
  * silently inert, which is the un reproducible droid cold-start anomaly made
@@ -201,7 +201,7 @@ export function blindSpotWarning({ mandatoryMentions = [] } = {}) {
  * missing gate means the boundary is prose-only again.
  *
  * Two strictness levels, the C2 lesson applied: repo mode (this IS a
- * trust-no-agent checkout) gets the strict contract — a missing or failing
+ * trust-layer checkout) gets the strict contract — a missing or failing
  * gate is a FAIL-level installation defect. Adopter mode (skills copied,
  * scripts not) gets WARN — the gate is not part of the documented adopter
  * install, so its absence is not a defect, only a lost capability.
@@ -235,7 +235,7 @@ export function gateVerdict({ gateExists, gateTestExists = true, gateSelfTestPas
 /**
  * C9 — does the plugin manifest's version agree with the install stamp?
  *
- * The stamp (.trust/tna-version) records what an install path wrote; the plugin
+ * The stamp (.trust/trust-layer-version) records what an install path wrote; the plugin
  * manifest records what the Claude Code plugin advertises. They are two writers
  * of one fact, so a disagreement means one of them is lying — and until this
  * check existed, only the stamp was ever read. Observed 2026-09-27: the stamp
@@ -259,7 +259,7 @@ export function manifestVerdict({ stampVersion = '', manifestVersion = '', manif
     level: 'warn',
     message:
       `plugin manifest version disagrees with the install stamp: ${manifestPath} says v${manifestVersion}, ` +
-      `.trust/tna-version says v${stampVersion} — two writers of one fact, so one is stale. Compare the ` +
+      `.trust/trust-layer-version says v${stampVersion} — two writers of one fact, so one is stale. Compare the ` +
       `manifest against the upstream release and update it through the documented path (docs/installation.md ` +
       `"Updating"); the update is a user decision, and this is a write to an installed artifact.`,
   };
@@ -377,7 +377,7 @@ export function installedPluginVerdict({ repoVersion = '', installed = [] } = {}
   const detail = older.map((p) => `${p.name} v${p.version}${p.installPath ? ` at ${p.installPath}` : ''}`).join('; ');
   return {
     level: 'warn',
-    message: `Claude Code plugin is STALE: ${detail} while this repo is v${repoVersion} — the installed copy carries an older classifier, so gate holes fixed upstream are still open in the harness you are running. Update it through the plugin manager: claude plugin marketplace update trust-no-agent (or remove + re-add per docs/installation.md "Updating") — doctor never writes the shared plugin cache itself; that decision is the operator's.`,
+    message: `Claude Code plugin is STALE: ${detail} while this repo is v${repoVersion} — the installed copy carries an older classifier, so gate holes fixed upstream are still open in the harness you are running. Update it through the plugin manager: claude plugin marketplace update trust-layer (or remove + re-add per docs/installation.md "Updating") — doctor never writes the shared plugin cache itself; that decision is the operator's.`,
   };
 }
 

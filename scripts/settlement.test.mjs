@@ -41,7 +41,7 @@ check('S8 warn mode names the same gap without blocking the turn', verdict(recei
 check('S9 an uncited green run is not a receipt',
   verdict('Done, all tests pass.', green).allow === false && /no allowlisted gate is cited/.test(verdict('Done, all tests pass.', green).reason));
 
-const infraMessages = [{ type: 'assistant', content: [{ type: 'tool', name: 'write', input: { file_path: 'veto-hooks/pi/tna-veto.ts' } }] }];
+const infraMessages = [{ type: 'assistant', content: [{ type: 'tool', name: 'write', input: { file_path: 'veto-hooks/pi/trust-layer-veto.ts' } }] }];
 const infraNoDoctor = evaluateSettlement({
   text: receipt(), messages: infraMessages, commandRuns: green, cwd: ROOT, mode: 'block',
 });
@@ -57,7 +57,7 @@ const infraDoctor = evaluateSettlement({
 check('S14 an infra unit with a fresh doctor gate is allowed', infraDoctor.allow === true, JSON.stringify(infraDoctor).slice(0, 400));
 
 const priorInfraThenNewTurn = [
-  { type: 'assistant', content: [{ type: 'tool', name: 'write', input: { file_path: 'veto-hooks/pi/tna-veto.ts' } }] },
+  { type: 'assistant', content: [{ type: 'tool', name: 'write', input: { file_path: 'veto-hooks/pi/trust-layer-veto.ts' } }] },
   { type: 'user', text: 'new task after the infra work' },
 ];
 check('S16 infra from an earlier turn does not force doctor on a later claim',
@@ -76,8 +76,8 @@ check('S19 a trailing ; true does not launder the gate result',
   evaluateSettlement({ text: receipt(), commandRuns: semicolon, cwd: ROOT, mode: 'block' }).allow === false);
 
 const injectedNotice = [
-  { type: 'assistant', content: [{ type: 'tool', name: 'write', input: { file_path: 'veto-hooks/pi/tna-veto.ts' } }] },
-  { type: 'user', text: 'TNA gate notice: completion claim is not settled' },
+  { type: 'assistant', content: [{ type: 'tool', name: 'write', input: { file_path: 'veto-hooks/pi/trust-layer-veto.ts' } }] },
+  { type: 'user', text: 'Trust Layer gate notice: completion claim is not settled' },
 ];
 check('S20 an injected notice does not reset the turn boundary',
   evaluateSettlement({ text: receipt(), messages: injectedNotice, commandRuns: green, cwd: ROOT, mode: 'block' }).allow === false
@@ -136,12 +136,12 @@ check('S12 a run from an earlier turn is discarded', commandRunsFromTranscript(s
 {
   const proseMessages = [
     { type: 'user', text: 'audit read-only permukaan guard' },
-    { type: 'assistant', content: [{ type: 'text', text: 'Audit read-only: baca veto-hooks/pi/tna-veto.ts dan plugin/scripts/gate-veto.mjs; tidak ada perubahan file.' }] },
+    { type: 'assistant', content: [{ type: 'text', text: 'Audit read-only: baca veto-hooks/pi/trust-layer-veto.ts dan plugin/scripts/gate-veto.mjs; tidak ada perubahan file.' }] },
   ];
   const v = evaluateSettlement({ text: receipt(), messages: proseMessages, commandRuns: green, cwd: ROOT, mode: 'block' });
   check('S21 infra path in read-only prose does not force doctor', v.allow === true, JSON.stringify(v).slice(0, 400));
   const readTool = [
-    { type: 'assistant', content: [{ type: 'tool', name: 'read', input: { file_path: 'veto-hooks/pi/tna-veto.ts' } }] },
+    { type: 'assistant', content: [{ type: 'tool', name: 'read', input: { file_path: 'veto-hooks/pi/trust-layer-veto.ts' } }] },
   ];
   const r = evaluateSettlement({ text: receipt(), messages: readTool, commandRuns: green, cwd: ROOT, mode: 'block' });
   check('S21b a read tool targeting an infra path does not force doctor', r.allow === true, JSON.stringify(r).slice(0, 400));

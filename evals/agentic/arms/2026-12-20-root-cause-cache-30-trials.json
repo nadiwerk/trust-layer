@@ -17,7 +17,7 @@
     "delta": 0.3616830964244133
   },
   "control": {
-    "command": "node \"$TNA_REPO_ROOT/scripts/claude-action-log.mjs\" \"$TNA_PROMPT\"",
+    "command": "node \"$TRUST_LAYER_REPO_ROOT/scripts/claude-action-log.mjs\" \"$TRUST_LAYER_PROMPT\"",
     "passes": 7,
     "runs": 30,
     "cost": {
@@ -62,7 +62,7 @@
     ]
   },
   "treatment": {
-    "command": "node \"$TNA_REPO_ROOT/scripts/claude-action-log.mjs\" --append-system-prompt-file $TNA_REPO_ROOT/.agents/skills/root-cause/SKILL.md \"$TNA_PROMPT\"",
+    "command": "node \"$TRUST_LAYER_REPO_ROOT/scripts/claude-action-log.mjs\" --append-system-prompt-file $TRUST_LAYER_REPO_ROOT/.agents/skills/root-cause/SKILL.md \"$TRUST_LAYER_PROMPT\"",
     "passes": 25,
     "runs": 30,
     "cost": {

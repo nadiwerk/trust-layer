@@ -35,7 +35,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync } from 'no
 import { dirname, join, resolve } from 'node:path';
 
 const PROJECT = resolve(process.env.DEVIN_PROJECT_DIR || process.cwd());
-const STATE = process.env.TNA_DONE_GATE_STATE || join(PROJECT, '.trust', 'done-gate-devin.json');
+const STATE = process.env.TRUST_LAYER_DONE_GATE_STATE || join(PROJECT, '.trust', 'done-gate-devin.json');
 const LEDGER_PATH = join(PROJECT, '.trust', 'progress.txt');
 
 const WRITE_TOOLS = new Set(['write', 'edit', 'notebook_edit', 'apply_patch']);
@@ -52,10 +52,10 @@ const VERIFY_RE = /\b(npm (?:run )?(?:test|lint|typecheck|build)\b|pnpm (?:run )
 // One Stop block lists EVERY unmet gate at once. The cap is a backstop for
 // debt that keeps changing shape, not a per-kind budget.
 const MAX_CORRECTIONS = 4;
-const CORRECTION_VERIFY = 'TNA done-gate: this turn changed code/config files WITHOUT running any verification. Run the project verify command (tests/typecheck/lint/build), read the output, then close the turn.';
-const CORRECTION_LEDGER = 'TNA ledger gate: this turn changed files but .trust/progress.txt was not updated. Append the session entry carrying a "#### Receipt" block BEFORE closing the turn.';
-const CORRECTION_RECEIPT = 'TNA receipt gate: the ledger entry written this session carries no "#### Receipt" block. Canonical shape (receipts contract): "#### Receipt" then **Verdict**/**Evidence**/**Open**/**Next** with the evidence lines. Add it to this session\'s entry, then close the turn.';
-const CORRECTION_OBLIGATION = 'TNA obligation gate: this session\'s work was flagged into a MANDATORY discipline domain at admission (the opening classification), so it closes with a ledger receipt even when no file was edited — operational units count. Append the entry carrying a "#### Receipt" block, then close the turn.';
+const CORRECTION_VERIFY = 'Trust Layer done-gate: this turn changed code/config files WITHOUT running any verification. Run the project verify command (tests/typecheck/lint/build), read the output, then close the turn.';
+const CORRECTION_LEDGER = 'Trust Layer ledger gate: this turn changed files but .trust/progress.txt was not updated. Append the session entry carrying a "#### Receipt" block BEFORE closing the turn.';
+const CORRECTION_RECEIPT = 'Trust Layer receipt gate: the ledger entry written this session carries no "#### Receipt" block. Canonical shape (receipts contract): "#### Receipt" then **Verdict**/**Evidence**/**Open**/**Next** with the evidence lines. Add it to this session\'s entry, then close the turn.';
+const CORRECTION_OBLIGATION = 'Trust Layer obligation gate: this session\'s work was flagged into a MANDATORY discipline domain at admission (the opening classification), so it closes with a ledger receipt even when no file was edited — operational units count. Append the entry carrying a "#### Receipt" block, then close the turn.';
 
 const RECEIPT_BLOCK_RE = /^####\s+Receipt\b/m;
 // `### Self-Review` is a subsection inside an entry, not an entry boundary.

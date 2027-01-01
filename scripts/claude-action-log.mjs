@@ -3,11 +3,11 @@
  * Claude headless wrapper: turn stream-json tool calls into the eval action log.
  *
  * Usage (inside the agentic runner):
- *   node scripts/claude-action-log.mjs {skill} "$TNA_PROMPT"
+ *   node scripts/claude-action-log.mjs {skill} "$TRUST_LAYER_PROMPT"
  *
  * The wrapper forwards its arguments to `claude -p`, reads the stream-json
  * output, and writes normalized {step, tool, path, command} entries to
- * TNA_ACTION_LOG. The eval grades that file; it never parses the transcript.
+ * TRUST_LAYER_ACTION_LOG. The eval grades that file; it never parses the transcript.
  */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -95,9 +95,9 @@ export function parseStream(text) {
 }
 
 function main(argv) {
-  const logPath = process.env.TNA_ACTION_LOG;
+  const logPath = process.env.TRUST_LAYER_ACTION_LOG;
   if (!logPath) {
-    console.error('ERROR: TNA_ACTION_LOG is not set');
+    console.error('ERROR: TRUST_LAYER_ACTION_LOG is not set');
     return 2;
   }
   if (argv.length === 0) {
@@ -128,7 +128,7 @@ function main(argv) {
   const body = actions.map((action) => JSON.stringify(action)).join('\n');
   writeFileSync(logPath, body.length > 0 ? `${body}\n` : '');
 
-  const usagePath = process.env.TNA_USAGE_LOG;
+  const usagePath = process.env.TRUST_LAYER_USAGE_LOG;
   if (usagePath) {
     const usage = usageFromEvents(events);
     if (usage) {

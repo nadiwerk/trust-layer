@@ -146,8 +146,8 @@ function BRIEF_CODES_RULES() { return 'brief-rules-missing'; }
 {
   const n = normalizePlan({ tasks: [{ id: 'A', files: ['s/'], depends_on: ['B'] }] });
   check('tasks/files/depends_on spellings normalize', n.assignments[0].scope[0] === 's/' && n.assignments[0].dependsOn[0] === 'B');
-  const ex = extractBriefs(`<tna_orchestration>{"tasks":[{"id":"A","files":["s/"],"prompt":"x"}]}</tna_orchestration>`);
-  check('tna_orchestration tag extracts', ex?.assignments?.length === 1);
+  const ex = extractBriefs(`<trust-layer-orchestration>{"tasks":[{"id":"A","files":["s/"],"prompt":"x"}]}</trust-layer-orchestration>`);
+  check('trust-layer-orchestration tag extracts', ex?.assignments?.length === 1);
   check('validateAny on bare prompt text', validateAny('just do it').kind === 'brief');
 }
 
@@ -166,7 +166,7 @@ function BRIEF_CODES_RULES() { return 'brief-rules-missing'; }
 }
 
 // --- CLI ---
-const dir = mkdtempSync(join(tmpdir(), 'tna-obrief-'));
+const dir = mkdtempSync(join(tmpdir(), 'trust-layer-obrief-'));
 const S = join(process.cwd(), 'scripts', 'orchestrator-brief.mjs');
 try {
   const bad = spawnSync(process.execPath, [S, '--text', 'just do it'], { encoding: 'utf8' });

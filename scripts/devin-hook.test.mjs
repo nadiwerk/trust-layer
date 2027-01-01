@@ -51,7 +51,7 @@ const run = (target, payload, { cwd, env = {} }) => spawnSync(process.execPath, 
 {
   check('output-trim target ships in the Devin adapter', typeof TARGETS['output-trim']?.argv?.[1] === 'string' &&
     /output-trim\.mjs$/.test(TARGETS['output-trim'].argv[1]), JSON.stringify(TARGETS['output-trim']));
-  const dir = mkdtempSync(join(tmpdir(), 'tna-devin-trim-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-devin-trim-'));
   writeFileSync(join(dir, 'emit.mjs'), 'for (let i = 0; i < 1500; i++) console.log(`devin line ${i}`);\nprocess.exitCode = 4;\n');
   const payload = {
     hook_event_name: 'PreToolUse', tool_name: 'exec',
@@ -167,7 +167,7 @@ const run = (target, payload, { cwd, env = {} }) => spawnSync(process.execPath, 
   // The mapping that makes the devin veto TWO-SIDED: the gate's evidence
   // recorder keys on SHELL_TOOLS ('bash', ...), and 'exec' is not in it — so
   // a test run through devin's exec recorded nothing and the veto could only
-  // ever deny (tna-gate observeAfter, measured: the adapter had a CLAUDE_TOOL
+  // ever deny (trust-layer-gate observeAfter, measured: the adapter had a CLAUDE_TOOL
   // map but only the 'impeccable' target applied it). gate-hook payloads get
   // the gate's lowercase names; the native name survives in harness_tool.
   const p = transformPayload('gate-hook', {
@@ -215,11 +215,11 @@ const run = (target, payload, { cwd, env = {} }) => spawnSync(process.execPath, 
 
 check('gate-hook resolves inside this repo', TARGETS['gate-hook'].argv[1] === join(ROOT, 'plugin', 'scripts', 'gate-hook.mjs'));
 check('reinject resolves inside this repo', TARGETS.reinject.argv[1] === join(ROOT, 'scripts', 'reinject.mjs'));
-check('orchestrator-brief resolves the TNA plugin script before project scripts',
+check('orchestrator-brief resolves the Trust Layer plugin script before project scripts',
   TARGETS['orchestrator-brief']?.argv?.[1] === join(ROOT, 'plugin', 'scripts', 'orchestrator-brief.mjs'),
   `argv=${JSON.stringify(TARGETS['orchestrator-brief']?.argv)}`);
 check('orchestrator-brief keeps the pretool mode argument', TARGETS['orchestrator-brief']?.argv?.includes('--pretool'));
-check('roast-first resolves the TNA plugin script before project scripts',
+check('roast-first resolves the Trust Layer plugin script before project scripts',
   TARGETS['roast-first']?.argv?.[1] === join(ROOT, 'plugin', 'scripts', 'roast-first.mjs'),
   `argv=${JSON.stringify(TARGETS['roast-first']?.argv)}`);
 for (const name of ['orchestrator-brief', 'roast-first', 'gate-hook', 'sentinel', 'impeccable', 'task-state', 'restore', 'reinject']) {
@@ -246,7 +246,7 @@ for (const name of ['orchestrator-brief', 'roast-first', 'gate-hook', 'sentinel'
 const project = mkdtempSync(join(tmpdir(), 'devin-hook-project-'));
 const other = mkdtempSync(join(tmpdir(), 'devin-hook-cwd-'));
 try {
-  // No project scripts/ dir at all: the chained gates must run from TNA's
+  // No project scripts/ dir at all: the chained gates must run from Trust Layer's
   // plugin payload, never require adopters to vendor copies.
   const brief = { hook_event_name: 'PreToolUse', tool_name: 'run_subagent', tool_input: { task: 'just do it', title: 'x' } };
 
@@ -330,7 +330,7 @@ try {
     gitSpawn(['add', 'seed.txt'], { cwd: proj2 });
     gitSpawn(['commit', '-q', '-m', 'seed'], { cwd: proj2 });
     const stateOf = () => {
-      try { return JSON.parse(readFileSync(join(proj2, '.trust', 'tna-gate-state.json'), 'utf8')); }
+      try { return JSON.parse(readFileSync(join(proj2, '.trust', 'trust-layer-gate-state.json'), 'utf8')); }
       catch { return null; }
     };
     const envelope = (output, success = true) => run('gate-hook', {

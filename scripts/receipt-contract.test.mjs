@@ -20,7 +20,7 @@ const check = (label, cond, detail = '') => {
   else { failures++; console.log(`FAIL - ${label}${detail ? ` :: ${detail}` : ''}`); }
 };
 
-const root = mkdtempSync(join(tmpdir(), 'tna-receipt-contract-'));
+const root = mkdtempSync(join(tmpdir(), 'trust-layer-receipt-contract-'));
 mkdirSync(join(root, '.trust'), { recursive: true });
 writeFileSync(join(root, 'AGENTS.md'), '# fixture\n\n```proof-commands\nnode scripts/validate.mjs\n```\n');
 

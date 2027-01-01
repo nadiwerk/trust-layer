@@ -25,7 +25,7 @@ const check = (label, cond, detail = '') => {
 };
 
 function fixture({ fileLines = 10, baseline = { scripts: 1, lines: 11, updated: '2026-01-01' } } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-surface-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-surface-'));
   mkdirSync(join(dir, 'scripts'), { recursive: true });
   mkdirSync(join(dir, 'bin'), { recursive: true });
   copyFileSync(SOURCE, join(dir, 'bin', 'enforcement-surface.mjs'));

@@ -1,5 +1,5 @@
 {
-  "name": "trust-no-agent",
+  "name": "trust-layer",
   "owner": {
     "name": "nadiwerk"
   },
@@ -9,7 +9,7 @@
   },
   "plugins": [
     {
-      "name": "trust-no-agent",
+      "name": "trust-layer",
       "source": "./plugin",
       "description": "Trust layer for coding agents: verification gates, guardrail evals, receipts, and an append-only ledger, with mechanical hooks.",
       "version": "1.2.4",

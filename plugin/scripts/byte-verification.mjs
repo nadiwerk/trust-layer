@@ -31,7 +31,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 export function byteVerificationPath(home = homedir()) {
-  return join(home, '.tna', 'byte-verification.json');
+  return join(home, '.trust-layer', 'byte-verification.json');
 }
 
 export function emptyVerificationStore() {

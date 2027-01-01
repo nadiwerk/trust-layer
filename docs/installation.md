@@ -1,4 +1,4 @@
-# Installing trust-no-agent on every harness and CLI
+# Installing trust-layer on every harness and CLI
 
 Step-by-step install for the trust layer: verification gates, guardrail evals,
 four-block receipts, the append-only ledger, and optional mechanical harness
@@ -8,7 +8,7 @@ work inline from `AGENTS.md` and `WORKFLOW.md`. Companion to
 this page says how to install and verify it.
 
 All commands assume you cloned this repo or can reference it directly. Replace
-`<trust-no-agent>` with the path to your checkout.
+`<trust-layer>` with the path to your checkout.
 
 ## Trust-layer-only install (recommended, no bundled skills)
 
@@ -58,8 +58,8 @@ They ship no skill payload and no chat onboarding command.
 ### Claude Code
 
 ```bash
-claude plugin marketplace add nadiwerk/trust-no-agent
-claude plugin install trust-no-agent@trust-no-agent
+claude plugin marketplace add nadiwerk/trust-layer
+claude plugin install trust-layer@trust-layer
 ```
 
 The plugin payload lives in `plugin/` and is drift-guarded byte-for-byte by
@@ -70,8 +70,8 @@ output-trim.
 ### Codex
 
 ```bash
-codex plugin marketplace add nadiwerk/trust-no-agent
-codex plugin add trust-no-agent@trust-no-agent
+codex plugin marketplace add nadiwerk/trust-layer
+codex plugin add trust-layer@trust-layer
 ```
 
 The Codex-native manifest is `plugin/.codex-plugin/plugin.json` with
@@ -92,8 +92,8 @@ and its manifest is `plugin/copilot/plugin.json`; it ships no skill directory.
 Project-local auto-discovery is canonical. Copy the stable-line plugin:
 
 ```bash
-cp -r <trust-no-agent>/.opencode/plugins/tna-gate/ .opencode/plugins/tna-gate/
-cp <trust-no-agent>/.opencode/plugins/tna-gate.js .opencode/plugins/tna-gate.js
+cp -r <trust-layer>/.opencode/plugins/trust-layer-gate/ .opencode/plugins/trust-layer-gate/
+cp <trust-layer>/.opencode/plugins/trust-layer-gate.js .opencode/plugins/trust-layer-gate.js
 ```
 
 The discovery shim is required: stable opencode 1.19.x autodiscovers direct
@@ -113,21 +113,21 @@ mechanical veto, recorder, floor, and done-gate on harnesses that expose hooks.
 
 ```bash
 mkdir -p ~/.omp/agent/hooks/pre ~/.omp/agent/extensions
-cp <trust-no-agent>/veto-hooks/omp/tna-veto.ts ~/.omp/agent/hooks/pre/tna-veto.ts
-cp <trust-no-agent>/veto-hooks/omp/tna-discipline.ts ~/.omp/agent/hooks/pre/tna-discipline.ts
-cp <trust-no-agent>/veto-hooks/omp/tna-receipts-gate.ts ~/.omp/agent/extensions/tna-receipts-gate.ts
+cp <trust-layer>/veto-hooks/omp/trust-layer-veto.ts ~/.omp/agent/hooks/pre/trust-layer-veto.ts
+cp <trust-layer>/veto-hooks/omp/trust-layer-discipline.ts ~/.omp/agent/hooks/pre/trust-layer-discipline.ts
+cp <trust-layer>/veto-hooks/omp/trust-layer-receipts-gate.ts ~/.omp/agent/extensions/trust-layer-receipts-gate.ts
 ```
 
 **pi** — copy the adapters from `veto-hooks/pi/` into the project's extensions:
 
 ```bash
 mkdir -p .pi/extensions
-cp <trust-no-agent>/veto-hooks/pi/tna-veto.ts .pi/extensions/tna-veto.ts
-cp <trust-no-agent>/veto-hooks/pi/tna-discipline.ts .pi/extensions/tna-discipline.ts
+cp <trust-layer>/veto-hooks/pi/trust-layer-veto.ts .pi/extensions/trust-layer-veto.ts
+cp <trust-layer>/veto-hooks/pi/trust-layer-discipline.ts .pi/extensions/trust-layer-discipline.ts
 ```
 
-**dsh** — copy `veto-hooks/dsh/tna-veto.mjs` and
-`veto-hooks/dsh/tna-discipline.mjs` into each profile's `plugins/` directory and
+**dsh** — copy `veto-hooks/dsh/trust-layer-veto.mjs` and
+`veto-hooks/dsh/trust-layer-discipline.mjs` into each profile's `plugins/` directory and
 register both in the profile's `cordis.patch.yml`. The registered profile rows
 are idempotent; a profile without them has no veto.
 
@@ -230,9 +230,9 @@ guard that blocks any staged file over a token budget (tokens ≈ bytes/4),
 ignoring lockfiles, minified bundles, binary content, and `.filebudgetignore`:
 
 ```bash
-node <trust-no-agent>/scripts/file-budget.mjs          # staged files only
-node <trust-no-agent>/scripts/file-budget.mjs --all    # audit the whole index
-node <trust-no-agent>/scripts/file-budget.mjs --report # measured set
+node <trust-layer>/scripts/file-budget.mjs          # staged files only
+node <trust-layer>/scripts/file-budget.mjs --all    # audit the whole index
+node <trust-layer>/scripts/file-budget.mjs --report # measured set
 ```
 
 Wire it into your pre-commit hook if desired:
@@ -246,8 +246,8 @@ node "$root/scripts/file-budget.mjs" || exit 1
 Installed files are frozen at install time. Detection is mechanical, the update
 is a decision:
 
-1. **Detect** — run `node <trust-no-agent>/scripts/doctor.mjs` in the project;
-   compare the stamped `.trust/tna-version` against the highest release in
+1. **Detect** — run `node <trust-layer>/scripts/doctor.mjs` in the project;
+   compare the stamped `.trust/trust-layer-version` against the highest release in
    `CHANGELOG.md`.
 2. **The model proposes** — report the version delta and relevant CHANGELOG
    entries, then ask whether to update.
@@ -260,12 +260,12 @@ is a decision:
 ### Scheduled check (opt-in)
 
 ```bash
-node <trust-no-agent>/scripts/update-check-cli.mjs install
+node <trust-layer>/scripts/update-check-cli.mjs install
 ```
 
 Registers a weekly check (Windows Task Scheduler, macOS launchd, or Linux cron)
 that reads the upstream CHANGELOG's highest version, scans projects for
-`.trust/tna-version` stamps, writes `update-check.log`, and notifies only when
+`.trust/trust-layer-version` stamps, writes `update-check.log`, and notifies only when
 an install is stale. Uninstall with `update-check-cli.mjs uninstall`. The check
 detects and reports; it never installs or stamps.
 
@@ -274,7 +274,7 @@ detects and reports; it never installs or stamps.
 Run from the adopting project or the framework checkout:
 
 ```bash
-node <trust-no-agent>/scripts/doctor.mjs
+node <trust-layer>/scripts/doctor.mjs
 ```
 
 Exit 0 = healthy (warnings visible, never failures); exit 1 = named gaps. Doctor
@@ -340,7 +340,7 @@ entry carries `- Next:`. `--doctor` refuses closure on drift.
 | `git hook bytes DIFFER` | `core.hooksPath` or hook body drifted | rerun `trust-layer.mjs init` with sign-off; verify `check` exits 0 |
 | `overlay registry defect` | malformed `.trust/skills-overlay/` entry | fix or remove the overlay named by doctor; missing skills are never blocking |
 | `adapter self-test` | adapter boundary probe failed | fix the harness config or refresh the adapter; this is not live proof |
-| `no enforcement-liveness beacon in .trust` | no session-start hook wrote `.trust/tna-enforcement-alive.json` | start one real session on the installed harness and confirm wiring |
+| `no enforcement-liveness beacon in .trust` | no session-start hook wrote `.trust/trust-layer-enforcement-alive.json` | start one real session on the installed harness and confirm wiring |
 | `dev-mode ledger` / `receipt-invalid` / `next-gap` / `gated-loaded-gap` / `lesson-gap` | ledger hygiene | add the missing `- Loaded:` / `- Next:` line or receipt block; close repairs with a dated lesson in `.trust/lessons.md` |
 | `live host proof: unattested` | no operator attestation recorded | run the two-sided proof in a real harness session, build `live-t4-matrix.json`, then attest as below |
 
@@ -396,7 +396,7 @@ verdict: `N/A` and `DEFERRED` are not accepted at all. Two documented exceptions
   appends to `.trust/progress.txt` or root `progress.txt`.
 - **K12** — output-trim compresses oversized tool output while preserving
   errors and exit codes.
-- **K13** — liveness beacon `.trust/tna-enforcement-alive.json` is written at
+- **K13** — liveness beacon `.trust/trust-layer-enforcement-alive.json` is written at
   session start.
 
 The two documented exception cells are `codex/K10` (codex 0.180.0 exposes no
@@ -406,7 +406,7 @@ capability gap may turn into a receipt. Record the attestation from the project
 root:
 
 ```bash
-node <trust-no-agent>/scripts/onboarding.mjs --attest-live-host \
+node <trust-layer>/scripts/onboarding.mjs --attest-live-host \
   --harness <harness> \
   --evidence .trust/live-proof.md \
   --matrix live-t4-matrix.json

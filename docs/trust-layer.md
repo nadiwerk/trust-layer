@@ -6,10 +6,10 @@ user's existing skills. The five canonical contracts run from inline fallback
 rules, so the install works with zero skills present.
 
 ```bash
-node <trust-no-agent>/scripts/trust-layer.mjs init --project /path/to/project
-node <trust-no-agent>/scripts/trust-layer.mjs check --project /path/to/project
-node <trust-no-agent>/scripts/trust-layer.mjs doctor --project /path/to/project
-node <trust-no-agent>/scripts/trust-layer.mjs uninstall --project /path/to/project
+node <trust-layer>/scripts/trust-layer.mjs init --project /path/to/project
+node <trust-layer>/scripts/trust-layer.mjs check --project /path/to/project
+node <trust-layer>/scripts/trust-layer.mjs doctor --project /path/to/project
+node <trust-layer>/scripts/trust-layer.mjs uninstall --project /path/to/project
 ```
 
 Declare at least one proof command in the project's `AGENTS.md`; the receipt

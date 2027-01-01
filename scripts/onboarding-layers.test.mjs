@@ -11,7 +11,7 @@
  *      .omp, .pi, ~/.codex/config.toml, ~/.claude, ~/.omo. A DeepSeek Harness
  *      user got NO hooks, NO profile patch, NO receipt line: dsh support was
  *      purely manual, which is how the whole session's work landed here.
- *   2. The hooks component copied only `tna-veto.ts` for omp/pi. The discipline
+ *   2. The hooks component copied only `trust-layer-veto.ts` for omp/pi. The discipline
  *      adapter (floor + mandatory-gate + done-gate) had no copy path, so a fresh
  *      install shipped ONE of four layers.
  *   3. `--undo` reversed only what it knew about, so anything new copied would
@@ -60,18 +60,18 @@ function onboard(dir, harnessDir, answers) {
   return { status: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }
 
-const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] };
+const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] };
 
 // ---- AC1. pi: every adapter the harness needs ----
 // pi has no plugin installer for local hooks, so the extension dir is the whole
 // install: veto (the blocking layer) AND discipline (floor + mandatory + done).
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-layers-pi-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-layers-pi-'));
   const r = onboard(dir, '.pi', ALL_LAYERS);
   const ext = join(dir, '.pi', 'extensions');
   check('AC1a pi onboarding exits 0', r.status === 0, r.out.slice(-400));
-  check('AC1b pi gets the veto adapter', existsSync(join(ext, 'tna-veto.ts')), r.out.slice(-300));
-  check('AC1c pi gets the discipline adapter (floor + mandatory + done)', existsSync(join(ext, 'tna-discipline.ts')), r.out.slice(-300));
+  check('AC1b pi gets the veto adapter', existsSync(join(ext, 'trust-layer-veto.ts')), r.out.slice(-300));
+  check('AC1c pi gets the discipline adapter (floor + mandatory + done)', existsSync(join(ext, 'trust-layer-discipline.ts')), r.out.slice(-300));
   check('AC1d the receipt names all four layers, not just the veto',
     /floor|mandatory|discipline/i.test(r.out), r.out.slice(-500));
   rmSync(dir, { recursive: true, force: true });
@@ -79,14 +79,14 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
 
 // ---- AC2. omp: same adapters at the home hook dir ----
 {
-  check('AC2a omp veto adapter is shipped', existsSync(join(ROOT, 'veto-hooks', 'omp', 'tna-veto.ts')));
-  check('AC2b omp discipline adapter is shipped', existsSync(join(ROOT, 'veto-hooks', 'omp', 'tna-discipline.ts')));
-  check('AC2c omp stop-gate adapter is shipped', existsSync(join(ROOT, 'veto-hooks', 'omp', 'tna-receipts-gate.ts')));
+  check('AC2a omp veto adapter is shipped', existsSync(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-veto.ts')));
+  check('AC2b omp discipline adapter is shipped', existsSync(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-discipline.ts')));
+  check('AC2c omp stop-gate adapter is shipped', existsSync(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-receipts-gate.ts')));
   check('AC2d omp manual install docs copy all three adapters',
     (() => {
       try {
         const text = readFileSync(join(ROOT, 'docs', 'installation.md'), 'utf8');
-        return ['tna-veto.ts', 'tna-discipline.ts', 'tna-receipts-gate.ts'].every((f) =>
+        return ['trust-layer-veto.ts', 'trust-layer-discipline.ts', 'trust-layer-receipts-gate.ts'].every((f) =>
           new RegExp(`veto-hooks/omp/${f.replace(/\./g, '\\.')}.*?\\.omp/agent/(hooks/pre|extensions)/${f.replace(/\./g, '\\.')}`, 's').test(text));
       } catch { return false; }
     })());
@@ -95,7 +95,7 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
 // ---- AC3. dsh: detected, patched, and every profile wired ----
 // The gap that mattered most: no dsh branch at all.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-layers-dsh-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-layers-dsh-'));
   const r = onboard(dir, '.dsh', ALL_LAYERS);
   check('AC3a dsh onboarding exits 0', r.status === 0, r.out.slice(-400));
   check('AC3b dsh is DETECTED as its own harness (not "unknown")',
@@ -106,11 +106,11 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
   check('AC3c the acp profile gets a cordis.patch.yml', existsSync(patch), profileDir);
   if (existsSync(patch)) {
     const body = readFileSync(patch, 'utf8');
-    check('AC3d the patch registers tna-veto', /tna-veto/.test(body), body.slice(0, 400));
-    check('AC3e the patch registers tna-discipline', /tna-discipline/.test(body), body.slice(0, 400));
+    check('AC3d the patch registers trust-layer-veto', /trust-layer-veto/.test(body), body.slice(0, 400));
+    check('AC3e the patch registers trust-layer-discipline', /trust-layer-discipline/.test(body), body.slice(0, 400));
   }
-  check('AC3f the veto plugin file lands beside the profile', existsSync(join(profileDir, 'plugins', 'tna-veto.mjs')));
-  check('AC3g the discipline plugin file lands beside the profile', existsSync(join(profileDir, 'plugins', 'tna-discipline.mjs')));
+  check('AC3f the veto plugin file lands beside the profile', existsSync(join(profileDir, 'plugins', 'trust-layer-veto.mjs')));
+  check('AC3g the discipline plugin file lands beside the profile', existsSync(join(profileDir, 'plugins', 'trust-layer-discipline.mjs')));
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -118,20 +118,20 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
 // Whatever onboarding placed must be reversible; an install that cannot be
 // undone is a trap, and the stamp is the record of what it placed.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-layers-undo-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-layers-undo-'));
   const r1 = onboard(dir, '.pi', ALL_LAYERS);
   check('AC4a install exits 0', r1.status === 0, r1.out.slice(-300));
   const ext = join(dir, '.pi', 'extensions');
   check('AC4b both adapters present before undo',
-    existsSync(join(ext, 'tna-veto.ts')) && existsSync(join(ext, 'tna-discipline.ts')));
+    existsSync(join(ext, 'trust-layer-veto.ts')) && existsSync(join(ext, 'trust-layer-discipline.ts')));
 
   const r2 = spawnSync(process.execPath, [ONB, '--undo'], {
     cwd: dir, input: '', encoding: 'utf8', timeout: 120000,
     env: { ...process.env, HOME: join(dir, 'home'), USERPROFILE: join(dir, 'home') },
   });
   check('AC4c undo exits 0', r2.status === 0, `${r2.stdout ?? ''}${r2.stderr ?? ''}`.slice(-300));
-  check('AC4d the veto adapter is removed', existsSync(join(ext, 'tna-veto.ts')) === false);
-  check('AC4e the discipline adapter is removed', existsSync(join(ext, 'tna-discipline.ts')) === false);
+  check('AC4d the veto adapter is removed', existsSync(join(ext, 'trust-layer-veto.ts')) === false);
+  check('AC4e the discipline adapter is removed', existsSync(join(ext, 'trust-layer-discipline.ts')) === false);
   check('AC4f the stamp is gone', existsSync(join(dir, '.trust', 'onboarding.json')) === false);
   rmSync(dir, { recursive: true, force: true });
 }
@@ -139,13 +139,13 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
 // ---- AC5. A pre-existing copy is never clobbered ----
 // The owner may have edited their adapter; onboarding must not overwrite it.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-layers-keep-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-layers-keep-'));
   mkdirSync(join(dir, '.pi', 'extensions'), { recursive: true });
-  writeFileSync(join(dir, '.pi', 'extensions', 'tna-veto.ts'), '// OWNER EDITED\n');
+  writeFileSync(join(dir, '.pi', 'extensions', 'trust-layer-veto.ts'), '// OWNER EDITED\n');
   const r = onboard(dir, '.pi', ALL_LAYERS);
   check('AC5a onboarding exits 0 with a pre-existing adapter', r.status === 0, r.out.slice(-300));
   check('AC5b the owner copy is left untouched',
-    readFileSync(join(dir, '.pi', 'extensions', 'tna-veto.ts'), 'utf8') === '// OWNER EDITED\n');
+    readFileSync(join(dir, '.pi', 'extensions', 'trust-layer-veto.ts'), 'utf8') === '// OWNER EDITED\n');
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -153,23 +153,23 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
 // The devin/agy/gemini adapters were live-proven but had no install path:
 // detectHarness did not know them, adaptersFor copied zero files, and no config
 // was ever written. Consent must land the adapter, its gate runtime under
-// ~/.tna (the adapters resolve ../../plugin/scripts/gate-hook.mjs), the hook
+// ~/.trust-layer (the adapters resolve ../../plugin/scripts/gate-hook.mjs), the hook
 // entries in the harness's own config, and the veto must be observed denying
 // AND allowing — a deny-only gate cannot be told from a broken one.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-layers-devin-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-layers-devin-'));
   const r = onboard(dir, '.devin', ALL_LAYERS);
   const home = join(dir, 'home');
-  const tna = join(home, '.tna');
+  const trustLayer = join(home, '.trust-layer');
   check('AC6a devin onboarding exits 0', r.status === 0, r.out.slice(-400));
-  const hook = join(tna, 'veto-hooks', 'devin', 'hook.mjs');
-  check('AC6b devin adapter installed under ~/.tna', existsSync(hook), r.out.slice(-300));
+  const hook = join(trustLayer, 'veto-hooks', 'devin', 'hook.mjs');
+  check('AC6b devin adapter installed under ~/.trust-layer', existsSync(hook), r.out.slice(-300));
   const imp = spawnSync(process.execPath, ['--input-type=module', '-e',
-    `await import(${JSON.stringify(pathToFileURL(join(tna, 'plugin', 'scripts', 'onboarding.mjs')).href)}); console.log('ok');`], { encoding: 'utf8', timeout: 30000 });
+    `await import(${JSON.stringify(pathToFileURL(join(trustLayer, 'plugin', 'scripts', 'onboarding.mjs')).href)}); console.log('ok');`], { encoding: 'utf8', timeout: 30000 });
   check('AC6c2 installed onboarding runtime resolves its complete module closure',
     imp.status === 0 && /ok/.test(imp.stdout ?? ''),
     `status=${imp.status} ${(imp.stderr ?? '').slice(0, 400)}`);
-  check('AC6d scripts/reinject.mjs installed for the reinject target', existsSync(join(tna, 'scripts', 'reinject.mjs')));
+  check('AC6d scripts/reinject.mjs installed for the reinject target', existsSync(join(trustLayer, 'scripts', 'reinject.mjs')));
   const cfgPath = join(home, 'devin', 'config.json');
   check('AC6e devin config.json written', existsSync(cfgPath), r.out.slice(-300));
   let cfg = {};
@@ -194,7 +194,7 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
   });
   check('AC6i2 the installed devin prompt gate injects inline fallback',
     /inline fallback/i.test(promptProbe.stdout ?? '') && /expect-fail|root-cause/.test(promptProbe.stdout ?? '')
-      && !/<tna-skill-rec>/.test(promptProbe.stdout ?? ''),
+      && !/<trust-layer-skill-rec>/.test(promptProbe.stdout ?? ''),
     `status=${promptProbe.status} out=${(promptProbe.stdout ?? '').slice(0, 300)}`);
   const deny = hookRun('gate-hook', {
     hook_event_name: 'PreToolUse', tool_name: 'exec', tool_input: { command: 'git commit -m x' }, cwd: dir,
@@ -228,10 +228,10 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
   // resolves to the installed payload's scripts dir. Every module so named
   // must actually ship in the runtime set, or the instruction is a dead end
   // exactly when the user is blocked (found live 2026-12-12: would-deny.mjs,
-  // the ONLY prepare/record channel, was absent from ~/.tna because nothing
+  // the ONLY prepare/record channel, was absent from ~/.trust-layer because nothing
   // pinned GATE_RUNTIME membership against the text the user reads).
   {
-    const scriptsDir = join(tna, 'plugin', 'scripts');
+    const scriptsDir = join(trustLayer, 'plugin', 'scripts');
     const referenced = new Set();
     for (const f of readdirSync(scriptsDir).filter((x) => x.endsWith('.mjs'))) {
       for (const m of readFileSync(join(scriptsDir, f), 'utf8').matchAll(/node scripts\/([a-z0-9-]+)\.mjs/g)) referenced.add(m[1]);
@@ -246,9 +246,9 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     const allCmds = Object.values(cfg?.hooks ?? {}).flatMap((groups) => groups.flatMap((g) => (g?.hooks ?? []).map((h) => String(h?.command ?? ''))));
     check('AC6p devin config wires the output-trim PreToolUse target',
       /devin[\\/]hook\.mjs" output-trim/.test(evCmds('PreToolUse')), evCmds('PreToolUse'));
-    check('AC6q output-trim runtime and core ship under ~/.tna',
-      existsSync(join(tna, 'plugin', 'scripts', 'output-trim.mjs')) &&
-        existsSync(join(tna, 'plugin', 'scripts', 'output-trim-core.mjs')));
+    check('AC6q output-trim runtime and core ship under ~/.trust-layer',
+      existsSync(join(trustLayer, 'plugin', 'scripts', 'output-trim.mjs')) &&
+        existsSync(join(trustLayer, 'plugin', 'scripts', 'output-trim-core.mjs')));
     const trim = hookRun('output-trim', {
       hook_event_name: 'PreToolUse', tool_name: 'exec', tool_input: { command: 'node emit.mjs' }, cwd: dir,
     });
@@ -274,7 +274,7 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     let cfgUndo = {};
     try { cfgUndo = JSON.parse(readFileSync(cfgPath, 'utf8')); } catch { /* reported */ }
     const undoCmds = Object.values(cfgUndo?.hooks ?? {}).flatMap((groups) => groups.flatMap((g) => (g?.hooks ?? []).map((h) => String(h?.command ?? ''))));
-    check('AC6s undo removes the TNA-owned output-trim wiring',
+    check('AC6s undo removes the Trust Layer-owned output-trim wiring',
       undo.status === 0 && !undoCmds.some((c) => /devin[\\/]hook\.mjs" output-trim/.test(c)),
       `status=${undo.status} cmds=${undoCmds.join(' | ').slice(0, 200)}`);
     rmSync(dir, { recursive: true, force: true });
@@ -286,20 +286,20 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
 // ROOT to repo/plugin, where veto-hooks/ does not exist — shipped hashed to ''
 // and every installed adapter read as drift. Fixture = real dev layout in miniature.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-layers-drift-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-layers-drift-'));
   const home = join(dir, 'home');
   process.env.USERPROFILE = home; process.env.HOME = home; process.env.APPDATA = home;
   try {
     const repo = join(dir, 'repo');
     mkdirSync(join(repo, 'veto-hooks', 'pi'), { recursive: true });
     mkdirSync(join(repo, 'plugin', 'scripts'), { recursive: true });
-    writeFileSync(join(repo, 'veto-hooks', 'pi', 'tna-veto.ts'), 'export const x = 1;\n');
+    writeFileSync(join(repo, 'veto-hooks', 'pi', 'trust-layer-veto.ts'), 'export const x = 1;\n');
     for (const file of moduleClosureNames(join(HERE, 'onboarding.mjs')).names) {
       writeFileSync(join(repo, 'plugin', 'scripts', file), readFileSync(join(ROOT, 'scripts', file), 'utf8'));
     }
     const proj = join(dir, 'proj');
     mkdirSync(join(proj, '.pi', 'extensions'), { recursive: true });
-    writeFileSync(join(proj, '.pi', 'extensions', 'tna-veto.ts'), 'export const x = 1;\n');
+    writeFileSync(join(proj, '.pi', 'extensions', 'trust-layer-veto.ts'), 'export const x = 1;\n');
     const loadNested = (n) => import(pathToFileURL(join(repo, 'plugin', 'scripts', 'onboarding.mjs')).href + '?v=' + n);
     const piState = (mod) => mod.detectInstalledAdapters(proj).groups.find((g) => g.harness === 'pi')?.adapters?.[0];
 
@@ -308,7 +308,7 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
       clean?.state === 'current' && typeof clean?.shipped === 'string' && clean.shipped.length > 0,
       JSON.stringify(clean ?? null).slice(0, 200));
 
-    writeFileSync(join(proj, '.pi', 'extensions', 'tna-veto.ts'), 'export const x = 1;\n// user edit\n');
+    writeFileSync(join(proj, '.pi', 'extensions', 'trust-layer-veto.ts'), 'export const x = 1;\n// user edit\n');
     const dirty = piState(await loadNested(2));
     check('AC6x2 nested copy: a controlled one-line edit reads drift (real signal preserved)',
       dirty?.state === 'drift', JSON.stringify(dirty ?? null).slice(0, 200));
@@ -322,7 +322,7 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
 
 // ---- AC7. antigravity: named hook group merged, never clobbered ----
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-layers-agy-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-layers-agy-'));
   const home = join(dir, 'home');
   // Home marker, plus a FOREIGN group that must survive the merge byte-for-byte.
   mkdirSync(join(home, '.gemini', 'config'), { recursive: true });
@@ -330,16 +330,16 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     'orca-status': { SessionStart: [{ hooks: [{ type: 'command', command: 'node orca.mjs' }] }] },
   }));
   const r = onboard(dir, null, ALL_LAYERS);
-  const tna = join(home, '.tna');
+  const trustLayer = join(home, '.trust-layer');
   check('AC7a agy onboarding exits 0', r.status === 0, r.out.slice(-400));
-  const hook = join(tna, 'veto-hooks', 'antigravity', 'hook.mjs');
-  check('AC7b agy adapter installed under ~/.tna', existsSync(hook), r.out.slice(-300));
-  check('AC7c gate runtime installed', existsSync(join(tna, 'plugin', 'scripts', 'gate-hook.mjs')));
+  const hook = join(trustLayer, 'veto-hooks', 'antigravity', 'hook.mjs');
+  check('AC7b agy adapter installed under ~/.trust-layer', existsSync(hook), r.out.slice(-300));
+  check('AC7c gate runtime installed', existsSync(join(trustLayer, 'plugin', 'scripts', 'gate-hook.mjs')));
   let cfg = {};
   try { cfg = JSON.parse(readFileSync(join(home, '.gemini', 'config', 'hooks.json'), 'utf8')); } catch { /* below */ }
-  check('AC7d the tna-veto group is wired on Pre+PostToolUse',
-    Array.isArray(cfg['tna-veto']?.PreToolUse) && Array.isArray(cfg['tna-veto']?.PostToolUse)
-    && /veto-hooks[\\/]antigravity[\\/]hook\.mjs/.test(JSON.stringify(cfg['tna-veto'])),
+  check('AC7d the trust-layer-veto group is wired on Pre+PostToolUse',
+    Array.isArray(cfg['trust-layer-veto']?.PreToolUse) && Array.isArray(cfg['trust-layer-veto']?.PostToolUse)
+    && /veto-hooks[\\/]antigravity[\\/]hook\.mjs/.test(JSON.stringify(cfg['trust-layer-veto'])),
     JSON.stringify(cfg).slice(0, 300));
   check('AC7e a pre-existing group is never clobbered',
     cfg['orca-status']?.SessionStart?.[0]?.hooks?.[0]?.command === 'node orca.mjs', JSON.stringify(cfg['orca-status'] ?? null));
@@ -361,11 +361,11 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
   });
   check('AC7g the same commit is ALLOWED after a recorded test pass (two-sided)',
     /"decision":"allow"/.test(allow.stdout ?? ''), `out=${(allow.stdout ?? '').slice(0, 200)}`);
-  check('AC7h the tna-veto group wires PreInvocation as a flat command entry',
-    Array.isArray(cfg['tna-veto']?.PreInvocation)
-    && cfg['tna-veto'].PreInvocation.some((e) => typeof e?.command === 'string'
+  check('AC7h the trust-layer-veto group wires PreInvocation as a flat command entry',
+    Array.isArray(cfg['trust-layer-veto']?.PreInvocation)
+    && cfg['trust-layer-veto'].PreInvocation.some((e) => typeof e?.command === 'string'
       && /veto-hooks[\/]antigravity[\/]hook\.mjs/.test(e.command) && !Array.isArray(e?.hooks)),
-    JSON.stringify(cfg['tna-veto'] ?? null).slice(0, 400));
+    JSON.stringify(cfg['trust-layer-veto'] ?? null).slice(0, 400));
   writeFileSync(join(dir, 'AGENTS.md'), readFileSync(join(ROOT, 'AGENTS.md'), 'utf8'));
   writeFileSync(join(dir, 'WORKFLOW.md'), readFileSync(join(ROOT, 'WORKFLOW.md'), 'utf8'));
   const rec = hookRun({
@@ -398,7 +398,7 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
 
 // ---- AC8. gemini: settings.json merged, never clobbered ----
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-layers-gemini-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-layers-gemini-'));
   const home = join(dir, 'home');
   mkdirSync(join(home, '.gemini'), { recursive: true });
   writeFileSync(join(home, '.gemini', 'settings.json'), JSON.stringify({
@@ -406,10 +406,10 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     hooks: { BeforeTool: [{ hooks: [{ type: 'command', command: 'node foreign.mjs' }] }] },
   }));
   const r = onboard(dir, null, ALL_LAYERS);
-  const tna = join(home, '.tna');
+  const trustLayer = join(home, '.trust-layer');
   check('AC8a gemini onboarding exits 0', r.status === 0, r.out.slice(-400));
-  const hook = join(tna, 'veto-hooks', 'gemini', 'hook.mjs');
-  check('AC8b gemini adapter installed under ~/.tna', existsSync(hook), r.out.slice(-300));
+  const hook = join(trustLayer, 'veto-hooks', 'gemini', 'hook.mjs');
+  check('AC8b gemini adapter installed under ~/.trust-layer', existsSync(hook), r.out.slice(-300));
   let cfg = {};
   try { cfg = JSON.parse(readFileSync(join(home, '.gemini', 'settings.json'), 'utf8')); } catch { /* below */ }
   check('AC8c BeforeTool + AfterTool wire the adapter',
@@ -461,7 +461,7 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
 
 // ---- AC9. --undo removes the config wiring, never the file ----
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-layers-undev-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-layers-undev-'));
   const home = join(dir, 'home');
   mkdirSync(join(home, '.gemini', 'config'), { recursive: true });
   writeFileSync(join(home, '.gemini', 'config', 'hooks.json'), JSON.stringify({
@@ -470,7 +470,7 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
   const r1 = onboard(dir, null, ALL_LAYERS);
   check('AC9a install exits 0', r1.status === 0, r1.out.slice(-300));
   const hooksFile = join(home, '.gemini', 'config', 'hooks.json');
-  check('AC9b tna-veto group present before undo', /"tna-veto"/.test(readFileSync(hooksFile, 'utf8')));
+  check('AC9b trust-layer-veto group present before undo', /"trust-layer-veto"/.test(readFileSync(hooksFile, 'utf8')));
 
   const r2 = spawnSync(process.execPath, [ONB, '--undo'], {
     cwd: dir, input: '', encoding: 'utf8', timeout: 120000,
@@ -478,9 +478,9 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
   });
   check('AC9c undo exits 0', r2.status === 0, `${r2.stdout ?? ''}${r2.stderr ?? ''}`.slice(-300));
   const after = readFileSync(hooksFile, 'utf8');
-  check('AC9d the tna-veto group is stripped from hooks.json', !/"tna-veto"/.test(after), after.slice(0, 200));
+  check('AC9d the trust-layer-veto group is stripped from hooks.json', !/"trust-layer-veto"/.test(after), after.slice(0, 200));
   check('AC9e the foreign group survives undo', /orca-status/.test(after), after.slice(0, 200));
-  check('AC9f the installed adapter is removed', !existsSync(join(home, '.tna', 'veto-hooks', 'antigravity', 'hook.mjs')));
+  check('AC9f the installed adapter is removed', !existsSync(join(home, '.trust-layer', 'veto-hooks', 'antigravity', 'hook.mjs')));
   check('AC9g the stamp is gone', !existsSync(join(dir, '.trust', 'onboarding.json')));
   rmSync(dir, { recursive: true, force: true });
 }
@@ -491,7 +491,7 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
   // must SAY that — not borrow the plugin-payload line that is true only for
   // claude/codex (measured: onboarding.mjs:1119 printed it for every untabled
   // harness, including ones with no plugin at all).
-  const dir = mkdtempSync(join(tmpdir(), 'tna-layers-unk-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-layers-unk-'));
   const r = onboard(dir, null, ALL_LAYERS);
   check('AC10a unknown harness never claims shipped hook adapters',
     !/veto hooks ship with the harness plugin/.test(r.out), r.out.slice(-400));
@@ -503,8 +503,8 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
   // evidenceGate without hooks: the gate is a consent label riding on the
   // hooks adapters — consenting it alone arms nothing, and the install must
   // say so instead of stamping a gate that cannot fire.
-  const dir = mkdtempSync(join(tmpdir(), 'tna-layers-eg-'));
-  const r = onboard(dir, '.pi', { components: { floor: false, hooks: false, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] });
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-layers-eg-'));
+  const r = onboard(dir, '.pi', { components: { floor: false, hooks: false, overlays: false, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] });
   check('AC10c evidenceGate without hooks warns that nothing enforces it',
     /evidence.?gate/i.test(r.out) && /no engine|without.*hooks|nothing enforces|mechanically off/i.test(r.out),
     r.out.slice(-400));
@@ -514,21 +514,21 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
 // ---- T02. Installation-health scanner sees incomplete user-level installs ----
 // First-install trust-layer ticket 02. These fixtures exercise the exported
 // scanner contract consumed by doctor, using only temporary HOME/USERPROFILE/
-// APPDATA locations. Expected paths are hand-written from the ~/.tna install
+// APPDATA locations. Expected paths are hand-written from the ~/.trust-layer install
 // contract, never copied from scanner output.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-t02-scan-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-t02-scan-'));
   const home = join(dir, 'home');
-  mkdirSync(join(home, '.tna', 'veto-hooks', 'devin'), { recursive: true });
-  writeFileSync(join(home, '.tna', 'veto-hooks', 'devin', 'hook.mjs'), '// fixture adapter\n');
+  mkdirSync(join(home, '.trust-layer', 'veto-hooks', 'devin'), { recursive: true });
+  writeFileSync(join(home, '.trust-layer', 'veto-hooks', 'devin', 'hook.mjs'), '// fixture adapter\n');
   const oldEnv = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, APPDATA: process.env.APPDATA };
   process.env.HOME = home; process.env.USERPROFILE = home; process.env.APPDATA = home;
   try {
     const { detectInstalledAdapters } = await import('./onboarding.mjs');
     const scan = detectInstalledAdapters(dir);
-    const runtime = scan.groups.find((g) => g.harness === 'tna-runtime');
-    const missingGateHook = join(home, '.tna', 'plugin', 'scripts', 'gate-hook.mjs');
-    const missingReinject = join(home, '.tna', 'scripts', 'reinject.mjs');
+    const runtime = scan.groups.find((g) => g.harness === 'trust-layer-runtime');
+    const missingGateHook = join(home, '.trust-layer', 'plugin', 'scripts', 'gate-hook.mjs');
+    const missingReinject = join(home, '.trust-layer', 'scripts', 'reinject.mjs');
     // 74 = one row per GATE_RUNTIME module (73) + the scripts/reinject row.
     // The hand-written count guards the install contract; update it deliberately.
     // Earlier growth: denial-text closure, install closure, byte-verification.
@@ -558,7 +558,7 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
     // imports these lanes by sibling name, so a runtime missing one crashes
     // the install inspector exactly when its report matters.
     // 2026-12-22 (P0-4): +1 for resume-brief — a runtime module carried stale;
-    // tna-ci stays out: it is not in the skill payload (N10 preflight).
+    // trust-layer-ci stays out: it is not in the skill payload (N10 preflight).
     // 2026-12-22 (T6 R1-R4): +5 for the settlement/release closure —
     // done-gate (gate-veto + settlement import it), action-gate-indirect
     // (action-gate-match import), release-surface (gate-veto import), and
@@ -586,7 +586,7 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
       Boolean(runtime) && runtime.adapters.some((a) => a.state === 'missing' && a.path === missingGateHook)
       && runtime.adapters.some((a) => a.state === 'missing' && a.path === missingReinject),
       JSON.stringify(runtime?.adapters?.filter((a) => a.state === 'missing') ?? null).slice(0, 500));
-    const missingAgyDoneGate = join(home, '.tna', 'plugin', 'scripts', 'done-gate-antigravity.mjs');
+    const missingAgyDoneGate = join(home, '.trust-layer', 'plugin', 'scripts', 'done-gate-antigravity.mjs');
     check('T02c the agy Stop done-gate is part of the installed runtime set',
       Boolean(runtime) && runtime.adapters.some((a) => a.state === 'missing' && a.path === missingAgyDoneGate),
       JSON.stringify(runtime?.adapters?.map((a) => a.path) ?? null).slice(0, 500));
@@ -598,12 +598,12 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
   }
 }
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-t02-reg-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-t02-reg-'));
   const home = join(dir, 'home');
-  mkdirSync(join(home, '.tna', 'veto-hooks', 'devin'), { recursive: true });
+  mkdirSync(join(home, '.trust-layer', 'veto-hooks', 'devin'), { recursive: true });
   mkdirSync(join(home, 'devin'), { recursive: true });
-  writeFileSync(join(home, '.tna', 'veto-hooks', 'devin', 'hook.mjs'), '// fixture adapter\n');
-  const cmd = 'node "' + join(home, '.tna', 'veto-hooks', 'devin', 'hook.mjs').replace(/\\/g, '/') + '" gate-hook';
+  writeFileSync(join(home, '.trust-layer', 'veto-hooks', 'devin', 'hook.mjs'), '// fixture adapter\n');
+  const cmd = 'node "' + join(home, '.trust-layer', 'veto-hooks', 'devin', 'hook.mjs').replace(/\\/g, '/') + '" gate-hook';
   writeFileSync(join(home, 'devin', 'config.json'), JSON.stringify({
     hooks: { PreToolUse: [{ matcher: '', hooks: [{ type: 'command', command: cmd }] }] },
   }));
@@ -629,7 +629,7 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
   }
 }
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-t02-empty-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-t02-empty-'));
   const home = join(dir, 'home');
   mkdirSync(home, { recursive: true });
   const oldEnv = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, APPDATA: process.env.APPDATA };
@@ -637,8 +637,8 @@ const ALL_LAYERS = { components: { floor: true, hooks: true, overlays: false, ev
   try {
     const { detectInstalledAdapters } = await import('./onboarding.mjs');
     const scan = detectInstalledAdapters(dir);
-    check('T02e a fixture with no user-level TNA evidence reports no runtime defect',
-      !scan.groups.some((g) => g.harness === 'tna-runtime'), JSON.stringify(scan.groups));
+    check('T02e a fixture with no user-level Trust Layer evidence reports no runtime defect',
+      !scan.groups.some((g) => g.harness === 'trust-layer-runtime'), JSON.stringify(scan.groups));
   } finally {
     if (oldEnv.HOME === undefined) delete process.env.HOME; else process.env.HOME = oldEnv.HOME;
     if (oldEnv.USERPROFILE === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = oldEnv.USERPROFILE;

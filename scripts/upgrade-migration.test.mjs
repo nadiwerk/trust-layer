@@ -46,7 +46,7 @@ function runRefresh(dir, home) {
   return { status: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }
 
-const dir = mkdtempSync(join(tmpdir(), 'tna-upgrade-migration-'));
+const dir = mkdtempSync(join(tmpdir(), 'trust-layer-upgrade-migration-'));
 const home = join(dir, 'home');
 const ext = join(dir, '.pi', 'extensions');
 const skill = join(dir, '.agents', 'skills', 'receipts');
@@ -57,14 +57,14 @@ mkdirSync(join(dir, '.trust'), { recursive: true });
 writeFileSync(join(dir, 'AGENTS.md'), '# v1.1.0 project router\n');
 writeFileSync(join(dir, '.gitignore'), '.trust/\n');
 
-const veto = join(ext, 'tna-veto.ts');
-const discipline = join(ext, 'tna-discipline.ts');
-const obsolete = join(ext, 'tna-local-hardening.ts');
+const veto = join(ext, 'trust-layer-veto.ts');
+const discipline = join(ext, 'trust-layer-discipline.ts');
+const obsolete = join(ext, 'trust-layer-local-hardening.ts');
 const oldVeto = '// v1.1.0 installer-owned veto\n';
 const oldDiscipline = '// v1.1.0 installer-owned discipline\n';
 const ownerDiscipline = '// OWNER PATCH: keep this deliberate discipline customization\n';
 const oldHardening = '// v1.1.0 local hardening patch\n';
-const poisonedObsolete = join(ext, 'tna-evil\nFORGED\u001b[31m.ts');
+const poisonedObsolete = join(ext, 'trust-layer-evil\nFORGED\u001b[31m.ts');
 writeFileSync(veto, oldVeto);
 writeFileSync(discipline, ownerDiscipline);
 writeFileSync(obsolete, oldHardening);
@@ -76,7 +76,7 @@ writeFileSync(join(skill, 'SKILL.md'), oldSkill);
 const oldSkillHash = dirHash(skill);
 writeFileSync(join(skill, 'SKILL.md'), ownerSkill);
 
-const registryPath = join(home, '.tna', 'ownership.json');
+const registryPath = join(home, '.trust-layer', 'ownership.json');
 mkdirSync(dirname(registryPath), { recursive: true });
 const ownerKey = resolve(dir).replace(/\\/g, '/');
 writeFileSync(registryPath, JSON.stringify({
@@ -101,7 +101,7 @@ writeFileSync(join(dir, '.trust', 'onboarding.json'), serializeStamp({
     skillsCopied: [skill],
   },
 }));
-writeFileSync(join(dir, '.trust', 'tna-version'), '1.1.0\n');
+writeFileSync(join(dir, '.trust', 'trust-layer-version'), '1.1.0\n');
 
 const refresh = runRefresh(dir, home);
 const stamp = JSON.parse(readFileSync(join(dir, '.trust', 'onboarding.json'), 'utf8'));
@@ -109,7 +109,7 @@ const hashes = stamp.did?.adapterHashes ?? {};
 
 check('M1 v1.1.0 refresh exits 0', refresh.status === 0, refresh.out.slice(-1200));
 check('M2 installer-owned drifted adapter is refreshed to shipped bytes',
-  readFileSync(veto).equals(readFileSync(join(ROOT, 'veto-hooks', 'pi', 'tna-veto.ts'))), refresh.out.slice(-800));
+  readFileSync(veto).equals(readFileSync(join(ROOT, 'veto-hooks', 'pi', 'trust-layer-veto.ts'))), refresh.out.slice(-800));
 check('M3 deliberately customized adapter is preserved',
   readFileSync(discipline, 'utf8') === ownerDiscipline, refresh.out.slice(-800));
 check('M4 customized adapter is named with a concrete repair path',
@@ -119,13 +119,13 @@ check('M5 obsolete installer-owned hardening is reported, not deleted',
 check('M6 owner-modified skill is preserved',
   readFileSync(join(skill, 'SKILL.md'), 'utf8') === ownerSkill, refresh.out.slice(-800));
 check('M7 the stamp records the refreshed adapter hash',
-  hashes[veto] === sha(readFileSync(join(ROOT, 'veto-hooks', 'pi', 'tna-veto.ts'))), JSON.stringify(hashes[veto] ?? null));
+  hashes[veto] === sha(readFileSync(join(ROOT, 'veto-hooks', 'pi', 'trust-layer-veto.ts'))), JSON.stringify(hashes[veto] ?? null));
 check('M8 the stamp does not launder a customized adapter hash',
   hashes[discipline] === sha(oldDiscipline), JSON.stringify(hashes[discipline] ?? null));
 
 check('M9a Windows ownership paths normalize before obsolete comparison',
-  normalizeOwnershipPath('C:\\repo\\.pi\\extensions\\tna-veto.ts') === 'C:/repo/.pi/extensions/tna-veto.ts',
-  normalizeOwnershipPath('C:\\repo\\.pi\\extensions\\tna-veto.ts'));
+  normalizeOwnershipPath('C:\\repo\\.pi\\extensions\\trust-layer-veto.ts') === 'C:/repo/.pi/extensions/trust-layer-veto.ts',
+  normalizeOwnershipPath('C:\\repo\\.pi\\extensions\\trust-layer-veto.ts'));
 
 if (process.platform !== 'win32') {
   check('M9b obsolete paths cannot forge receipt lines',
@@ -146,9 +146,9 @@ rmSync(dir, { recursive: true, force: true });
 // ---- P0-4: a stale project stamp must not outvote the shared ownership registry ----
 // Live v1.2.0: the project stamp recorded an older release's hash, so refresh
 // called installer-written adapters "customized" and preserved stale bytes
-// forever even though ~/.tna/ownership.json still knew them as installer-owned.
+// forever even though ~/.trust-layer/ownership.json still knew them as installer-owned.
 {
-  const dir2 = mkdtempSync(join(tmpdir(), 'tna-owned-refresh-'));
+  const dir2 = mkdtempSync(join(tmpdir(), 'trust-layer-owned-refresh-'));
   const home2 = join(dir2, 'home');
   const ext2 = join(dir2, '.pi', 'extensions');
   mkdirSync(ext2, { recursive: true });
@@ -156,14 +156,14 @@ rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir2, '.trust'), { recursive: true });
   writeFileSync(join(dir2, 'AGENTS.md'), '# router\n');
   writeFileSync(join(dir2, '.gitignore'), '.trust/\n');
-  const veto2 = join(ext2, 'tna-veto.ts');
-  const discipline2 = join(ext2, 'tna-discipline.ts');
+  const veto2 = join(ext2, 'trust-layer-veto.ts');
+  const discipline2 = join(ext2, 'trust-layer-discipline.ts');
   const installedVeto = '// v1.2.0 installer-written veto bytes\n';
   const ownerDiscipline = '// OWNER PATCH: deliberate discipline customization\n';
   writeFileSync(veto2, installedVeto);
   writeFileSync(discipline2, ownerDiscipline);
   const fileKey = (p) => `file:${resolve(p).replace(/\\/g, '/')}`;
-  const reg2 = join(home2, '.tna', 'ownership.json');
+  const reg2 = join(home2, '.trust-layer', 'ownership.json');
   mkdirSync(dirname(reg2), { recursive: true });
   writeFileSync(reg2, JSON.stringify({
     schema: 1,
@@ -180,9 +180,9 @@ rmSync(dir, { recursive: true, force: true });
     consentedAt: '2026-12-10T00:00:00.000Z',
     did: { adapterHashes: { [veto2]: stale, [discipline2]: stale }, skillsCopied: [] },
   }));
-  writeFileSync(join(dir2, '.trust', 'tna-version'), '1.1.5\n');
+  writeFileSync(join(dir2, '.trust', 'trust-layer-version'), '1.1.5\n');
   const r2 = runRefresh(dir2, home2);
-  const shippedVeto = readFileSync(join(ROOT, 'veto-hooks', 'pi', 'tna-veto.ts'));
+  const shippedVeto = readFileSync(join(ROOT, 'veto-hooks', 'pi', 'trust-layer-veto.ts'));
   check('P4a stale stamp + matching ownership record refreshes the adapter',
     r2.status === 0 && readFileSync(veto2).equals(shippedVeto), r2.out.slice(-900));
   check('P4b bytes differing from both stamp and ownership stay customized',

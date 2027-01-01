@@ -17,7 +17,7 @@ import { classifyPrompt, DOMAIN_INSTRUCTION, DOMAIN_ORDER } from './mandatory-ga
 
 export { DOMAIN_INSTRUCTION };
 
-const MARKER = '<tna-mandatory';
+const MARKER = '<trust-layer-mandatory';
 
 /** @returns {{domains: string[], instruction: string|null}} */
 export function promptGateVerdict(text) {
@@ -45,5 +45,5 @@ export function decoratePrompt(text) {
   if (value.includes(MARKER)) return value;
   const { domains, instruction } = promptGateVerdict(value);
   if (!domains.length) return value;
-  return `${value}\n\n${MARKER} domains="${domains.join(' ')}">\ntrust-no-agent mandatory-gate flagged this request (keyword signal — verify, not proof):\n${instruction}\nApply each inline fallback; if a flag does not apply, say so — never claim an absent skill loaded.\n</tna-mandatory>`;
+  return `${value}\n\n${MARKER} domains="${domains.join(' ')}">\ntrust-layer mandatory-gate flagged this request (keyword signal — verify, not proof):\n${instruction}\nApply each inline fallback; if a flag does not apply, say so — never claim an absent skill loaded.\n</trust-layer-mandatory>`;
 }

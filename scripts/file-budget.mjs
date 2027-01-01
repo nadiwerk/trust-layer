@@ -11,7 +11,7 @@
  * Style enforcement, deliberately NOT the evidence veto: it must stay cheap,
  * stay quiet on success, and never run unless the adopter wires it in:
  *
- *   # in the adopter repo (core.hooksPath already set by setup-tna):
+ *   # in the adopter repo (core.hooksPath already set by setup-trust-layer):
  *   node /path/to/file-budget.mjs          # or copied beside the hook
  *
  * CLI contract (the public seam; see file-budget.test.mjs):

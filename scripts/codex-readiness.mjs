@@ -10,8 +10,8 @@ import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const CODEX_PLUGIN_ID = 'trust-no-agent@trust-no-agent';
-const CODEX_INSTALLER_PLUGIN_ID = 'trust-no-agent@trust-no-agent-codex';
+const CODEX_PLUGIN_ID = 'trust-layer@trust-layer';
+const CODEX_INSTALLER_PLUGIN_ID = 'trust-layer@trust-layer-codex';
 const CODEX_PLUGIN_IDS = [CODEX_PLUGIN_ID, CODEX_INSTALLER_PLUGIN_ID];
 const CODEX_HOOK_SOURCE = 'hooks/codex.hooks.json';
 const CODEX_EVENT_LABELS = {
@@ -415,6 +415,6 @@ export function codexPluginEnablement(cwd, pluginId = CODEX_PLUGIN_ID) {
   const effectivePlugin = firstDefined(projectPlugin.explicit, userPlugin.explicit, projectPlugin.fallback, userPlugin.fallback);
   const source = projectPlugin.explicit !== null || (projectPlugin.explicit === null && userPlugin.explicit === null && projectPlugin.fallback !== null) ? projectConfig : file;
   if (effectivePlugin === true) return { state: 'enabled', file: source, scope: source === projectConfig ? 'project' : 'user' };
-  if (effectivePlugin === false) return { state: 'disabled', reason: `trust-no-agent is disabled by the effective Codex plugin configuration (${source})`, file: source };
+  if (effectivePlugin === false) return { state: 'disabled', reason: `trust-layer is disabled by the effective Codex plugin configuration (${source})`, file: source };
   return { state: 'unverified', reason: `Codex plugin enablement is implicit or missing in ${file}; effective enablement cannot be proven`, file };
 }

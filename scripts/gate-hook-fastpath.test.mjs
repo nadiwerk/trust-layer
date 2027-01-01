@@ -192,20 +192,20 @@ function runHook(payload, env = {}) {
   return spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify(payload),
     encoding: 'utf8',
-    env: { ...process.env, TNA_DEBUG_HOOK: '1', ...env },
+    env: { ...process.env, TRUST_LAYER_DEBUG_HOOK: '1', ...env },
     timeout: 30000,
   });
 }
 
-test('e2e: benign PreToolUse emits nothing and never loads tna-gate', () => {
+test('e2e: benign PreToolUse emits nothing and never loads trust-layer-gate', () => {
   const r = runHook({ hook_event_name: 'PreToolUse', tool_name: 'exec', tool_input: { command: 'ls -la' }, cwd: HERE });
   assert.equal(r.status, 0);
   assert.equal(r.stdout.trim(), '');
-  assert.ok(!String(r.stderr).includes('tna-gate.mjs'), `verdict module loaded on the fast path: ${r.stderr}`);
+  assert.ok(!String(r.stderr).includes('trust-layer-gate.mjs'), `verdict module loaded on the fast path: ${r.stderr}`);
 });
 
 test('e2e: gated PreToolUse still loads the machinery and denies without evidence', () => {
-  const scratch = mkdtempSync(join(tmpdir(), 'tna-fastpath-'));
+  const scratch = mkdtempSync(join(tmpdir(), 'trust-layer-fastpath-'));
   const r = runHook({ hook_event_name: 'PreToolUse', tool_name: 'exec', tool_input: { command: 'git commit -m x' }, cwd: scratch });
   assert.equal(r.status, 0);
   const out = JSON.parse(r.stdout);
@@ -213,7 +213,7 @@ test('e2e: gated PreToolUse still loads the machinery and denies without evidenc
 });
 
 test('e2e: destructive interpreter flag payload is denied instead of allowed silently', () => {
-  const scratch = mkdtempSync(join(tmpdir(), 'tna-fastpath-'));
+  const scratch = mkdtempSync(join(tmpdir(), 'trust-layer-fastpath-'));
   for (const command of [
     'node -e "require(\'fs\').rmSync(\'/home/victim/data\', { recursive: true, force: true })"',
     'python3 -c "import shutil; shutil.rmtree(\'/home/victim/data\')"',
@@ -227,7 +227,7 @@ test('e2e: destructive interpreter flag payload is denied instead of allowed sil
 });
 
 test('e2e: ledger write via file tool still denies', () => {
-  const scratch = mkdtempSync(join(tmpdir(), 'tna-fastpath-'));
+  const scratch = mkdtempSync(join(tmpdir(), 'trust-layer-fastpath-'));
   mkdirSync(join(scratch, '.trust'), { recursive: true });
   writeFileSync(join(scratch, '.trust', 'progress.txt'), 'prior\n');
   const r = runHook({
@@ -241,7 +241,7 @@ test('e2e: ledger write via file tool still denies', () => {
 });
 
 test('e2e: declined hooks consent still silences a gated payload', () => {
-  const scratch = mkdtempSync(join(tmpdir(), 'tna-fastpath-'));
+  const scratch = mkdtempSync(join(tmpdir(), 'trust-layer-fastpath-'));
   mkdirSync(join(scratch, '.trust'), { recursive: true });
   writeFileSync(join(scratch, '.trust', 'onboarding.json'),
     JSON.stringify({ schema: 1, consentedAt: '2026-11-24T00:00:00.000Z', routerVersion: '0.1.59', harness: 'test', components: { floor: true, hooks: false, overlays: true, evidenceGate: true }, did: {} }));
@@ -253,7 +253,7 @@ test('e2e: declined hooks consent still silences a gated payload', () => {
 test('e2e: PostToolUse without a command skips the machinery', () => {
   const r = runHook({ hook_event_name: 'PostToolUse', tool_name: 'read', tool_input: { file_path: 'x.ts' }, cwd: HERE });
   assert.equal(r.status, 0);
-  assert.ok(!String(r.stderr).includes('tna-gate.mjs'), `verdict module loaded for a non-shell PostToolUse: ${r.stderr}`);
+  assert.ok(!String(r.stderr).includes('trust-layer-gate.mjs'), `verdict module loaded for a non-shell PostToolUse: ${r.stderr}`);
 });
 
 test('e2e: ordinary PostToolUse commands skip the verdict modules', () => {
@@ -264,6 +264,6 @@ test('e2e: ordinary PostToolUse commands skip the verdict modules', () => {
     });
     assert.equal(r.status, 0);
     assert.equal(r.stdout.trim(), '');
-    assert.ok(!String(r.stderr).includes('tna-gate.mjs'), `verdict module loaded for PostToolUse "${command}": ${r.stderr}`);
+    assert.ok(!String(r.stderr).includes('trust-layer-gate.mjs'), `verdict module loaded for PostToolUse "${command}": ${r.stderr}`);
   }
 });

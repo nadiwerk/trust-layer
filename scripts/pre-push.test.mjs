@@ -1,5 +1,5 @@
 // pre-push.test.mjs — fail-first coverage for the conditional CI-parity hook.
-// tna-ci only earns its cost when the pushed diff touches the CI surface
+// trust-layer-ci only earns its cost when the pushed diff touches the CI surface
 // (.github/workflows/) — an unconditional hook is a tax on every push, and
 // a silently-narrow one lets "green local, red CI" back in through workflow
 // edits. The decision must be pure: stdin lines in, run/skip out.
@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gitSpawn, hermeticEnv } from './test-fixtures/hermetic-git.mjs';
 import {
-  parsePushLines, ZERO, shouldRunTnaCi, CI_SURFACE, parseDivergence,
+  parsePushLines, ZERO, shouldRunTrustLayerCi, CI_SURFACE, parseDivergence,
   eventBranches, resolveDiffBase, changedPathsForPush,
 } from './pre-push.mjs';
 
@@ -36,19 +36,19 @@ test('A3 a new remote ref has a zero remote sha — range must widen, not break'
 });
 
 test('B1 a diff touching .github/workflows/ runs the parity check', () => {
-  assert.equal(shouldRunTnaCi(['.github/workflows/ci.yml']), true);
+  assert.equal(shouldRunTrustLayerCi(['.github/workflows/ci.yml']), true);
 });
 
 test('B2 a diff of scripts/docs/tests alone does not — the hook stays cheap', () => {
-  assert.equal(shouldRunTnaCi(['scripts/doctor.mjs', 'docs/installation.md', 'evals/scenarios.md']), false);
+  assert.equal(shouldRunTrustLayerCi(['scripts/doctor.mjs', 'docs/installation.md', 'evals/scenarios.md']), false);
 });
 
 test('B3 any single CI-surface file in a mixed diff still triggers', () => {
-  assert.equal(shouldRunTnaCi(['scripts/x.mjs', '.github/workflows/release.yml']), true);
+  assert.equal(shouldRunTrustLayerCi(['scripts/x.mjs', '.github/workflows/release.yml']), true);
 });
 
 test('B4 an empty diff never triggers (push of an already-pushed ref)', () => {
-  assert.equal(shouldRunTnaCi([]), false);
+  assert.equal(shouldRunTrustLayerCi([]), false);
 });
 
 test('C1 the CI surface is the workflows directory, stated in one place', () => {
@@ -160,7 +160,7 @@ for (const defaultBranch of ['master', 'main']) {
       assert.ok(base, 'base must resolve from origin HEAD when no default-branch ref exists');
       const paths = changedPathsForPush(line, { cwd: hookTest, env });
       assert.deepEqual(paths, []);
-      assert.equal(shouldRunTnaCi(paths), false);
+      assert.equal(shouldRunTrustLayerCi(paths), false);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -178,7 +178,7 @@ test('F3 detached PR clone still triggers when the pushed commit changes a workf
     const line = { localRef: 'HEAD', localSha, remoteRef: 'refs/heads/ci-hook-test', remoteSha: ZERO };
     const paths = changedPathsForPush(line, { cwd: hookTest, env });
     assert.deepEqual(paths, ['.github/workflows/ci.yml']);
-    assert.equal(shouldRunTnaCi(paths), true);
+    assert.equal(shouldRunTrustLayerCi(paths), true);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

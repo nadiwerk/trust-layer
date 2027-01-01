@@ -39,7 +39,7 @@ import { evidenceDoor } from './runtime-doors.mjs';
  * action-gate-shell.mjs, write-target extraction in action-gate-write.mjs,
  * and execution-position matching in action-gate-match.mjs. This entrypoint
  * keeps the public classification seams plus the pre-split module surface
- * verbatim — importers (tna-gate.mjs, gate-veto.mjs, the vendored opencode
+ * verbatim — importers (trust-layer-gate.mjs, gate-veto.mjs, the vendored opencode
  * shim, the tests) observe zero change.
  */
 export {
@@ -157,7 +157,7 @@ export function classifyAction({ tool = '', args = {}, evidence = {}, cwd = '' }
       return { gated: true, reason: `a shell command overwriting the private ledger (${LEDGER_PATH}) is vetoed — the ledger is append-only; use >> to append (ledger-overwrite incident 2026-10-18)` };
     }
   }
-  if (SHELL_TOOLS.has(name) && command && /\.trust[\\/]tna-gate-state\.json/i.test(command)) {
+  if (SHELL_TOOLS.has(name) && command && /\.trust[\\/]trust-layer-gate-state\.json/i.test(command)) {
     const writing = GATE_STATE_OVERWRITE_PATTERNS.some((r) => r.test(command));
     if (writing) {
       return { gated: true, reason: `a shell command writing the evidence state file (${GATE_STATE_PATH}) is vetoed — evidence is recorded only from a real test run via ${evidenceDoor()} --run <test command>` };

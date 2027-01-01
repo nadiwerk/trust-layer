@@ -263,7 +263,7 @@ check('A2 Read/Edit/Write family is never trimmable',
 }
 
 // ---- J. Generated veto adapters bundle the trim seam, not the CLI wrapper ----
-for (const rel of ['veto-hooks/pi/tna-veto.ts', 'veto-hooks/omp/tna-veto.ts', 'veto-hooks/dsh/tna-veto.mjs']) {
+for (const rel of ['veto-hooks/pi/trust-layer-veto.ts', 'veto-hooks/omp/trust-layer-veto.ts', 'veto-hooks/dsh/trust-layer-veto.mjs']) {
   const code = readFileSync(join(process.cwd(), rel), 'utf8');
   check(`J1 ${rel} omits the CLI wrapper from its embedded trim engine`,
     !code.includes('function rewritePreToolUse') &&

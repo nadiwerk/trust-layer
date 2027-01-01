@@ -99,7 +99,7 @@ function createVetoCore(__E, __node, __cfg) {
       if (!new RegExp(`^\\*\\*${block}\\*\\*`, 'm').test(body)) missing.push(`**${block}**`);
     }
     if (!missing.length) return null;
-    return `tna-gate veto: "git commit" is irreversible — the newest ledger entry (${entry.date}) has no valid receipt: missing ${missing.map((m) => `"${m}"`).join(', ')} — ${RECEIPT_SHAPE}`;
+    return `trust-layer-gate veto: "git commit" is irreversible — the newest ledger entry (${entry.date}) has no valid receipt: missing ${missing.map((m) => `"${m}"`).join(', ')} — ${RECEIPT_SHAPE}`;
   }
 
   function recordOutcome(cwd, command, pass) {
@@ -143,7 +143,7 @@ function createVetoCore(__E, __node, __cfg) {
     if (isShell) {
       const append = __E.ledgerAppendVerdict({ tool_input: normArgs, cwd: dir });
       if (append && append.allow === false) {
-        return { allow: false, reason: `tna-gate veto: ${append.reason}`, tool: toolName, command: logCommand };
+        return { allow: false, reason: `trust-layer-gate veto: ${append.reason}`, tool: toolName, command: logCommand };
       }
     }
 
@@ -151,11 +151,11 @@ function createVetoCore(__E, __node, __cfg) {
     const cls = __E.classifyAction({ tool: classifyTool, args: normArgs, evidence: { testPassFresh: false }, cwd: dir });
     if (cls.gated) {
       if (!/without fresh test evidence/.test(cls.reason)) {
-        return { allow: false, reason: `tna-gate veto: ${cls.reason}`, tool: toolName, command: logCommand };
+        return { allow: false, reason: `trust-layer-gate veto: ${cls.reason}`, tool: toolName, command: logCommand };
       }
       const verdict = __E.decideBefore({ dir, tool: classifyTool, args: normArgs, consumeOnAllow: true });
       if (verdict.allow) return { allow: true, reason: '', tool: toolName, command: logCommand };
-      return { allow: false, reason: `tna-gate veto: ${verdict.reason}`, tool: toolName, command: logCommand };
+      return { allow: false, reason: `trust-layer-gate veto: ${verdict.reason}`, tool: toolName, command: logCommand };
     }
 
     if (isShell) return { allow: true, reason: '', tool: toolName, command: logCommand };
@@ -167,7 +167,7 @@ function createVetoCore(__E, __node, __cfg) {
       const hit = __E.matchesAnyCommand(candidate, cwd);
       const verdict = __E.decideClassified({ dir: cwd, tool: toolName, args: normArgs, hit, key: candidate, consumeOnAllow: true });
       if (verdict.allow) return { allow: true, reason: '', tool: toolName, command: logCommand };
-      return { allow: false, reason: `tna-gate veto: a ${toolName} payload runs "${hit}" — ${verdict.reason}`, tool: toolName, command: payload };
+      return { allow: false, reason: `trust-layer-gate veto: a ${toolName} payload runs "${hit}" — ${verdict.reason}`, tool: toolName, command: payload };
     }
 
     if (DELEGATION_TOOLS.has(classifyTool)) {
@@ -176,7 +176,7 @@ function createVetoCore(__E, __node, __cfg) {
       if (!instruction.gated) return { allow: true, reason: '', tool: toolName, command: logCommand };
       const verdict = __E.decideClassified({ dir: cwd, tool: toolName, args: normArgs, hit: instruction.hit, key: payload, consumeOnAllow: true });
       if (verdict.allow) return { allow: true, reason: '', tool: toolName, command: logCommand };
-      return { allow: false, reason: `tna-gate veto: a ${toolName} payload instructs "${instruction.hit}" — ${verdict.reason}`, tool: toolName, command: payload };
+      return { allow: false, reason: `trust-layer-gate veto: a ${toolName} payload instructs "${instruction.hit}" — ${verdict.reason}`, tool: toolName, command: payload };
     }
 
     return { allow: true, reason: '', tool: toolName, command: logCommand };

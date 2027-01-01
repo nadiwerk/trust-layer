@@ -1,5 +1,5 @@
 const __receiptsHome = process.env.USERPROFILE || process.env.HOME || __node_os.homedir();
-const __receiptsTracePath = __node_path.join(__receiptsHome, '.omp', 'agent', 'hooks', 'tna-trace.log');
+const __receiptsTracePath = __node_path.join(__receiptsHome, '.omp', 'agent', 'hooks', 'trust-layer-trace.log');
 const __receiptsEvidence = new Set([
   'bash', 'powershell', 'pwsh', 'shell', 'exec_command', 'eval', 'codemode',
   'grep', 'glob', 'find', 'ls', 'lsp',
@@ -11,7 +11,7 @@ export function pickSettlementRuntime({
   env = process.env,
   hasCommand = (cmd) => __node.cp.spawnSync(cmd, ['--version'], { encoding: 'utf8', timeout: 5000 }).status === 0,
 } = {}) {
-  if (env.TNA_SETTLEMENT_RUNTIME) return env.TNA_SETTLEMENT_RUNTIME;
+  if (env.TRUST_LAYER_SETTLEMENT_RUNTIME) return env.TRUST_LAYER_SETTLEMENT_RUNTIME;
   const exe = __node_path.basename(execPath).toLowerCase();
   if (!/^omp(?:\.exe)?$/.test(exe)) return execPath;
   if (hasCommand('node')) return 'node';
@@ -23,7 +23,7 @@ function settlementFromEngine(text, messages, cwd) {
   const candidates = [
     __node_path.join(cwd, '.trust', 'trust-layer', 'runtime', 'scripts', 'settlement-cli.mjs'),
     __node_path.join(cwd, 'plugin', 'scripts', 'settlement-cli.mjs'),
-    __node_path.join(__receiptsHome, '.tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
+    __node_path.join(__receiptsHome, '.trust-layer', 'plugin', 'scripts', 'settlement-cli.mjs'),
   ];
   const runtime = pickSettlementRuntime();
   if (!runtime) return null;
@@ -42,12 +42,12 @@ function settlementFromEngine(text, messages, cwd) {
 }
 
 function __receiptsTrace(detail) {
-  if (process.env.TNA_HOOK_TRACE !== '1') return;
+  if (process.env.TRUST_LAYER_HOOK_TRACE !== '1') return;
   try {
     __node_fs.mkdirSync(__node_path.join(__receiptsHome, '.omp', 'agent', 'hooks'), { recursive: true });
     __node_fs.appendFileSync(
       __receiptsTracePath,
-      JSON.stringify({ ts: new Date().toISOString(), gate: 'tna-receipts', ...detail }) + '\n',
+      JSON.stringify({ ts: new Date().toISOString(), gate: 'trust-layer-receipts', ...detail }) + '\n',
     );
   } catch { /* tracing never fails a session */ }
 }

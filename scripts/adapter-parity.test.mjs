@@ -23,10 +23,10 @@ const check = (label, cond, detail = '') => {
 const root = process.cwd();
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
 const adapters = {
-  pi: 'veto-hooks/pi/tna-discipline.ts',
-  omp: 'veto-hooks/omp/tna-receipts-gate.ts',
-  dsh: 'veto-hooks/dsh/tna-discipline.mjs',
-  opencode: '.opencode/plugins/tna-gate/index.js',
+  pi: 'veto-hooks/pi/trust-layer-discipline.ts',
+  omp: 'veto-hooks/omp/trust-layer-receipts-gate.ts',
+  dsh: 'veto-hooks/dsh/trust-layer-discipline.mjs',
+  opencode: '.opencode/plugins/trust-layer-gate/index.js',
   claude: 'scripts/done-gate-claude.mjs',
   droid: 'scripts/done-gate-claude.mjs',
 };
@@ -46,24 +46,24 @@ check('P1b docs record Codex lacking a supported done-gate and the Antigravity S
   'docs/compatibility.md');
 
 check('P3 the opencode plugin entry exists without a bundled skill payload',
-  existsSync(join(root, '.opencode/plugins/tna-gate/index.js')) && !existsSync(join(root, 'skills')));
+  existsSync(join(root, '.opencode/plugins/trust-layer-gate/index.js')) && !existsSync(join(root, 'skills')));
 
-const developerLocalCheckout = /projects['",\s\/\\]+trust-no-agent/;
+const developerLocalCheckout = /projects['",\s\/\\]+trust-layer/;
 for (const rel of [
   'scripts/adapter-hosts/discipline-core.mjs',
   'scripts/adapter-hosts/discipline-dsh.mjs',
   'scripts/adapter-hosts/discipline-omp.mjs',
   'scripts/adapter-hosts/discipline-pi.mjs',
   'scripts/adapter-hosts/receipts-omp.mjs',
-  'veto-hooks/dsh/tna-discipline.mjs',
-  'veto-hooks/omp/tna-discipline.ts',
-  'veto-hooks/omp/tna-receipts-gate.ts',
-  'veto-hooks/pi/tna-discipline.ts',
+  'veto-hooks/dsh/trust-layer-discipline.mjs',
+  'veto-hooks/omp/trust-layer-discipline.ts',
+  'veto-hooks/omp/trust-layer-receipts-gate.ts',
+  'veto-hooks/pi/trust-layer-discipline.ts',
 ]) {
   check(`P8 ${rel} has no developer-local checkout fallback`, !developerLocalCheckout.test(read(rel)), rel);
 }
 
-const repo = mkdtempSync(join(tmpdir(), 'tna-parity-'));
+const repo = mkdtempSync(join(tmpdir(), 'trust-layer-parity-'));
 mkdirSync(join(repo, '.trust'), { recursive: true });
 writeFileSync(join(repo, 'AGENTS.md'), '# fixture\n\n```proof-commands\nnode scripts/validate.mjs\n```\n');
 const entry = [
@@ -108,12 +108,12 @@ check('P7 every adapter shares one ledger verdict (invalid)', badAppend.ok === f
 // ---- T. The discipline layer can prove what it decided ----
 // Matrix rows K2/K3 ask a live harness whether the floor was injected and
 // whether the prompt was flagged. omp answers from its own trace log
-// (~/.omp/agent/hooks/tna-trace.log, written when TNA_HOOK_TRACE=1). pi had no
+// (~/.omp/agent/hooks/trust-layer-trace.log, written when TRUST_LAYER_HOOK_TRACE=1). pi had no
 // such channel, so the row could not be measured at all — a computed decision
 // nobody can read is the same dead component the meter checks forbid.
 {
-  const home = mkdtempSync(join(tmpdir(), 'tna-pi-trace-'));
-  const repo = mkdtempSync(join(tmpdir(), 'tna-pi-trace-repo-'));
+  const home = mkdtempSync(join(tmpdir(), 'trust-layer-pi-trace-'));
+  const repo = mkdtempSync(join(tmpdir(), 'trust-layer-pi-trace-repo-'));
   writeFileSync(join(repo, 'AGENTS.md'), [
     '# Test router',
     '',
@@ -132,12 +132,12 @@ check('P7 every adapter shares one ledger verdict (invalid)', badAppend.ok === f
     '',
   ].join('\n'));
 
-  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, trace: process.env.TNA_HOOK_TRACE };
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, trace: process.env.TRUST_LAYER_HOOK_TRACE };
   delete process.env.USERPROFILE;
   process.env.HOME = home;
-  process.env.TNA_HOOK_TRACE = '1';
+  process.env.TRUST_LAYER_HOOK_TRACE = '1';
 
-  const discipline = (await import(pathToFileURL(join(root, 'veto-hooks', 'pi', 'tna-discipline.ts')).href)).default;
+  const discipline = (await import(pathToFileURL(join(root, 'veto-hooks', 'pi', 'trust-layer-discipline.ts')).href)).default;
   const handlers = new Map();
   const pi = { on(event, fn) { handlers.set(event, [...(handlers.get(event) ?? []), fn]); } };
   const call = async (event, payload, ctx) => {
@@ -147,7 +147,7 @@ check('P7 every adapter shares one ledger verdict (invalid)', badAppend.ok === f
   await call('session_start', { reason: 'start' }, { cwd: repo });
   await call('before_agent_start', { prompt: 'fix the crash and commit it', systemPrompt: '' }, { cwd: repo });
 
-  const tracePath = join(home, '.pi', 'agent', 'hooks', 'tna-trace.log');
+  const tracePath = join(home, '.pi', 'agent', 'hooks', 'trust-layer-trace.log');
   let lines = [];
   try { lines = readFileSync(tracePath, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { /* asserted below */ }
   const start = lines.find((l) => l.event === 'session_start');
@@ -183,19 +183,19 @@ check('P7 every adapter shares one ledger verdict (invalid)', badAppend.ok === f
   check('T4 a refused settle is visible in non-interactive output',
     /not settled|receipts gate/i.test(text), JSON.stringify(text.slice(0, 120)));
 
-  delete process.env.TNA_HOOK_TRACE;
-  const quiet = mkdtempSync(join(tmpdir(), 'tna-pi-trace-off-'));
+  delete process.env.TRUST_LAYER_HOOK_TRACE;
+  const quiet = mkdtempSync(join(tmpdir(), 'trust-layer-pi-trace-off-'));
   process.env.HOME = quiet;
-  const off = (await import(`${pathToFileURL(join(root, 'veto-hooks', 'pi', 'tna-discipline.ts')).href}?off=1`)).default;
+  const off = (await import(`${pathToFileURL(join(root, 'veto-hooks', 'pi', 'trust-layer-discipline.ts')).href}?off=1`)).default;
   const h2 = new Map();
   off({ on(event, fn) { h2.set(event, [...(h2.get(event) ?? []), fn]); } });
   for (const fn of h2.get('session_start') ?? []) await fn({ reason: 'start' }, { cwd: repo });
-  check('T2 tracing is opt-in: with TNA_HOOK_TRACE unset nothing is written',
-    !existsSync(join(quiet, '.pi', 'agent', 'hooks', 'tna-trace.log')));
+  check('T2 tracing is opt-in: with TRUST_LAYER_HOOK_TRACE unset nothing is written',
+    !existsSync(join(quiet, '.pi', 'agent', 'hooks', 'trust-layer-trace.log')));
 
   process.env.HOME = saved.HOME;
   if (saved.USERPROFILE) process.env.USERPROFILE = saved.USERPROFILE;
-  if (saved.trace) process.env.TNA_HOOK_TRACE = saved.trace;
+  if (saved.trace) process.env.TRUST_LAYER_HOOK_TRACE = saved.trace;
   rmSync(home, { recursive: true, force: true });
   rmSync(quiet, { recursive: true, force: true });
   rmSync(repo, { recursive: true, force: true });

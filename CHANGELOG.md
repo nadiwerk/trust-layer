@@ -75,7 +75,7 @@ purge is preserved in [docs/archive/CHANGELOG-upstream.md](docs/archive/CHANGELO
 
 ## [1.2.4] - 2026-12-30
 
-Fork baseline attributable to upstream trust-no-agent v1.2.4. This fork ships
+Fork baseline attributable to upstream v1.2.4. This fork ships
 the trust layer only: verification gates, guardrail evals, receipts, the
 append-only ledger, and mechanical hooks, with zero bundled skills.
 
@@ -100,5 +100,5 @@ append-only ledger, and mechanical hooks, with zero bundled skills.
   obsolete; deliberate customization is preserved and named for merge or
   removal. Adopters should use the trust-layer CLI or refreshed adapters.
 
-[Unreleased]: https://github.com/nadiwerk/trust-no-agent/compare/v1.2.4...HEAD
-[1.2.4]: https://github.com/nadiwerk/trust-no-agent/releases/tag/v1.2.4
+[Unreleased]: https://github.com/nadiwerk/trust-layer/compare/v1.2.4...HEAD
+[1.2.4]: https://github.com/nadiwerk/trust-layer/releases/tag/v1.2.4

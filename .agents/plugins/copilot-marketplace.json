@@ -1,11 +1,11 @@
 {
-  "name": "trust-no-agent-copilot",
+  "name": "trust-layer-copilot",
   "owner": {
     "name": "nadiwerk"
   },
   "plugins": [
     {
-      "name": "trust-no-agent",
+      "name": "trust-layer",
       "source": "../../plugin/copilot",
       "description": "Trust layer for GitHub Copilot coding agent: the AGENTS.md router plus verification gates, guardrail evals, receipts, and an append-only ledger."
     }

@@ -1,11 +1,11 @@
 {
-  "name": "trust-no-agent",
+  "name": "trust-layer",
   "interface": {
-    "displayName": "Trust No Agent"
+    "displayName": "Trust Layer"
   },
   "plugins": [
     {
-      "name": "trust-no-agent",
+      "name": "trust-layer",
       "source": {
         "source": "local",
         "path": "./plugin"

@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 /**
- * Fail-first test for the pi discipline extension (veto-hooks/pi/tna-discipline.ts).
+ * Fail-first test for the pi discipline extension (veto-hooks/pi/trust-layer-discipline.ts).
  *
  * WHY THIS EXISTS
  * ---------------
  * pi shipped ONLY the veto. Measured 2026-10-25: `~/.pi/agent/extensions/` held
- * tna-veto.ts and nothing else — no floor injection, no per-prompt MANDATORY
+ * trust-layer-veto.ts and nothing else — no floor injection, no per-prompt MANDATORY
  * classification, no completion-claim gate. So on pi the framework's four Iron
  * Laws were never in context, the trigger matrix never fired, and a "done" claim
  * with no verification in the turn passed silently. The veto blocked the last
  * action while the reasoning that produces that action was unguarded — the exact
- * split TNA exists to remove.
+ * split Trust Layer exists to remove.
  *
- * omp already carries the same three layers (tna-discipline.ts +
- * tna-receipts-gate.ts). This is the port, not a new design.
+ * omp already carries the same three layers (trust-layer-discipline.ts +
+ * trust-layer-receipts-gate.ts). This is the port, not a new design.
  *
  * Seam: the extension's own contract — `default(pi)` registers handlers, and
  * the test drives a fake harness. Assertions are on OBSERVABLE effects
@@ -40,7 +40,7 @@ const ROOT = join(HERE, '..');
 
 installTrustedHome();
 
-const ADAPTER = join(ROOT, 'veto-hooks', 'pi', 'tna-discipline.ts');
+const ADAPTER = join(ROOT, 'veto-hooks', 'pi', 'trust-layer-discipline.ts');
 
 let failures = 0;
 const check = (label, cond, detail = '') => {
@@ -71,7 +71,7 @@ function makeHarness() {
 
 /** A repo with a router, so the floor has something real to quote. */
 function makeRepo() {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-pi-disc-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-pi-disc-'));
   // All four laws are required: extractFloor refuses a half floor by design, so
   // a fixture missing one would (correctly) fall through to the installed
   // router and this test would grade the wrong file.
@@ -134,7 +134,7 @@ check('U1 the extension exports a default factory', typeof mod.default === 'func
 
   const injected = String(result?.message?.content ?? '');
   check('U3 the floor is delivered as a hidden custom message, independent of systemPrompt',
-    result?.message?.customType === 'tna-floor' && result?.message?.display === false && result?.systemPrompt === undefined,
+    result?.message?.customType === 'trust-layer-floor' && result?.message?.display === false && result?.systemPrompt === undefined,
     JSON.stringify(result ?? {}).slice(0, 200));
   check('U4 the floor carries the Iron Laws', /Iron Law/i.test(injected), injected.slice(0, 200));
   check('U5 the floor names the MANDATORY skills', /expect-fail/i.test(injected));
@@ -240,7 +240,7 @@ check('U1 the extension exports a default factory', typeof mod.default === 'func
   }, { cwd: dir });
   const text = String(result?.message?.content ?? '');
   check('V4 branch/worktree prompt carries no registry recommendation',
-    !/<tna-skill-rec>|skill recommendations/i.test(text) && !/slice-it/.test(text), text.slice(-700));
+    !/<trust-layer-skill-rec>|skill recommendations/i.test(text) && !/slice-it/.test(text), text.slice(-700));
   const [mandatory] = await h.fire('before_agent_start', {
     systemPrompt: 'BASE',
     prompt: 'write a test for the parser bug',
@@ -258,14 +258,14 @@ check('U1 the extension exports a default factory', typeof mod.default === 'func
   }, { cwd: dir });
   const neutralText = String(neutral?.message?.content ?? '');
   check('V6 pi neutral prompt carries no recommendation or domain directive',
-    !/<tna-skill-rec>|MANDATORY DOMAIN DETECTED/i.test(neutralText), neutralText.slice(-300));
+    !/<trust-layer-skill-rec>|MANDATORY DOMAIN DETECTED/i.test(neutralText), neutralText.slice(-300));
   rmSync(dir, { recursive: true, force: true });
 }
 
 // ---- X. Enforcement-liveness beacon at session_start ----
-// Origin 2026-12-22: the pi adapter never wrote .trust/tna-enforcement-alive.json
+// Origin 2026-12-22: the pi adapter never wrote .trust/trust-layer-enforcement-alive.json
 // — only gate-hook writes it on SessionStart, and pi resolves its floor inside
-// tna-discipline instead of spawning gate-hook. The C4b beacon therefore stayed
+// trust-layer-discipline instead of spawning gate-hook. The C4b beacon therefore stayed
 // stale on every real pi session while test-spawned gate-hook runs kept
 // refreshing the repo copy. Write the same artifact here on session_start
 // (fail-open: observability never breaks the session).
@@ -275,7 +275,7 @@ check('U1 the extension exports a default factory', typeof mod.default === 'func
   mod.default(h.pi);
   check('X1 registers a session_start handler', h.count('session_start') > 0);
   await h.fire('session_start', { type: 'session_start', reason: 'startup' }, { cwd: dir });
-  const beaconPath = join(dir, '.trust', 'tna-enforcement-alive.json');
+  const beaconPath = join(dir, '.trust', 'trust-layer-enforcement-alive.json');
   let beacon = null;
   try { beacon = JSON.parse(readFileSync(beaconPath, 'utf8')); } catch { /* reported below */ }
   check('X2 session_start writes the enforcement-liveness beacon',
@@ -285,7 +285,7 @@ check('U1 the extension exports a default factory', typeof mod.default === 'func
   check('X3 the beacon records the session_start reason as its source',
     beacon?.source === 'startup', JSON.stringify(beacon));
   // Fail-open: an unwritable beacon path must never throw out of the handler.
-  const blocked = mkdtempSync(join(tmpdir(), 'tna-pi-disc-blocked-'));
+  const blocked = mkdtempSync(join(tmpdir(), 'trust-layer-pi-disc-blocked-'));
   writeFileSync(join(blocked, '.trust'), 'not a directory');
   let threw = false;
   try { await h.fire('session_start', { type: 'session_start', reason: 'resume' }, { cwd: blocked }); } catch { threw = true; }

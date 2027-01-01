@@ -23,7 +23,7 @@ check('Z2 missing/non-numeric subjects are errors', typeof zeroCheckError(Number
 check('Z3 one subject is not an error', zeroCheckError(1, 'fixture validator') === null);
 
 function fixtureFor(script) {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-vacuous-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-vacuous-'));
   mkdirSync(join(dir, 'scripts'), { recursive: true });
   mkdirSync(join(dir, 'skills'), { recursive: true });
   mkdirSync(join(dir, 'docs', 'skills'), { recursive: true });

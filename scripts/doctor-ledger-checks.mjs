@@ -44,13 +44,13 @@ if (!existsSync(trust)) {
 }
 
 // ---- C4b. enforcement-liveness beacon (F26 detector) ----
-// gate-hook writes .trust/tna-enforcement-alive.json at every SessionStart
+// gate-hook writes .trust/trust-layer-enforcement-alive.json at every SessionStart
 // since 1.1.4. A project whose ledger exists with no beacon either ran before
 // the detector or ran with enforcement silently inert — the non-reproducing
 // droid cold-start anomaly given a recurrence surface. WARN only: the beacon
 // is observability, never installation proof.
 {
-  const beaconPath = join(trust, 'tna-enforcement-alive.json');
+  const beaconPath = join(trust, 'trust-layer-enforcement-alive.json');
   let beaconTs = null;
   try { beaconTs = JSON.parse(readFileSync(beaconPath, 'utf8'))?.ts ?? null; } catch { beaconTs = null; }
   const verdict = enforcementBeaconVerdict({ beaconExists: existsSync(beaconPath), beaconTs, ledgerExists: Boolean(ledgerPath) });
@@ -69,7 +69,7 @@ if (ledgerPath) {
   const lessonsPath = join(trust, 'lessons.md');
   let ledgerText = '';
   try { ledgerText = readFileSync(ledgerPath, 'utf8'); } catch { ledgerText = 'unreadable'; }
-  const graceDays = Number(process.env.TNA_DOCTOR_GRACE_DAYS ?? '') || DEFAULT_GRACE_DAYS;
+  const graceDays = Number(process.env.TRUST_LAYER_DOCTOR_GRACE_DAYS ?? '') || DEFAULT_GRACE_DAYS;
   const res = checkStarve({
     ledgerText,
     lessonsExists: existsSync(lessonsPath),
@@ -164,7 +164,7 @@ if (ledgerPath) {
       let vetoFires = 0;
       let violations = {};
       try {
-        const meter = parseVetoLog(readFileSync(join(cwd, '.trust', 'tna-gate-log.jsonl'), 'utf8'));
+        const meter = parseVetoLog(readFileSync(join(cwd, '.trust', 'trust-layer-gate-log.jsonl'), 'utf8'));
         vetoFires = meter.fires;
         violations = meter.violations;
       } catch { /* no log yet = no data yet */ }

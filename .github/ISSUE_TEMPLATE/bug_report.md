@@ -1,26 +1,26 @@
 ---
 name: Bug report
-about: Report a broken skill, gate, router rule, or eval — with evidence, per repo discipline
+about: Report a broken gate, router rule, eval, or runtime behavior — with evidence, per repo discipline
 title: ''
 labels: ['bug']
 assignees: ''
 ---
 
-**Before you open this issue:** trust-no-agent's own discipline applies to its
-bugs. If you observed a wrong *behavior* (an agent skipped a gate, a skill
+**Before you open this issue:** trust-layer's own discipline applies to its
+bugs. If you observed a wrong *behavior* (an agent skipped a gate, a hook
 misfired), the report is evidence-shaped: what you saw, what you expected, and
 the artifacts that prove it — never "it didn't work".
 
 ## What happened
 
 A clear, factual description of the observed behavior. If this is a silent
-failure (the framework *looked* like it worked but a skill/gate never ran), say
+failure (the framework *looked* like it worked but a gate never ran), say
 so explicitly — that failure class is the reason this repo exists.
 
 ## What you expected
 
-The behavior the router, skill, or gate should have produced, citing the rule
-(`AGENTS.md` section, skill name, Iron Law number) it violates.
+The behavior the router, gate, or runtime should have produced, citing the rule
+(`AGENTS.md` section, inline contract, Iron Law number) it violates.
 
 ## Evidence
 

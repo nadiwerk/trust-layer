@@ -16,7 +16,7 @@
  * INCONCLUSIVE banner — never exit 1 raw, never a vacuous ALL PASS. The
  * capability probe is a real import test, not a version parse.
  *
- * Testability seam: TNA_TS_PROBE_FORCE_UNSUPPORTED=1 forces the probe to
+ * Testability seam: TRUST_LAYER_TS_PROBE_FORCE_UNSUPPORTED=1 forces the probe to
  * report incapability. The override can ONLY force the inconclusive
  * direction — it can never fabricate a pass, so it is safe by construction.
  * Pre-fix no suite reads it: every expectation below is RED on any runtime.
@@ -46,7 +46,7 @@ const TS_SUITES = [
   'veto-tool-coverage',
 ];
 
-const forcedEnv = { ...process.env, TNA_TS_PROBE_FORCE_UNSUPPORTED: '1' };
+const forcedEnv = { ...process.env, TRUST_LAYER_TS_PROBE_FORCE_UNSUPPORTED: '1' };
 
 for (const suite of TS_SUITES) {
   const r = spawnSync(process.execPath, [join(HERE, `${suite}.test.mjs`)], {
@@ -65,7 +65,7 @@ for (const suite of TS_SUITES) {
 // suite stands for the mechanism (the full set is CI's own battery).
 {
   const clean = { ...process.env };
-  delete clean.TNA_TS_PROBE_FORCE_UNSUPPORTED;
+  delete clean.TRUST_LAYER_TS_PROBE_FORCE_UNSUPPORTED;
   const r = spawnSync(process.execPath, [join(HERE, 'hook-trust-boundary.test.mjs')], {
     encoding: 'utf8', env: clean, timeout: 240000,
   });

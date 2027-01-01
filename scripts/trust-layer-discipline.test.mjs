@@ -117,7 +117,7 @@ const temps = [];
   spawnSync('git', ['add', 'smoke.test.mjs'], { cwd: dir, encoding: 'utf8' });
   const evidence = run([join(runtime, 'record-test-evidence.mjs'), '--run', 'node --test smoke.test.mjs'], { cwd: dir, home });
   check('DISC evidence recorder opens the gate in a zero-skill install',
-    evidence.status === 0 && existsSync(join(dir, '.trust', 'tna-gate-state.json')),
+    evidence.status === 0 && existsSync(join(dir, '.trust', 'trust-layer-gate-state.json')),
     `exit=${evidence.status} out=${(evidence.stdout + evidence.stderr).slice(-500)}`);
   const noGateCommit = spawnSync('git', ['commit', '-m', 'feat: with evidence but no declared gates'], { cwd: dir, encoding: 'utf8' });
   check('DISC fresh install without proof commands fails closed at commit time',
@@ -250,7 +250,7 @@ const temps = [];
   temps.push(dir);
   const ctx = String(buildPromptContext('write tests for the parser fix bug then commit', dir) ?? '');
   check('INLINE Claude prompt context uses inline fallbacks only',
-    /inline fallback/i.test(ctx) && !/Load each flagged skill/i.test(ctx) && !/<tna-skill-rec>/.test(ctx),
+    /inline fallback/i.test(ctx) && !/Load each flagged skill/i.test(ctx) && !/<trust-layer-skill-rec>/.test(ctx),
     ctx);
   const recommended = String(buildPromptContext('audit quality and cut cost', dir) ?? '');
   check('INLINE recommended domain prompt context is inline and within budget',

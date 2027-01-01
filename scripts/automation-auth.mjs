@@ -14,7 +14,7 @@
  * Why the env-var proof is binding: hook processes are spawned by the
  * harness, so process.env is inherited from the LAUNCHING environment — an
  * agent's shell exports never reach it retroactively. A command that sets
- * TNA_AUTOMATION_RUN inline is trying to mint its own proof and is never
+ * TRUST_LAYER_AUTOMATION_RUN inline is trying to mint its own proof and is never
  * authorized (the caller checks the command text; see decideBefore).
  *
  * What pre-authorization does NOT relax: invalid configs grant nothing
@@ -31,7 +31,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { lintAutomation } from './automation-lint.mjs';
 
-export const AUTOMATION_ENV = 'TNA_AUTOMATION_RUN';
+export const AUTOMATION_ENV = 'TRUST_LAYER_AUTOMATION_RUN';
 
 /**
  * Map an irreversible-pattern hit to its spec action verb — or null when the

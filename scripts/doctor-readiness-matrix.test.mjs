@@ -36,7 +36,7 @@ function section(out, harness) {
 
 // ---- HM1. Multi-harness truth is a matrix, not a primary-harness collapse ----
 {
-  const fx = baseFixture('tna-doctor-matrix-', (dir) => {
+  const fx = baseFixture('trust-layer-doctor-matrix-', (dir) => {
     spawnSync('git', ['init', '-q'], { cwd: dir });
     mkdirSync(join(dir, '.devin'), { recursive: true });
     mkdirSync(join(dir, '.opencode'), { recursive: true });
@@ -78,12 +78,12 @@ function pathWithoutHarnessBinaries() {
 }
 
 {
-  const fx = baseFixture('tna-doctor-dormant-', (dir) => {
+  const fx = baseFixture('trust-layer-doctor-dormant-', (dir) => {
     spawnSync('git', ['init', '-q'], { cwd: dir });
   });
   installUserLevelFixture(fx, 'devin', { unwired: true });
   rmSync(join(fx.home, 'devin', 'config.json'), { force: true });
-  appendFileSync(join(fx.home, '.tna', 'plugin', 'scripts', 'gate-hook.mjs'), '\n// dormant drift\n');
+  appendFileSync(join(fx.home, '.trust-layer', 'plugin', 'scripts', 'gate-hook.mjs'), '\n// dormant drift\n');
   const r = runDoctor(fx, { PATH: pathWithoutHarnessBinaries() });
   check('HM2a dormant devin payload residue does not produce an active-defect warning',
     !/harness-level enforcement defect/.test(r.out),
@@ -95,7 +95,7 @@ function pathWithoutHarnessBinaries() {
 }
 
 {
-  const fx = baseFixture('tna-doctor-unwired-', (dir) => {
+  const fx = baseFixture('trust-layer-doctor-unwired-', (dir) => {
     spawnSync('git', ['init', '-q'], { cwd: dir });
   });
   installUserLevelFixture(fx, 'devin', { unwired: true });
@@ -108,7 +108,7 @@ function pathWithoutHarnessBinaries() {
 
 // ---- HM4/HM5. Installer-owned hook/plugin locations alone are residue, not harness presence ----
 {
-  const fx = baseFixture('tna-doctor-dormant-opencode-', (dir) => {
+  const fx = baseFixture('trust-layer-doctor-dormant-opencode-', (dir) => {
     spawnSync('git', ['init', '-q'], { cwd: dir });
   });
   installOpenCodeFixture(ROOT, fx);
@@ -120,7 +120,7 @@ function pathWithoutHarnessBinaries() {
   rmSync(fx.dir, { recursive: true, force: true });
 }
 {
-  const fx = baseFixture('tna-doctor-dormant-pi-', (dir) => {
+  const fx = baseFixture('trust-layer-doctor-dormant-pi-', (dir) => {
     spawnSync('git', ['init', '-q'], { cwd: dir });
   });
   installPiFixture(ROOT, fx);
@@ -133,10 +133,10 @@ function pathWithoutHarnessBinaries() {
 
 // ---- HM6. Plugin-payload residue without Claude/Codex config or binary is dormant too ----
 for (const harness of ['claude', 'codex']) {
-  const fx = baseFixture(`tna-doctor-dormant-${harness}-`, (dir) => {
+  const fx = baseFixture(`trust-layer-doctor-dormant-${harness}-`, (dir) => {
     spawnSync('git', ['init', '-q'], { cwd: dir });
   });
-  copyCanonicalPlugin(join(fx.home, `.${harness}`, 'plugins', 'cache', 'community-marketplace', 'trust-no-agent', 'fixture'));
+  copyCanonicalPlugin(join(fx.home, `.${harness}`, 'plugins', 'cache', 'community-marketplace', 'trust-layer', 'fixture'));
   const r = runDoctor(fx, { PATH: pathWithoutHarnessBinaries() });
   check(`HM6 ${harness} plugin payload residue without config or binary is dormant`,
     new RegExp(`^\\s*${harness}:\\s*dormant\\b`, 'im').test(r.out) && !/harness-level enforcement defect/.test(r.out),
@@ -146,7 +146,7 @@ for (const harness of ['claude', 'codex']) {
 
 // ---- HM7. A dormant primary residue must not hide live proof for an active secondary harness ----
 {
-  const fx = baseFixture('tna-doctor-proof-selection-', (dir) => {
+  const fx = baseFixture('trust-layer-doctor-proof-selection-', (dir) => {
     spawnSync('git', ['init', '-q'], { cwd: dir });
     mkdirSync(join(dir, '.pi'), { recursive: true });
     mkdirSync(join(dir, '.devin'), { recursive: true });
@@ -169,7 +169,7 @@ for (const harness of ['claude', 'codex']) {
 
 // ---- HM8/HM9. Project config files are detected even without home state or payload residue ----
 {
-  const fx = baseFixture('tna-doctor-opencode-config-only-', (dir) => {
+  const fx = baseFixture('trust-layer-doctor-opencode-config-only-', (dir) => {
     spawnSync('git', ['init', '-q'], { cwd: dir });
     writeFileSync(join(dir, 'opencode.json'), '{}\n');
   });
@@ -181,7 +181,7 @@ for (const harness of ['claude', 'codex']) {
   rmSync(fx.dir, { recursive: true, force: true });
 }
 {
-  const fx = baseFixture('tna-doctor-codex-config-only-', (dir) => {
+  const fx = baseFixture('trust-layer-doctor-codex-config-only-', (dir) => {
     spawnSync('git', ['init', '-q'], { cwd: dir });
     mkdirSync(join(dir, '.codex'), { recursive: true });
     writeFileSync(join(dir, '.codex', 'config.toml'), '# project codex config\n');
@@ -196,7 +196,7 @@ for (const harness of ['claude', 'codex']) {
 
 // ---- HM10. A non-executable PATH file is not harness binary evidence on POSIX ----
 {
-  const fx = baseFixture('tna-doctor-nonexec-binary-', (dir) => {
+  const fx = baseFixture('trust-layer-doctor-nonexec-binary-', (dir) => {
     spawnSync('git', ['init', '-q'], { cwd: dir });
   });
   installPiFixture(ROOT, fx);
@@ -212,7 +212,7 @@ for (const harness of ['claude', 'codex']) {
 
 // ---- HM11. Empty dsh fallback residue is not an active harness ----
 {
-  const fx = baseFixture('tna-doctor-empty-dsh-', (dir) => {
+  const fx = baseFixture('trust-layer-doctor-empty-dsh-', (dir) => {
     spawnSync('git', ['init', '-q'], { cwd: dir });
     mkdirSync(join(dir, '.dsh', 'profiles', 'acp'), { recursive: true });
   });

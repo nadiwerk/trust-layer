@@ -4,7 +4,7 @@
  */
 import { existsSync, readFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
-import { decideBefore } from './tna-gate.mjs';
+import { decideBefore } from './trust-layer-gate.mjs';
 import { matchesAnyCommand, matchesCommitCommand, gitTargetDir } from './action-gate.mjs';
 import { splitWords } from './action-gate-shell.mjs';
 import { vetoVerdict, validateReceipt } from './receipt-enforcement.mjs';
@@ -160,7 +160,7 @@ export function denyPreTool(reason) {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
-      permissionDecisionReason: `[trust-no-agent] ${reason}`,
+      permissionDecisionReason: `[trust-layer] ${reason}`,
     },
   }) + '\n');
   process.exit(0);

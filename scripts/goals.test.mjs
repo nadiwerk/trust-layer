@@ -50,7 +50,7 @@ Never: schema migrations
 }
 
 // --- CLI ---
-const dir = mkdtempSync(join(tmpdir(), 'tna-goals-'));
+const dir = mkdtempSync(join(tmpdir(), 'trust-layer-goals-'));
 try {
   const file = join(dir, 'goals.md');
   writeFileSync(file, GOOD);

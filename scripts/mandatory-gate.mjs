@@ -99,7 +99,7 @@ export const KEYWORD_TABLES = {
 };
 
 /**
- * Referential markers, EN + ID (lightweight-tna L1, 2026-12-05). Evidence: the
+ * Referential markers, EN + ID (lightweight-trust-layer L1, 2026-12-05). Evidence: the
  * receipts domain false-fired on every DISCUSSION mention of commit-family
  * nouns — "hanya dapat 7 commit ya?", "pada commit tadi", "tahan dulu 7
  * commit" — because a bare activity noun cannot distinguish an action request
@@ -269,7 +269,7 @@ export function classifyTask(text) {
  * Precision-oriented variant for prompt-time consumers (prompt-gate,
  * gate-hook's UserPromptSubmit half). A user prompt discusses work as often
  * as it requests it; firing the gate on referential mentions trains the user
- * to ignore flags (lightweight-tna L1). Referential suppression applies to
+ * to ignore flags (lightweight-trust-layer L1). Referential suppression applies to
  * the receipts domain only — see REFERENTIAL_BEFORE for the linguistics and
  * the deliberately-absent list. Everything else is identical to classifyTask.
  * @param {string} text - the user prompt text to inspect

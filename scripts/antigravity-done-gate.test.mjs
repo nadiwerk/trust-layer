@@ -66,9 +66,9 @@ const RECEIPT = [
 ].join('\n');
 
 function fixture(transcriptRows) {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-agy-stop-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-agy-stop-'));
   mkdirSync(join(dir, '.github', 'workflows'), { recursive: true });
-  writeFileSync(join(dir, '.github', 'workflows', 'tna-fixture.yml'), 'jobs:\n  probe:\n    steps:\n      - run: node --test probe.test.mjs\n');
+  writeFileSync(join(dir, '.github', 'workflows', 'trust-layer-fixture.yml'), 'jobs:\n  probe:\n    steps:\n      - run: node --test probe.test.mjs\n');
   const transcriptPath = join(dir, 'transcript.jsonl');
   writeFileSync(transcriptPath, transcriptRows.join('\n') + '\n');
   return { dir, transcriptPath };

@@ -8,4 +8,4 @@ docs/archive/
 # and payload-sync.test.mjs; the canonical source paths hold the budget pins.
 plugin/scripts/
 plugin/copilot/veto-hooks/
-.opencode/plugins/tna-gate/tna-gate.mjs
+.opencode/plugins/trust-layer-gate/trust-layer-gate.mjs

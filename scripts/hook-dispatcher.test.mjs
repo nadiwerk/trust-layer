@@ -25,7 +25,7 @@ function runHook(payload, env = {}) {
   return spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify(payload),
     encoding: 'utf8',
-    env: { ...process.env, TNA_DEBUG_HOOK: '1', ...env },
+    env: { ...process.env, TRUST_LAYER_DEBUG_HOOK: '1', ...env },
     timeout: 30000,
   });
 }
@@ -97,7 +97,7 @@ test('ordinary PostToolUse commands do not load verdict modules', () => {
     });
     assert.equal(r.status, 0);
     assert.equal(r.stdout.trim(), '');
-    assert.ok(!String(r.stderr).includes('tna-gate.mjs'),
+    assert.ok(!String(r.stderr).includes('trust-layer-gate.mjs'),
       `verdict modules loaded for PostToolUse "${command}": ${r.stderr}`);
   }
 });
@@ -111,7 +111,7 @@ test('bare delegation is denied inside gate-hook without loading the full gate',
   const out = JSON.parse(r.stdout || '{}').hookSpecificOutput;
   assert.equal(out?.permissionDecision, 'deny');
   assert.match(out?.permissionDecisionReason ?? '', /^\[orchestrator-brief\]/);
-  assert.ok(!String(r.stderr).includes('tna-gate.mjs'), `full gate loaded for delegation: ${r.stderr}`);
+  assert.ok(!String(r.stderr).includes('trust-layer-gate.mjs'), `full gate loaded for delegation: ${r.stderr}`);
 });
 
 test('compliant delegation passes inside gate-hook without loading the full gate', () => {
@@ -126,12 +126,12 @@ test('compliant delegation passes inside gate-hook without loading the full gate
   });
   assert.equal(r.status, 0);
   assert.equal(r.stdout.trim(), '');
-  assert.ok(!String(r.stderr).includes('tna-gate.mjs'), `full gate loaded for valid delegation: ${r.stderr}`);
+  assert.ok(!String(r.stderr).includes('trust-layer-gate.mjs'), `full gate loaded for valid delegation: ${r.stderr}`);
 });
 
 test('commit command still hits roast-first inside gate-hook without a flag', () => {
-  const outer = mkdtempSync(join(tmpdir(), 'tna-dispatch-outer-'));
-  const dir = mkdtempSync(join(tmpdir(), 'tna-dispatch-'));
+  const outer = mkdtempSync(join(tmpdir(), 'trust-layer-dispatch-outer-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-dispatch-'));
   try {
     const cleanEnv = { ...process.env };
     for (const key of Object.keys(cleanEnv)) if (/^GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX|CONFIG_COUNT|CONFIG_KEY_\d+|CONFIG_VALUE_\d+|CONFIG_PARAMETERS)$/i.test(key)) delete cleanEnv[key];

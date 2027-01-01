@@ -6,7 +6,7 @@
  * the done-gate is a state machine across events: SessionStart resets,
  * PostToolUse observes writes/verify-runs, Stop evaluates and may block.
  * Reference design: the machine-level devin done-gate proven live on this
- * machine since 2026-11-19; generalized here (TNA ledger convention, no
+ * machine since 2026-11-19; generalized here (Trust Layer ledger convention, no
  * project-specific UI rules). Zero dependencies.
  */
 import { spawnSync } from 'node:child_process';
@@ -26,7 +26,7 @@ function check(name, cond, detail = '') {
 }
 
 function fixture() {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-dg-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-dg-'));
   mkdirSync(join(dir, '.trust'), { recursive: true });
   return dir;
 }
@@ -228,7 +228,7 @@ const blocked = (r) => { try { return JSON.parse(out(r)).decision === 'block'; }
   const dir = fixture();
   const r1 = spawnSync(process.execPath, [GATE], { input: 'not json{', cwd: dir, encoding: 'utf8', timeout: 15000, env: { ...process.env, DEVIN_PROJECT_DIR: dir } });
   check('D10a malformed stdin exits 0 silent', r1.status === 0 && out(r1).trim() === '', `status=${r1.status} out=${out(r1).slice(0, 120)}`);
-  const r2 = fire(dir, { hook_event_name: 'Stop' }, { TNA_DONE_GATE_STATE: join(dir, 'nowrite', 'x', 'state.json').replace(/\\/g, '/') });
+  const r2 = fire(dir, { hook_event_name: 'Stop' }, { TRUST_LAYER_DONE_GATE_STATE: join(dir, 'nowrite', 'x', 'state.json').replace(/\\/g, '/') });
   check('D10b an unwritable state path never blocks or crashes', r2.status === 0, `status=${r2.status}`);
   rmSync(dir, { recursive: true, force: true });
 }

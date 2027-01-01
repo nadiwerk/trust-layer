@@ -9,7 +9,7 @@
  * spellings, `gh pr merge`, `gh release create`, and the recursive-delete
  * family — and nothing else. Measured open on 0c18d8e: `git merge`,
  * `git reset --hard`, `git clean -fdx`, `git branch -D`, `git tag -d`,
- * `gh pr create`, `gh release delete`, the unpublish spellings, every TNA
+ * `gh pr create`, `gh release delete`, the unpublish spellings, every Trust Layer
  * installer entrypoint that writes shared user-level state, and any
  * copy/move/rsync or write/edit landing inside a shared root. Each is an
  * irreversible or shared-state action the owner's sign-off rule names, and
@@ -99,8 +99,8 @@ const { matchesAnyCommand, classifyAction } = await import(pathToFileURL(join(RO
 // The fixture needs no filesystem: resolution is pure string logic, so a
 // nonexistent path inside a shared root works as the cwd.
 {
-  const { decideBefore } = await import(pathToFileURL(join(ROOT, 'scripts', 'tna-gate.mjs')).href);
-  const insideShared = join(homedir(), '.tna', 'some-project');
+  const { decideBefore } = await import(pathToFileURL(join(ROOT, 'scripts', 'trust-layer-gate.mjs')).href);
+  const insideShared = join(homedir(), '.trust-layer', 'some-project');
   const rel = decideBefore({ dir: insideShared, tool: 'bash', args: { command: 'cp payload dest' } });
   check('E1 decideBefore gates a relative cp dest when cwd is inside a shared root',
     rel.allow === false, JSON.stringify(rel));

@@ -17,7 +17,7 @@
  * loader hook or a patched stripper passes even when its version string
  * would not.
  *
- * Testability seam: TNA_TS_PROBE_FORCE_UNSUPPORTED=1 forces incapability.
+ * Testability seam: TRUST_LAYER_TS_PROBE_FORCE_UNSUPPORTED=1 forces incapability.
  * The override can ONLY force the inconclusive direction — never fabricate
  * a pass — so it is safe by construction and lets the honesty witness run
  * on any runtime.
@@ -33,8 +33,8 @@ import { pathToFileURL } from 'node:url';
 export const TS_REQUIREMENT = 'node >= 22.18 or 24+ (TypeScript type stripping)';
 
 export function probeTypeScriptSupport() {
-  if (process.env.TNA_TS_PROBE_FORCE_UNSUPPORTED === '1') return false;
-  const dir = mkdtempSync(join(tmpdir(), 'tna-tsprobe-'));
+  if (process.env.TRUST_LAYER_TS_PROBE_FORCE_UNSUPPORTED === '1') return false;
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-tsprobe-'));
   const probe = join(dir, 'probe.ts');
   writeFileSync(probe, 'export const x: number = 1;\n');
   const driverFile = join(dir, 'drive.mjs');

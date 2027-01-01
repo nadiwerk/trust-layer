@@ -8,11 +8,11 @@
  *   AC8  — onboarding and doctor output distinguish harness-level enforcement
  *          from repository git-hook enforcement (active vs absent).
  *   AC10 — a self-contained packaged payload stamps its own release version
- *          in both onboarding.json and .trust/tna-version, for install AND
+ *          in both onboarding.json and .trust/trust-layer-version, for install AND
  *          refresh, without a source checkout CHANGELOG beside it.
  *
  * Seam: installer/doctor CLIs as subprocesses against temporary git repositories
- * with isolated HOME. The payload test copies only skills/meta/setup-tna — the
+ * with isolated HOME. The payload test copies only skills/meta/setup-trust-layer — the
  * distributed install surface — and never reads the repo checkout from inside
  * the fixture.
  *
@@ -29,7 +29,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
 const ONB = join(HERE, 'onboarding.mjs');
 const DOCTOR = join(HERE, 'doctor.mjs');
-const ALL = JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] });
+const ALL = JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] });
 
 let failures = 0;
 const check = (label, cond, detail = '') => {
@@ -103,7 +103,7 @@ function stampOf(dir) {
 
 // ---- AC7/AC8 absent: consented repository hooks are honestly absent ----
 {
-  const fx = fixtureRepo('tna-install-state-absent-');
+  const fx = fixtureRepo('trust-layer-install-state-absent-');
   const r = run(process.execPath, [ONB, '--from-chat', ALL], fx);
   const stamp = stampOf(fx.dir);
   const coverage = stamp?.did?.repositoryHooks;
@@ -129,7 +129,7 @@ function stampOf(dir) {
 
 // ---- AC8 active: a repository carrying hook sources is reported as active ----
 {
-  const fx = fixtureRepo('tna-install-state-active-', { repositoryHooks: true });
+  const fx = fixtureRepo('trust-layer-install-state-active-', { repositoryHooks: true });
   const r = run(process.execPath, [ONB, '--from-chat', ALL], fx);
   const stamp = stampOf(fx.dir);
   const coverage = stamp?.did?.repositoryHooks;
@@ -184,7 +184,7 @@ function stampOf(dir) {
 
 // ---- AC8 opencode: consent alone is not proof of harness-level enforcement ----
 {
-  const fx = fixtureRepo('tna-install-state-opencode-', { harnessMarker: '.opencode' });
+  const fx = fixtureRepo('trust-layer-install-state-opencode-', { harnessMarker: '.opencode' });
   const r = run(process.execPath, [ONB, '--from-chat', ALL], fx);
   check('AC8l onboarding succeeds for an opencode fixture', r.status === 0, r.out.slice(-700));
   check('AC8m the receipt claims active harness-level enforcement only when readiness is mechanically active',
@@ -199,7 +199,7 @@ function stampOf(dir) {
 
 // ---- AC7 partial: one hook file is not the repository evidence-hook layer ----
 {
-  const fx = fixtureRepo('tna-install-state-partial-', { repositoryHooks: 'partial' });
+  const fx = fixtureRepo('trust-layer-install-state-partial-', { repositoryHooks: 'partial' });
   const r = run(process.execPath, [ONB, '--from-chat', ALL], fx);
   const stamp = stampOf(fx.dir);
   const coverage = stamp?.did?.repositoryHooks;
@@ -216,7 +216,7 @@ function stampOf(dir) {
 
 // ---- AC7 nonexec: present but non-executable hooks are not active enforcement on POSIX ----
 if (process.platform !== 'win32') {
-  const fx = fixtureRepo('tna-install-state-nonexec-', { repositoryHooks: 'nonexec' });
+  const fx = fixtureRepo('trust-layer-install-state-nonexec-', { repositoryHooks: 'nonexec' });
   const r = run(process.execPath, [ONB, '--from-chat', ALL], fx);
   const stamp = stampOf(fx.dir);
   const coverage = stamp?.did?.repositoryHooks;
@@ -233,8 +233,8 @@ if (process.platform !== 'win32') {
 
 // ---- AC10: packaged payload version identity survives install and refresh ----
 {
-  const payloadHome = mkdtempSync(join(tmpdir(), 'tna-install-state-payload-home-'));
-  const payload = join(payloadHome, 'setup-tna');
+  const payloadHome = mkdtempSync(join(tmpdir(), 'trust-layer-install-state-payload-home-'));
+  const payload = join(payloadHome, 'setup-trust-layer');
   mkdirSync(payload, { recursive: true });
   for (const rel of ['scripts', 'plugin', 'veto-hooks', 'trust-layer', '.opencode', '.claude', '.claude-plugin', 'AGENTS.md', 'WORKFLOW.md']) {
     if (existsSync(join(ROOT, rel))) cpSync(join(ROOT, rel), join(payload, rel), { recursive: true });
@@ -246,19 +246,19 @@ if (process.platform !== 'win32') {
   check('AC10-pre the source checkout provides the expected packaged release version', /^\d+\.\d+\.\d+$/.test(expectedVersion), expectedVersion);
   check('AC10-pre the copied payload has no source CHANGELOG to read', !existsSync(join(payload, 'CHANGELOG.md')));
 
-  const fx = fixtureRepo('tna-install-state-payload-project-');
+  const fx = fixtureRepo('trust-layer-install-state-payload-project-');
   const payloadOnboarding = join(payload, 'scripts', 'onboarding.mjs');
   const first = run(process.execPath, [payloadOnboarding, '--from-chat', ALL], fx);
   let stamp = stampOf(fx.dir);
-  let installVersion = existsSync(join(fx.dir, '.trust', 'tna-version'))
-    ? readFileSync(join(fx.dir, '.trust', 'tna-version'), 'utf8').trim()
+  let installVersion = existsSync(join(fx.dir, '.trust', 'trust-layer-version'))
+    ? readFileSync(join(fx.dir, '.trust', 'trust-layer-version'), 'utf8').trim()
     : '';
 
   check('AC10a packaged payload onboarding exits zero', first.status === 0, first.out.slice(-500));
   check('AC10b onboarding stamp records the packaged release version',
     stamp?.routerVersion === expectedVersion && stamp.routerVersion !== '',
     `stamp=${stamp?.routerVersion} expected=${expectedVersion}`);
-  check('AC10c first install writes the exact packaged release version to .trust/tna-version',
+  check('AC10c first install writes the exact packaged release version to .trust/trust-layer-version',
     installVersion === expectedVersion && installVersion !== '',
     `installVersion=${installVersion} expected=${expectedVersion}`);
   check('AC10d the receipt does not report an unknown router version',
@@ -266,22 +266,22 @@ if (process.platform !== 'win32') {
 
   const refresh = run(process.execPath, [payloadOnboarding, '--refresh'], fx);
   stamp = stampOf(fx.dir);
-  installVersion = existsSync(join(fx.dir, '.trust', 'tna-version'))
-    ? readFileSync(join(fx.dir, '.trust', 'tna-version'), 'utf8').trim()
+  installVersion = existsSync(join(fx.dir, '.trust', 'trust-layer-version'))
+    ? readFileSync(join(fx.dir, '.trust', 'trust-layer-version'), 'utf8').trim()
     : '';
 
   check('AC10e packaged payload refresh exits zero', refresh.status === 0, refresh.out.slice(-500));
   check('AC10f refresh preserves the packaged release version in the onboarding stamp',
     stamp?.routerVersion === expectedVersion && stamp.routerVersion !== '',
     `stamp=${stamp?.routerVersion} expected=${expectedVersion}`);
-  check('AC10g refresh writes the exact packaged release version to .trust/tna-version',
+  check('AC10g refresh writes the exact packaged release version to .trust/trust-layer-version',
     installVersion === expectedVersion && installVersion !== '',
     `installVersion=${installVersion} expected=${expectedVersion}`);
 
   const undo = run(process.execPath, [payloadOnboarding, '--undo'], fx);
   check('AC10h --undo removes the installer-owned version marker instead of leaving install residue',
-    undo.status === 0 && !existsSync(join(fx.dir, '.trust', 'tna-version')),
-    `status=${undo.status} marker=${existsSync(join(fx.dir, '.trust', 'tna-version'))} out=${undo.out.slice(-300)}`);
+    undo.status === 0 && !existsSync(join(fx.dir, '.trust', 'trust-layer-version')),
+    `status=${undo.status} marker=${existsSync(join(fx.dir, '.trust', 'trust-layer-version'))} out=${undo.out.slice(-300)}`);
 
   fx.cleanup();
   rmSync(payloadHome, { recursive: true, force: true });

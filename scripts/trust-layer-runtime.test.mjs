@@ -243,7 +243,7 @@ const temps = [];
 }
 
 // Inline-only surface: the installed runtime, generated adapters, and OpenCode
-// host carry no skill registry/recommendation machinery or setup-tna paths.
+// host carry no skill registry/recommendation machinery or setup-trust-layer paths.
 {
   const home = fresh('tl-home-inline-');
   const { dir } = initProject('tl-proj-inline-', home);
@@ -266,28 +266,28 @@ const temps = [];
   ].filter((f) => existsSync(join(runtime, f)));
   const legacyWording = readdirSync(runtime)
     .filter((f) => f.endsWith('.mjs'))
-    .filter((f) => /setup-tna|installSkills|mapSkills/i.test(readFileSync(join(runtime, f), 'utf8')));
+    .filter((f) => /setup-trust-layer|installSkills|mapSkills/i.test(readFileSync(join(runtime, f), 'utf8')));
   check('INLINE installed runtime excludes legacy skill installer modules and wording',
     legacyInstaller.length === 0 && legacyWording.length === 0,
     [...legacyInstaller, ...legacyWording].join(', '));
 
   const adapters = [
-    'veto-hooks/pi/tna-discipline.ts',
-    'veto-hooks/omp/tna-discipline.ts',
-    'veto-hooks/dsh/tna-discipline.mjs',
+    'veto-hooks/pi/trust-layer-discipline.ts',
+    'veto-hooks/omp/trust-layer-discipline.ts',
+    'veto-hooks/dsh/trust-layer-discipline.mjs',
   ];
   const dirtyAdapters = adapters.filter((rel) => {
     const text = readFileSync(join(ROOT, rel), 'utf8');
-    return /setup-tna|skillRecommendationText|<tna-skill-rec>|skill-recommendation\.mjs/.test(text)
+    return /setup-trust-layer|skillRecommendationText|<trust-layer-skill-rec>|skill-recommendation\.mjs/.test(text)
       || !/inline fallback/i.test(text);
   });
   check('INLINE generated adapters carry inline contracts without skill recommendation paths',
     dirtyAdapters.length === 0, dirtyAdapters.join(', '));
 
-  const opencode = readFileSync(join(ROOT, '.opencode', 'plugins', 'tna-gate', 'index.js'), 'utf8');
+  const opencode = readFileSync(join(ROOT, '.opencode', 'plugins', 'trust-layer-gate', 'index.js'), 'utf8');
   check('INLINE OpenCode host appends no stack or skill recommendation',
-    !/stack-select|skill-recommendation|<tna-stack>|<tna-skill-rec>/.test(opencode),
-    opencode.match(/stack-select|skill-recommendation|<tna-stack>|<tna-skill-rec>/)?.[0] ?? '');
+    !/stack-select|skill-recommendation|<trust-layer-stack>|<trust-layer-skill-rec>/.test(opencode),
+    opencode.match(/stack-select|skill-recommendation|<trust-layer-stack>|<trust-layer-skill-rec>/)?.[0] ?? '');
 }
 
 // Workflow adaptability: bring-your-own overlays validate in the installed

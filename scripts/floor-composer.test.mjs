@@ -92,7 +92,7 @@ function countIncluded(text) {
   return (text.match(/^- user:/gm) || []).length;
 }
 
-// ---- F. Anchorless overlays collapse to one compact line (slim-tna A1) ----
+// ---- F. Anchorless overlays collapse to one compact line (slim-trust-layer A1) ----
 // A registry of explicit-only overlays emits one `- user:<name> — no anchor
 // (explicit-only) — load when: ...` line PER SKILL — on a real adopter that is
 // ~22 lines duplicating what the harness's skill registry already lists
@@ -170,7 +170,7 @@ function countIncluded(text) {
 }
 
 // ---- G. CLI: --router/--out writes the floor identical to the runtime injection ----
-// Origin 2026-12-08 (upgrade-gaps item 4): the global rules/tna-floor.md copy
+// Origin 2026-12-08 (upgrade-gaps item 4): the global rules/trust-layer-floor.md copy
 // rotted for weeks because floor-composer was a pure library with no
 // regeneration path. The CLI must write the SAME floor the session hook
 // injects — pinned here against scanSessionOverlays, the runtime seam itself,

@@ -54,7 +54,7 @@ function completionClaim(text) {
 }
 
 function isInjectedNotice(text) {
-  return /^\s*(?:TNA|trust-no-agent|system-reminder|completion claim)\b/i.test(String(text ?? ''));
+  return /^\s*(?:Trust Layer|trust-layer|system-reminder|completion claim)\b/i.test(String(text ?? ''));
 }
 
 /**

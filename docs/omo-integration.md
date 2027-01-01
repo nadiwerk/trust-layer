@@ -1,4 +1,4 @@
-# Running trust-no-agent on OMO (OhMyOpenAgent) + MCP
+# Running trust-layer on OMO (OhMyOpenAgent) + MCP
 
 The core framework is harness-agnostic (see README → Portability). This doc is the OMO mapping — the recommended optimal setup, not a dependency:
 

@@ -57,7 +57,7 @@ const check = (label, cond, detail = '') => {
     '# lessons.md - corrective memory tier',
     '',
     'Lesson: root_cause = the hook can throw but not persist | correction = prove deny AND persistence live [2026-09-01]',
-    'Probe: node scripts/tna-gate-v2.test.mjs',
+    'Probe: node scripts/trust-layer-gate-v2.test.mjs',
     '',
     'Lesson: root_cause = no probe was ever written for this | correction = remember the shape only [2026-09-01]',
     '',
@@ -66,7 +66,7 @@ const check = (label, cond, detail = '') => {
   const lessons = parseLessons(text);
   check('B1 three lessons parsed', lessons.length === 3, String(lessons.length));
   check('B2 the Probe: line binds to the lesson ABOVE it',
-    lessons[0].probe === 'node scripts/tna-gate-v2.test.mjs', JSON.stringify(lessons[0]));
+    lessons[0].probe === 'node scripts/trust-layer-gate-v2.test.mjs', JSON.stringify(lessons[0]));
   check('B3 a lesson without a Probe: line parses with probe = null',
     lessons[1].probe === null && lessons[2].probe === null);
   check('B4 dates parse; undated is null (not guessed)',

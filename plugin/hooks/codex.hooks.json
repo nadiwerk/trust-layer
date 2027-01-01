@@ -7,7 +7,7 @@
             "type": "command",
             "command": "node \"${PLUGIN_ROOT}/scripts/gate-hook.mjs\"",
             "timeout": 15,
-            "statusMessage": "trust-no-agent: injecting the discipline floor (Iron Laws + MANDATORY)"
+            "statusMessage": "trust-layer: injecting the discipline floor (Iron Laws + MANDATORY)"
           }
         ]
       }
@@ -19,7 +19,7 @@
             "type": "command",
             "command": "node \"${PLUGIN_ROOT}/scripts/gate-hook.mjs\"",
             "timeout": 15,
-            "statusMessage": "trust-no-agent: classifying the prompt against the MANDATORY domains"
+            "statusMessage": "trust-layer: classifying the prompt against the MANDATORY domains"
           }
         ]
       }
@@ -31,7 +31,7 @@
             "type": "command",
             "command": "node \"${PLUGIN_ROOT}/scripts/gate-hook.mjs\"",
             "timeout": 15,
-            "statusMessage": "trust-no-agent: vetoing irreversible tool calls without fresh evidence"
+            "statusMessage": "trust-layer: vetoing irreversible tool calls without fresh evidence"
           }
         ]
       },
@@ -41,7 +41,7 @@
             "type": "command",
             "command": "node \"${PLUGIN_ROOT}/scripts/output-trim.mjs\"",
             "timeout": 15,
-            "statusMessage": "trust-no-agent: wrapping shell output for trimming at the source"
+            "statusMessage": "trust-layer: wrapping shell output for trimming at the source"
           }
         ]
       }
@@ -53,7 +53,7 @@
             "type": "command",
             "command": "node \"${PLUGIN_ROOT}/scripts/gate-hook.mjs\"",
             "timeout": 15,
-            "statusMessage": "trust-no-agent: recording the finished tool call as test evidence"
+            "statusMessage": "trust-layer: recording the finished tool call as test evidence"
           }
         ]
       }

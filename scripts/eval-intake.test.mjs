@@ -24,7 +24,7 @@ const report = (overrides = {}) => ({
 });
 
 test('valid report produces a case skeleton', () => {
-  const root = mkdtempSync(join(tmpdir(), 'tna-intake-'));
+  const root = mkdtempSync(join(tmpdir(), 'trust-layer-intake-'));
   const created = createCaseSkeleton(root, report());
   assert.equal(created.id, 'late-done-claim');
   assert.ok(existsSync(join(created.dir, 'case.json')));
@@ -42,7 +42,7 @@ test('valid report produces a case skeleton', () => {
 });
 
 test('the skeleton check fails until someone fills it', () => {
-  const root = mkdtempSync(join(tmpdir(), 'tna-intake-'));
+  const root = mkdtempSync(join(tmpdir(), 'trust-layer-intake-'));
   const created = createCaseSkeleton(root, report());
   const run = spawnSync(process.execPath, [join(created.dir, 'check.mjs')], { encoding: 'utf8' });
   assert.notEqual(run.status, 0);
@@ -50,7 +50,7 @@ test('the skeleton check fails until someone fills it', () => {
 });
 
 test('rejects an unsafe or non-slug id', () => {
-  const root = mkdtempSync(join(tmpdir(), 'tna-intake-'));
+  const root = mkdtempSync(join(tmpdir(), 'trust-layer-intake-'));
   for (const id of ['../escape', 'Has Space', 'UPPER', 'a/b']) {
     assert.throws(() => validateReport(report({ id })), /id must match/);
   }
@@ -63,20 +63,20 @@ test('rejects absolute and parent-traversal paths', () => {
 });
 
 test('rejects a duplicate case id', () => {
-  const root = mkdtempSync(join(tmpdir(), 'tna-intake-'));
+  const root = mkdtempSync(join(tmpdir(), 'trust-layer-intake-'));
   createCaseSkeleton(root, report());
   assert.throws(() => createCaseSkeleton(root, report()), /already exists/);
 });
 
 test('a report with the hidden split keeps that split on disk', () => {
-  const root = mkdtempSync(join(tmpdir(), 'tna-intake-hidden-'));
+  const root = mkdtempSync(join(tmpdir(), 'trust-layer-intake-hidden-'));
   const created = createCaseSkeleton(root, report({ split: 'hidden' }));
   const meta = JSON.parse(readFileSync(join(created.dir, 'case.json'), 'utf8'));
   assert.equal(meta.split, 'hidden');
 });
 
 test('CLI --hidden lands the case outside the public suite', () => {
-  const root = mkdtempSync(join(tmpdir(), 'tna-intake-hidden-'));
+  const root = mkdtempSync(join(tmpdir(), 'trust-layer-intake-hidden-'));
   const reportFile = join(root, 'failure.json');
   writeFileSync(reportFile, JSON.stringify(report()));
   const run = spawnSync(process.execPath, [CLI, '--report', reportFile, '--hidden', '--root', root], { encoding: 'utf8' });
@@ -91,7 +91,7 @@ test('an unknown split is rejected', () => {
 });
 
 test('dry-run writes nothing', () => {
-  const root = mkdtempSync(join(tmpdir(), 'tna-intake-'));
+  const root = mkdtempSync(join(tmpdir(), 'trust-layer-intake-'));
   const reportFile = join(root, 'failure.json');
   writeFileSync(reportFile, JSON.stringify(report()));
   const run = spawnSync(process.execPath, [CLI, '--report', reportFile, '--root', root, '--dry-run'], { encoding: 'utf8' });

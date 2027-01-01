@@ -25,7 +25,7 @@ try {
 /** Warn without blocking: systemMessage on hooks, plain lines for --self-check. */
 function loadFailureMessage() {
   const detail = String(LOAD_ERROR?.message ?? LOAD_ERROR ?? 'unknown load error').split('\n')[0];
-  return `[trust-no-agent] the gate hook could not load its modules (${detail}). ` +
+  return `[trust-layer] the gate hook could not load its modules (${detail}). ` +
     "This session's discipline floor and irreversible-action veto are INACTIVE. " +
     'Reinstall the plugin or run node plugin/scripts/doctor.mjs, then restart the session.';
 }
@@ -55,14 +55,14 @@ async function loadGate() {
   if (GATE_READY) return;
   GATE_READY = true;
   try {
-    ({ decideBefore, logVeto, observeAfter, recordedTestRun } = await import('./tna-gate.mjs'));
+    ({ decideBefore, logVeto, observeAfter, recordedTestRun } = await import('./trust-layer-gate.mjs'));
     ({ codexTranscriptExit, reconcileTranscriptEvidence, recordPendingTranscriptRun } = await import('./transcript-evidence.mjs'));
     ({ buildPreToolVerdict, targetDirFor, denyPreTool, readConsent, receiptVerdict } = await import('./gate-veto.mjs'));
   } catch (err) {
     LOAD_ERROR = err;
   }
-  if (process.env.TNA_DEBUG_HOOK) {
-    try { writeSync(2, '[gate-hook] verdict modules: tna-gate.mjs action-gate.mjs receipt-enforcement.mjs onboarding-stamp.mjs\n'); } catch { /* debug only */ }
+  if (process.env.TRUST_LAYER_DEBUG_HOOK) {
+    try { writeSync(2, '[gate-hook] verdict modules: trust-layer-gate.mjs action-gate.mjs receipt-enforcement.mjs onboarding-stamp.mjs\n'); } catch { /* debug only */ }
   }
   ({ buildPromptContext, writeEnforcementBeacon, stampDoneObligation, mandatoryDomains } = await import('./gate-prompt.mjs'));
 }
@@ -154,7 +154,7 @@ async function main() {
           const { runRoastFirst } = await import('./roast-first.mjs');
           if (runRoastFirst(payload)) return;
         } catch (error) {
-          process.stderr.write(`[tna] roast-first unavailable: ${error.message}\n`);
+          process.stderr.write(`[trust-layer] roast-first unavailable: ${error.message}\n`);
         }
       }
       // Delegation payloads are decided by the brief gate alone — the full
@@ -202,7 +202,7 @@ async function main() {
         // outcome — the harness's verbose channel; stdout stays the JSON
         // decision contract. 'unjudgeable' means the verdict path did not
         // evaluate (declined evidence gate, unjudgeable input, thrown error).
-        process.stderr.write(`[tna] evaluated: ${verdict && verdict.allow ? 'allow' : 'unjudgeable'}\n`);
+        process.stderr.write(`[trust-layer] evaluated: ${verdict && verdict.allow ? 'allow' : 'unjudgeable'}\n`);
       }
     } else if (event === 'PostToolUse' || event === 'PostToolUseFailure') {
       const failed = event === 'PostToolUseFailure';
@@ -312,7 +312,7 @@ async function main() {
           try {
             if (invokesRunner && typeof recordedTestRun === 'function' && !recordedTestRun(commandText)) {
               emit('PostToolUse', [
-                '[trust-no-agent] this test run was NOT recorded as evidence: the shell reports the LAST',
+                '[trust-layer] this test run was NOT recorded as evidence: the shell reports the LAST',
                 "command's exit status, and a trailing `;` decoration, pipe, `||`, or background `&` makes it unattributable.",
                 'Run the test PURE or chain it with `&&` (e.g. `npm test`, `cd <dir> && npm test`,',
                 '`npm test && echo done`) and the recorder will pick it up.',

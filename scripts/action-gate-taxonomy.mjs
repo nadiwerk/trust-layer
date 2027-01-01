@@ -71,7 +71,7 @@ export const IRREVERSIBLE_PATTERNS = [
 /**
  * Shell-execution tool names, matched case-insensitively. `bash` is the
  * documented name; `shell` is the LIVE name opencode V2 sends (proven
- * 2026-10-12 by the tna-probe: keys=["tool","sessionID","agent","messageID",
+ * 2026-10-12 by the trust-layer-probe: keys=["tool","sessionID","agent","messageID",
  * "id","input"], tool="shell"); `exec_command` is the LIVE name bb/Codex sessions
  * send (proven 2026-10-24 by failing G-suite: exec_command test runs recorded
  * null while decideBefore gated them); `pwsh`/`powershell` are what a Windows
@@ -102,7 +102,7 @@ export const SHELL_TOOLS = new Set(['bash', 'shell', 'exec_command', 'execute', 
  * `notes-on-progress.txt`-style sibling never matches.
  */
 export const LEDGER_PATH = '.trust/progress.txt';
-export const GATE_STATE_PATH = '.trust/tna-gate-state.json';
+export const GATE_STATE_PATH = '.trust/trust-layer-gate-state.json';
 
 /**
  * Tools that write a file wholesale, so the ledger guard must see all of them.
@@ -175,23 +175,23 @@ export function isLedgerPath(p) {
  * what legitimately writes it.
  */
 export const GATE_STATE_OVERWRITE_PATTERNS = [
-  /\b(?:set-content|add-content|clear-content|out-file)\b[^|]*\.trust[\\/]tna-gate-state\.json/i,
-  /(^|\s)>>?\s*(?:"[^"]*\.trust[\\/]tna-gate-state\.json"|'[^']*\.trust[\\/]tna-gate-state\.json'|[^\s"'|;&]*\.trust[\\/]tna-gate-state\.json)/i,
-  /\btee\b[^|]*\.trust[\\/]tna-gate-state\.json/i,
-  /\b(?:cp|mv|install|ln)\s+[^|;&]*\s(?:"[^"]*\.trust[\\/]tna-gate-state\.json"|'[^']*\.trust[\\/]tna-gate-state\.json'|\.trust[\\/]tna-gate-state\.json)\s*(?:$|[|;&])/i,
-  /\bdd\b[^|;&]*\bof=["']?[^"'\s]*\.trust[\\/]tna-gate-state\.json/i,
-  /\bsed\b[^|;&]*\s-i\S*(?:\s|$)[^|;&]*\.trust[\\/]tna-gate-state\.json/i,
-  /\bperl\b[^|;&]*\s-[a-z]*i[a-z]*\b[^|;&]*\.trust[\\/]tna-gate-state\.json/i,
-  /\bnode(?:\.exe)?\s+-e\b(?=[\s\S]*\.trust[\\/]tna-gate-state\.json)(?=[\s\S]*\b(?:writeFileSync|writeFile|createWriteStream|appendFileSync)\s*\()/i,
-  /\bpython3?\s+-c\b(?=[\s\S]*\.trust[\\/]tna-gate-state\.json)(?=[\s\S]*\b(?:open\s*\([^)]*['"][rw+x]*w[xbt+]*['"]|(?:write_text|write_bytes)\s*\())/i,
-  /\bruby\s+-e\b(?=[\s\S]*\.trust[\\/]tna-gate-state\.json)(?=[\s\S]*\b(?:File\.(?:write|open)|FileUtils\.|IO\.write)\b)/i,
-  /\bperl\s+-e\b(?=[\s\S]*\.trust[\\/]tna-gate-state\.json)(?=[\s\S]*\bopen\s*\([^)]*['"]\s*>)/i,
-  /\bphp\s+-r\b(?=[\s\S]*\.trust[\\/]tna-gate-state\.json)(?=[\s\S]*\bfile_put_contents\s*\()/i,
+  /\b(?:set-content|add-content|clear-content|out-file)\b[^|]*\.trust[\\/]trust-layer-gate-state\.json/i,
+  /(^|\s)>>?\s*(?:"[^"]*\.trust[\\/]trust-layer-gate-state\.json"|'[^']*\.trust[\\/]trust-layer-gate-state\.json'|[^\s"'|;&]*\.trust[\\/]trust-layer-gate-state\.json)/i,
+  /\btee\b[^|]*\.trust[\\/]trust-layer-gate-state\.json/i,
+  /\b(?:cp|mv|install|ln)\s+[^|;&]*\s(?:"[^"]*\.trust[\\/]trust-layer-gate-state\.json"|'[^']*\.trust[\\/]trust-layer-gate-state\.json'|\.trust[\\/]trust-layer-gate-state\.json)\s*(?:$|[|;&])/i,
+  /\bdd\b[^|;&]*\bof=["']?[^"'\s]*\.trust[\\/]trust-layer-gate-state\.json/i,
+  /\bsed\b[^|;&]*\s-i\S*(?:\s|$)[^|;&]*\.trust[\\/]trust-layer-gate-state\.json/i,
+  /\bperl\b[^|;&]*\s-[a-z]*i[a-z]*\b[^|;&]*\.trust[\\/]trust-layer-gate-state\.json/i,
+  /\bnode(?:\.exe)?\s+-e\b(?=[\s\S]*\.trust[\\/]trust-layer-gate-state\.json)(?=[\s\S]*\b(?:writeFileSync|writeFile|createWriteStream|appendFileSync)\s*\()/i,
+  /\bpython3?\s+-c\b(?=[\s\S]*\.trust[\\/]trust-layer-gate-state\.json)(?=[\s\S]*\b(?:open\s*\([^)]*['"][rw+x]*w[xbt+]*['"]|(?:write_text|write_bytes)\s*\())/i,
+  /\bruby\s+-e\b(?=[\s\S]*\.trust[\\/]trust-layer-gate-state\.json)(?=[\s\S]*\b(?:File\.(?:write|open)|FileUtils\.|IO\.write)\b)/i,
+  /\bperl\s+-e\b(?=[\s\S]*\.trust[\\/]trust-layer-gate-state\.json)(?=[\s\S]*\bopen\s*\([^)]*['"]\s*>)/i,
+  /\bphp\s+-r\b(?=[\s\S]*\.trust[\\/]trust-layer-gate-state\.json)(?=[\s\S]*\bfile_put_contents\s*\()/i,
 ];
 
 export function isGateStatePath(p) {
   const norm = String(p ?? '').replace(/\\/g, '/').toLowerCase();
-  return norm === '.trust/tna-gate-state.json' || norm.endsWith('/.trust/tna-gate-state.json');
+  return norm === '.trust/trust-layer-gate-state.json' || norm.endsWith('/.trust/trust-layer-gate-state.json');
 }
 
 /**
@@ -201,7 +201,7 @@ export function isGateStatePath(p) {
  * the shell WOULD write, never what exists.
  */
 const SHARED_ROOT_DIRS = [
-  '.tna', '.agents/skills', '.claude', '.codex', '.omp/agent',
+  '.trust-layer', '.agents/skills', '.claude', '.codex', '.omp/agent',
   '.pi/agent', '.config/opencode', '.dsh', '.gemini/config', '.config/devin',
 ];
 const SHARED_ROOT_FILES = ['.gemini/settings.json'];
@@ -214,9 +214,9 @@ function normalizeSlashes(p) {
  * Collapse `.` and `..` segments logically — pure string resolution, no
  * filesystem access. The shell resolves traversal BEFORE the write, so the
  * gate must collapse it BEFORE the containment check (roast r1, ticket 02):
- * `~/.agents/../.tna/y` IS `~/.tna/y`, and a prefix match on the raw spelling
+ * `~/.agents/../.trust-layer/y` IS `~/.trust-layer/y`, and a prefix match on the raw spelling
  * read the evasion backwards both ways — missing the laundered target while
- * false-firing on `~/.tna/../escape/y`, which really is outside. Absolute
+ * false-firing on `~/.trust-layer/../escape/y`, which really is outside. Absolute
  * paths cannot traverse above the root; excess `..` simply drops.
  */
 function collapseSegments(norm) {

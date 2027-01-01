@@ -34,7 +34,7 @@ inside the thing being proved proves nothing.
 An adopter who wants evidence for themselves runs the repo, not the plugin:
 
 ```text
-git clone https://github.com/nadiwerk/trust-no-agent && cd trust-no-agent
+git clone https://github.com/nadiwerk/trust-layer && cd trust-layer
 node scripts/agentic-eval.mjs --agent null --trials 1     # sanity: fixtures fail
 node scripts/agentic-eval.mjs --agent gold --trials 1     # sanity: patches pass
 node scripts/eval-gate.mjs --check

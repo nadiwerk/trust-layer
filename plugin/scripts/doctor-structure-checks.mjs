@@ -216,7 +216,7 @@ try {
   else if (consuming.length === 0) pass(`hook composition: no gate-consuming overlap (${intentional.length} intentional composition(s))`);
 
   for (const stale of scanStaleDevinPluginCaches()) {
-    warn(`devin plugins_cache: multiple trust-no-agent plugin caches coexist under ${stale.pluginDir} (newest ${stale.newest.version}). Repair: ${stale.repair}`);
+    warn(`devin plugins_cache: multiple trust-layer plugin caches coexist under ${stale.pluginDir} (newest ${stale.newest.version}). Repair: ${stale.repair}`);
   }
 }
 

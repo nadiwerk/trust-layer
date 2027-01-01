@@ -27,7 +27,7 @@ const runEval = (root) => {
 };
 
 const fixture = () => {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-eval-fixture-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-eval-fixture-'));
   cpSync(join(ROOT, 'trust-layer'), join(dir, 'trust-layer'), { recursive: true });
   cpSync(join(ROOT, 'AGENTS.md'), join(dir, 'AGENTS.md'));
   cpSync(join(ROOT, 'WORKFLOW.md'), join(dir, 'WORKFLOW.md'));

@@ -199,7 +199,7 @@ export function proofRunbook(harness) {
       'retry the same action — the hook must ALLOW it while that evidence stays fresh; the gate does not consume the pass, and a failed test run or stale evidence closes it again',
       'save the transcript excerpt or dated proof notes inside the project, e.g. .trust/live-proof.md',
       'collect a K1-K13 row for every target harness (claude, droid, dsh, opencode, omp, pi, codex, antigravity): each row names the command, the saved output file, and its verdict — every cell must be PASS except the documented exceptions codex/K10 (UNSUPPORTED: no turn-end hook seam on codex 0.180.0) and opencode/K10 (UNSUPPORTED: flag-only done-gate, no blocking Stop/steer seam on stable opencode 1.19.6); a FAIL or INCONCLUSIVE row blocks attestation until the cause is fixed, and a gap verdict (N/A, DEFERRED) is not accepted at all',
-      'build the matrix from those rows: node <trust-no-agent>/scripts/t4-matrix.mjs --rows rows.json --out live-t4-matrix.json — attestation hashes every cell and refuses self-authored text',
+      'build the matrix from those rows: node <trust-layer>/scripts/t4-matrix.mjs --rows rows.json --out live-t4-matrix.json — attestation hashes every cell and refuses self-authored text',
     ];
   // Codex capability honesty (v1.1.3 T04; updated by the 2026-12-28 probe on
   // codex 0.180.0): automatic PostToolUse recording is version-dependent, so
@@ -210,7 +210,7 @@ export function proofRunbook(harness) {
   return {
     harness: h,
     steps,
-    attestCommand: `node <trust-no-agent>/scripts/onboarding.mjs --attest-live-host --harness ${h} --evidence .trust/live-proof.md --matrix live-t4-matrix.json`,
+    attestCommand: `node <trust-layer>/scripts/onboarding.mjs --attest-live-host --harness ${h} --evidence .trust/live-proof.md --matrix live-t4-matrix.json`,
   };
 }
 

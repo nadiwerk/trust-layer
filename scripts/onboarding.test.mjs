@@ -35,9 +35,9 @@ for (const k of Object.keys(process.env)) if (/^GIT_/.test(k)) delete process.en
 
 // Default the whole file to a disposable HOME. Individual fixtures still pass
 // their own env; this guard keeps an accidentally unisolated spawn from
-// rewriting the operator's real ~/.tna, shared skill dirs, or harness config
-// (measured 2026-12-12: the suite polluted /home/user/.tna/ownership.json).
-const TEST_HOME = mkdtempSync(join(tmpdir(), 'tna-onboarding-home-'));
+// rewriting the operator's real ~/.trust-layer, shared skill dirs, or harness config
+// (measured 2026-12-12: the suite polluted /home/user/.trust-layer/ownership.json).
+const TEST_HOME = mkdtempSync(join(tmpdir(), 'trust-layer-onboarding-home-'));
 process.env.HOME = TEST_HOME;
 process.env.USERPROFILE = TEST_HOME;
 process.env.APPDATA = TEST_HOME;
@@ -47,7 +47,7 @@ delete process.env.CLAUDE_PLUGIN_ROOT;
 // and depending on whichever harness binaries the host has. Shadow them with
 // failing stubs — harness detection still reads the fixture, while plugin CLI
 // installation short-circuits to "binary unavailable".
-const SHIM_BIN = mkdtempSync(join(tmpdir(), 'tna-onboarding-bin-'));
+const SHIM_BIN = mkdtempSync(join(tmpdir(), 'trust-layer-onboarding-bin-'));
 for (const cli of ['claude', 'codex', 'droid', 'opencode', 'omp', 'pi', 'dsh', 'agy', 'antigravity', 'gemini']) {
   writeFileSync(join(SHIM_BIN, cli), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   if (process.platform === 'win32') writeFileSync(join(SHIM_BIN, `${cli}.cmd`), '@exit /b 1\r\n');
@@ -242,7 +242,7 @@ const put = (root, name, text) => {
       return { code: r.status, out: String(r.stdout ?? ''), err: String(r.stderr ?? '') };
     };
     const stampPath = join(dir, '.trust', 'onboarding.json');
-    const markerPath = join(dir, '.trust', 'tna-version');
+    const markerPath = join(dir, '.trust', 'trust-layer-version');
 
     const seed = run(['--yes']);
     check('E8-pre the seed install writes a stamp to refresh against',
@@ -266,12 +266,12 @@ const put = (root, name, text) => {
       refreshedStamp && refreshedStamp.routerVersion === readRouterVersion(),
       `stamp version=${refreshedStamp?.routerVersion}`);
 
-    // E8d: a refresh writes .trust/tna-version — doctor C6 reads it, and
+    // E8d: a refresh writes .trust/trust-layer-version — doctor C6 reads it, and
     // nothing in the CLI ever wrote it (measured: a successful refresh left
     // the marker stale and the doctor warned "stale" forever). Aged to 0.0.9
     // alongside the stamp: the refresh must write the CURRENT version.
     const markerText = existsSync(markerPath) ? readFileSync(markerPath, 'utf8').trim() : null;
-    check('E8d an install/refresh writes .trust/tna-version matching the router version',
+    check('E8d an install/refresh writes .trust/trust-layer-version matching the router version',
       markerText !== null && /^\d+\.\d+\.\d+$/.test(markerText) && markerText === readRouterVersion(),
       `marker=${markerText}`);
 
@@ -471,7 +471,7 @@ const put = (root, name, text) => {
     const tampered = {
       components: { floor: true, hooks: true, overlays: true, evidenceGate: true },
       mapSkills: [],
-      did: { overlays: ['../../canary-do-not-delete', 'real-overlay'], hooksPathSet: false, tnaVersion: 'test' },
+      did: { overlays: ['../../canary-do-not-delete', 'real-overlay'], hooksPathSet: false, trustLayerVersion: 'test' },
     };
     writeFileSync(join(dir, '.trust', 'onboarding.json'), JSON.stringify(tampered));
     const { spawnSync } = await import('node:child_process');
@@ -521,7 +521,7 @@ const put = (root, name, text) => {
   check('H4 on a Codex tree the output names the one-time hook-trust step',
     /hook.?trust|trusted_hash|trust them/i.test(out), out.split('\n').filter((l) => /trust/i.test(l)).join(' | ').slice(0, 200));
   check('H5 the exit + update section appears, named',
-    /Leaving and updating/.test(out) && /--undo/.test(out) && /tna-version/.test(out), '');
+    /Leaving and updating/.test(out) && /--undo/.test(out) && /trust-layer-version/.test(out), '');
   check('H6 the rehearsal is printed as the last step',
     /First-task rehearsal/.test(out) && /recite/i.test(out)
     && out.indexOf('First-task rehearsal') > out.lastIndexOf('Receipt'), `rehearsal@${out.indexOf('First-task rehearsal')} receipt@${out.lastIndexOf('Receipt')}`);
@@ -544,7 +544,7 @@ const put = (root, name, text) => {
   };
   const answers = JSON.stringify({
     components: { floor: true, hooks: true, overlays: true, evidenceGate: false },
-    workflowChoice: 'tna-chain',
+    workflowChoice: 'trust-layer-chain',
     mapSkills: ['team-playbook'],
   });
   const runChat = (dir, answersJson) => {
@@ -588,11 +588,11 @@ const put = (root, name, text) => {
     fixtureSkill(dir);
     // Stamp first (all consent), then --from-chat on the stamped tree:
     // mapping-only — the new skill lands, consent is not re-asked.
-    const first = runChat(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] }));
+    const first = runChat(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] }));
     const d2 = join(dir, '.claude', 'skills', 'new-skill');
     mkdirSync(d2, { recursive: true });
     writeFileSync(join(d2, 'SKILL.md'), '# Skill: new-skill\nfreshly installed');
-    const r = runChat(dir, JSON.stringify({ components: { floor: false, hooks: false, overlays: true, evidenceGate: false }, workflowChoice: 'tna-chain', mapSkills: ['new-skill'] }));
+    const r = runChat(dir, JSON.stringify({ components: { floor: false, hooks: false, overlays: true, evidenceGate: false }, workflowChoice: 'trust-layer-chain', mapSkills: ['new-skill'] }));
     check('G4 --from-chat on a stamped tree routes to mapping-only (new skill lands, no re-consent)',
       first.code === 0 && r.code === 0 && r.overlays.join(',') === 'new-skill' && !/Enable /.test(r.out),
       `code=${r.code} overlays=${r.overlays.join(',')}`);
@@ -603,7 +603,7 @@ const put = (root, name, text) => {
     fixtureSkill(dir);
     // Overlays declined even though mapping answers still name a skill: the
     // declined component ignores its section's answers.
-    const r = runChat(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: ['team-playbook'] }));
+    const r = runChat(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: ['team-playbook'] }));
     check('G5 a declined overlays component ignores its section answers (nothing written)',
       r.code === 0 && r.overlays.length === 0, `code=${r.code} overlays=${JSON.stringify(r.overlays)}`);
     rmSync(dir, { recursive: true, force: true });
@@ -611,7 +611,7 @@ const put = (root, name, text) => {
   {
     const dir = tmp('from-chat-consistent-');
     fixtureSkill(dir);
-    const allYes = JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] });
+    const allYes = JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] });
     const viaChat = runChat(dir, allYes);
     const dir2 = tmp('from-chat-consistent2-');
     fixtureSkill(dir2);
@@ -646,7 +646,7 @@ const put = (root, name, text) => {
   const ONBOARD2 = join(HERE, 'onboarding.mjs');
   const DOCTOR = join(HERE, 'doctor.mjs');
   const r = spawnSync(process.execPath, [ONBOARD2, '--from-chat',
-    JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: ['team-playbook'] })], {
+    JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: ['team-playbook'] })], {
     cwd: dir, input: '', encoding: 'utf8', timeout: 60000,
     env: { ...process.env, USERPROFILE: dir, HOME: dir },
   });
@@ -662,8 +662,8 @@ const put = (root, name, text) => {
   rmSync(dir, { recursive: true, force: true });
 }
 
-// ---- I. hooks consent wires core.hooksPath (setup-tna unification) ----
-// Master: /setup-tna alone must complete a first install. The missing loop:
+// ---- I. hooks consent wires core.hooksPath (setup-trust-layer unification) ----
+// Master: /setup-trust-layer alone must complete a first install. The missing loop:
 // consent hooks=true did NOT wire core.hooksPath (the receipt said "your
 // git config step") — so the doctor still failed on hooks right after a
 // smooth onboarding. Consent-real means the component actually turns ON.
@@ -687,7 +687,7 @@ const put = (root, name, text) => {
   {
     const dir = mkRepo('onboard-wire-');
     // gitignored seed (an adopter's fresh clone carries the framework's
-    // .gitignore) + hooks tracked copies — /setup-tna alone must finish
+    // .gitignore) + hooks tracked copies — /setup-trust-layer alone must finish
     // these or the doctor still fails after onboarding.
     writeFileSync(join(dir, '.gitignore'), '.trust/\n');
     mkdirSync(join(dir, 'scripts', 'hooks'), { recursive: true });
@@ -697,23 +697,23 @@ const put = (root, name, text) => {
       chmodSync(join(dir, 'scripts', 'hooks', 'pre-commit'), 0o755);
       chmodSync(join(dir, 'scripts', 'hooks', 'commit-msg'), 0o755);
     }
-    const r = runIn(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] }));
+    const r = runIn(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] }));
     check('I1 hooks consent=true wires core.hooksPath (the component turns ON mechanically)',
       r.status === 0 && hooksPathOf(dir) === 'scripts/hooks', `status=${r.status} hooksPath=${hooksPathOf(dir)}`);
     const stamp = parseStamp(readFileSync(join(dir, '.trust', 'onboarding.json'), 'utf8'));
     check('I2 the stamp records hooksPathSet=true (the --undo feed)',
       stamp && stamp.did.hooksPathSet === true, JSON.stringify(stamp?.did));
-    // The unified /setup-tna promise: after onboarding, the doctor's hook
+    // The unified /setup-trust-layer promise: after onboarding, the doctor's hook
     // and gitignore checks PASS on a properly-cloned adopter repo.
     const doc = spawnSync(process.execPath, [ONBOARD2.replace('onboarding.mjs', 'doctor.mjs')], { cwd: dir, encoding: 'utf8', timeout: 120000 });
     const docOut = String(doc.stdout ?? '');
-    check('I3 after /setup-tna the doctor passes the hooks and gitignore checks (one door, zero follow-ups)',
+    check('I3 after /setup-trust-layer the doctor passes the hooks and gitignore checks (one door, zero follow-ups)',
       !/hooksPath not set/.test(docOut) && !/NOT gitignored/.test(docOut), docOut.split('\n').filter((l) => /FAIL|hooks|gitignored/.test(l)).join(' | ').slice(0, 300));
     rmSync(dir, { recursive: true, force: true });
   }
   {
     // J-series (veto-plugin-onboarding spec AC1-AC3): the veto plugin copy.
-    // The CLI copies .opencode/plugins/tna-gate/ into the project when hooks
+    // The CLI copies .opencode/plugins/trust-layer-gate/ into the project when hooks
     // are consented AND the harness is OpenCode (project-local .opencode dir
     // is the detection signal), records did.vetoPluginCopied, never clobbers
     // a pre-existing copy, and --undo removes exactly what it created.
@@ -721,12 +721,12 @@ const put = (root, name, text) => {
     writeFileSync(join(dir, '.gitignore'), '.trust/\n');
     mkdirSync(join(dir, '.opencode'), { recursive: true });
     // Seed the SOURCE plugin inside the repo checkout the CLI runs from
-    // (the CLI copies from its own checkout's .opencode/plugins/tna-gate).
-    const srcPlugin = join(HERE, '..', '.opencode', 'plugins', 'tna-gate');
+    // (the CLI copies from its own checkout's .opencode/plugins/trust-layer-gate).
+    const srcPlugin = join(HERE, '..', '.opencode', 'plugins', 'trust-layer-gate');
     const hadSrc = existsSync(srcPlugin);
     if (!hadSrc) { mkdirSync(srcPlugin, { recursive: true }); writeFileSync(join(srcPlugin, 'index.js'), '// fixture plugin'); }
-    const r = runIn(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] }));
-    const dest = join(dir, '.opencode', 'plugins', 'tna-gate');
+    const r = runIn(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] }));
+    const dest = join(dir, '.opencode', 'plugins', 'trust-layer-gate');
     check('J1 hooks consent on an OpenCode tree copies the veto plugin into the project',
       r.status === 0 && existsSync(join(dest, 'index.js')), `status=${r.status} destExists=${existsSync(dest)}`);
     const stamp = parseStamp(readFileSync(join(dir, '.trust', 'onboarding.json'), 'utf8'));
@@ -742,13 +742,13 @@ const put = (root, name, text) => {
     // AC3: pre-existing copy is never clobbered.
     const dir2 = mkRepo('onboard-veto-pre-');
     writeFileSync(join(dir2, '.gitignore'), '.trust/\n');
-    mkdirSync(join(dir2, '.opencode', 'plugins', 'tna-gate'), { recursive: true });
-    writeFileSync(join(dir2, '.opencode', 'plugins', 'tna-gate', 'index.js'), '// USER CUSTOMIZATION - must survive');
-    const r2 = runIn(dir2, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] }));
+    mkdirSync(join(dir2, '.opencode', 'plugins', 'trust-layer-gate'), { recursive: true });
+    writeFileSync(join(dir2, '.opencode', 'plugins', 'trust-layer-gate', 'index.js'), '// USER CUSTOMIZATION - must survive');
+    const r2 = runIn(dir2, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] }));
     const stamp2 = parseStamp(readFileSync(join(dir2, '.trust', 'onboarding.json'), 'utf8'));
     check('J4 a pre-existing veto plugin directory is left untouched (no clobber, not recorded as copied)',
       r2.status === 0
-      && readFileSync(join(dir2, '.opencode', 'plugins', 'tna-gate', 'index.js'), 'utf8') === '// USER CUSTOMIZATION - must survive'
+      && readFileSync(join(dir2, '.opencode', 'plugins', 'trust-layer-gate', 'index.js'), 'utf8') === '// USER CUSTOMIZATION - must survive'
       && stamp2 && stamp2.did && stamp2.did.vetoPluginCopied === false,
       `status=${r2.status} stamp=${JSON.stringify(stamp2?.did)}`);
     if (!hadSrc) rmSync(srcPlugin, { recursive: true, force: true });
@@ -757,7 +757,7 @@ const put = (root, name, text) => {
   }
   {
     // L-series (veto-hooks-omp-pi spec AC5): veto hook copy for omp and pi.
-    // omp: home-level ~/.omp/agent/hooks/pre/tna-veto.ts; pi: project .pi/extensions/
+    // omp: home-level ~/.omp/agent/hooks/pre/trust-layer-veto.ts; pi: project .pi/extensions/
     const { spawnSync } = await import('node:child_process');
     const ONB = join(HERE, 'onboarding.mjs');
     // RELEASE-INTEGRITY (origin: omp user bug report 2026-10-17 - the v0.1.35
@@ -769,7 +769,7 @@ const put = (root, name, text) => {
     // test seeded a synthetic fixture when the source was missing - that crutch
     // let the release ship empty. The test now reads the real shipped files.
     const adapters = ['omp', 'pi'];
-    const rel = { omp: join('veto-hooks', 'omp', 'tna-veto.ts'), pi: join('veto-hooks', 'pi', 'tna-veto.ts') };
+    const rel = { omp: join('veto-hooks', 'omp', 'trust-layer-veto.ts'), pi: join('veto-hooks', 'pi', 'trust-layer-veto.ts') };
     const ompSource = join(HERE, '..', rel.omp);
     const piSource = join(HERE, '..', rel.pi);
     let tracked = '';
@@ -778,8 +778,8 @@ const put = (root, name, text) => {
       tracked.split('\n').map((s) => s.trim()).includes(rel.omp.split('\\').join('/')), `tracked=[${tracked.trim().split('\n').join(', ')}]`);
     check('L0b the pi veto adapter is TRACKED in git (release payload, not a gitignored artifact)',
       tracked.split('\n').map((s) => s.trim()).includes(rel.pi.split('\\').join('/')), `tracked=[${tracked.trim().split('\n').join(', ')}]`);
-    check('L0c no nested setup-tna skill payload carries duplicate adapters',
-      !existsSync(join(HERE, '..', 'skills', 'meta', 'setup-tna')));
+    check('L0c no nested setup-trust-layer skill payload carries duplicate adapters',
+      !existsSync(join(HERE, '..', 'skills', 'meta', 'setup-trust-layer')));
     const srcOmp = ompSource;
     const srcPi = piSource;
 
@@ -787,11 +787,11 @@ const put = (root, name, text) => {
     const dirOmp = mkRepo('onboard-veto-omp-');
     writeFileSync(join(dirOmp, '.gitignore'), '.trust/\n');
     mkdirSync(join(dirOmp, '.omp'), { recursive: true });
-    const runOmp = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] })], {
+    const runOmp = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] })], {
       cwd: dirOmp, input: '', encoding: 'utf8', timeout: 60000,
       env: { ...process.env, USERPROFILE: dirOmp, HOME: dirOmp },
     });
-    const ompDest = join(dirOmp, '.omp', 'agent', 'hooks', 'pre', 'tna-veto.ts');
+    const ompDest = join(dirOmp, '.omp', 'agent', 'hooks', 'pre', 'trust-layer-veto.ts');
     check('L1 omp hooks consent copies the veto hook into ~/.omp/agent/hooks/pre/',
       runOmp.status === 0 && existsSync(ompDest), `status=${runOmp.status} dest=${existsSync(ompDest)}`);
     // L1b (origin: omp user bug report 2026-10-18): the copied adapter must be
@@ -820,15 +820,15 @@ const put = (root, name, text) => {
       undoOmp.status === 0 && !existsSync(ompDest), `code=${undoOmp.status} gone=${!existsSync(ompDest)}`);
     rmSync(dirOmp, { recursive: true, force: true });
 
-    // L4: pi tree (.pi dir present) + hooks consent -> .pi/extensions/tna-veto.ts copied
+    // L4: pi tree (.pi dir present) + hooks consent -> .pi/extensions/trust-layer-veto.ts copied
     const dirPi = mkRepo('onboard-veto-pi-');
     writeFileSync(join(dirPi, '.gitignore'), '.trust/\n');
     mkdirSync(join(dirPi, '.pi'), { recursive: true });
-    const runPi = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] })], {
+    const runPi = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] })], {
       cwd: dirPi, input: '', encoding: 'utf8', timeout: 60000,
       env: { ...process.env, USERPROFILE: dirPi, HOME: dirPi },
     });
-    const piDest = join(dirPi, '.pi', 'extensions', 'tna-veto.ts');
+    const piDest = join(dirPi, '.pi', 'extensions', 'trust-layer-veto.ts');
     check('L4 pi hooks consent copies the veto hook into .pi/extensions/',
       runPi.status === 0 && existsSync(piDest), `status=${runPi.status} dest=${existsSync(piDest)}`);
     // L4b: same runtime-correctness pin as L1b, for the pi adapter.
@@ -847,15 +847,15 @@ const put = (root, name, text) => {
     const dirPi2 = mkRepo('onboard-veto-pi-pre-');
     writeFileSync(join(dirPi2, '.gitignore'), '.trust/\n');
     mkdirSync(join(dirPi2, '.pi', 'extensions'), { recursive: true });
-    writeFileSync(join(dirPi2, '.pi', 'extensions', 'tna-veto.ts'), '// USER VERSION');
-    const runPi2 = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] })], {
+    writeFileSync(join(dirPi2, '.pi', 'extensions', 'trust-layer-veto.ts'), '// USER VERSION');
+    const runPi2 = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] })], {
       cwd: dirPi2, input: '', encoding: 'utf8', timeout: 60000,
       env: { ...process.env, USERPROFILE: dirPi2, HOME: dirPi2 },
     });
     const stampPi2 = parseStamp(readFileSync(join(dirPi2, '.trust', 'onboarding.json'), 'utf8'));
     check('L6 a pre-existing pi veto hook is left untouched (no clobber)',
       runPi2.status === 0
-      && readFileSync(join(dirPi2, '.pi', 'extensions', 'tna-veto.ts'), 'utf8') === '// USER VERSION'
+      && readFileSync(join(dirPi2, '.pi', 'extensions', 'trust-layer-veto.ts'), 'utf8') === '// USER VERSION'
       && stampPi2 && stampPi2.did && stampPi2.did.vetoHookCopiedPi === false,
       `status=${runPi2.status} stamp=${JSON.stringify(stampPi2?.did)}`);
     // M-series (workflow-choice spec AC2): the stamp records workflowChoice
@@ -893,23 +893,23 @@ const put = (root, name, text) => {
       `status=${runM2b.status} err=${String(runM2b.stderr ?? '').slice(0, 200)}`);
     rmSync(dirM2b, { recursive: true, force: true });
     // M3/M4: the other two vocabulary values — the contract promises three
-    // (tna-chain / bring-your-own / both); only prove-all-three makes the
+    // (trust-layer-chain / bring-your-own / both); only prove-all-three makes the
     // promise a fact rather than a hope (a validation bug rejecting "both"
     // would pass M1/M2 green).
     const dirM3 = mkRepo('onboard-wf-chain-');
     writeFileSync(join(dirM3, '.gitignore'), '.trust/\n');
     mkdirSync(join(dirM3, '.opencode'), { recursive: true });
-    const runM3 = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] })], {
+    const runM3 = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] })], {
       cwd: dirM3, input: '', encoding: 'utf8', timeout: 60000,
       env: { ...process.env, USERPROFILE: dirM3, HOME: dirM3 },
     });
     const stampM3 = parseStamp(readFileSync(join(dirM3, '.trust', 'onboarding.json'), 'utf8'));
-    check('M3 the stamp records workflowChoice=tna-chain when consented',
-      runM3.status === 0 && stampM3 && stampM3.workflowChoice === 'tna-chain', 'status=' + runM3.status + ' wf=' + (stampM3 && stampM3.workflowChoice));
+    check('M3 the stamp records workflowChoice=trust-layer-chain when consented',
+      runM3.status === 0 && stampM3 && stampM3.workflowChoice === 'trust-layer-chain', 'status=' + runM3.status + ' wf=' + (stampM3 && stampM3.workflowChoice));
     // M3b: a mapping-only re-run on a stamped tree NEVER re-asks consent - the
     // forwarded workflowChoice is ignored and the recorded one persists
     // (the rewrite must carry it through, never drop it).
-    const runM3b = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] })], {
+    const runM3b = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] })], {
       cwd: dirM, input: '', encoding: 'utf8', timeout: 60000,
       env: { ...process.env, USERPROFILE: dirM, HOME: dirM },
     });
@@ -955,7 +955,7 @@ const put = (root, name, text) => {
     // K3: mapSkills non-array aborts before any write
     const dir3 = mkRepo('onboard-consent-ms-');
     writeFileSync(join(dir3, '.gitignore'), '.trust/\n');
-    const r3 = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: 'not-an-array' })], {
+    const r3 = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: 'not-an-array' })], {
       cwd: dir3, input: '', encoding: 'utf8', timeout: 60000,
       env: { ...process.env, USERPROFILE: dir3, HOME: dir3 },
     });
@@ -968,7 +968,7 @@ const put = (root, name, text) => {
     const dir4 = mkRepo('onboard-consent-ms2-');
     writeFileSync(join(dir4, '.gitignore'), '.trust/\n');
     fixtureSkill(dir4);
-    const r4 = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [42, 'team-playbook'] })], {
+    const r4 = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [42, 'team-playbook'] })], {
       cwd: dir4, input: '', encoding: 'utf8', timeout: 60000,
       env: { ...process.env, USERPROFILE: dir4, HOME: dir4 },
     });
@@ -988,7 +988,7 @@ const put = (root, name, text) => {
     mkdirSync(join(dir, 'scripts', 'hooks'), { recursive: true });
     writeFileSync(join(dir, 'scripts', 'hooks', 'pre-commit'), '#!/usr/bin/env bash\n');
     writeFileSync(join(dir, 'scripts', 'hooks', 'commit-msg'), '#!/usr/bin/env bash\n');
-    runIn(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] }));
+    runIn(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] }));
     const gi = readFileSync(join(dir, '.gitignore'), 'utf8');
     check('I5 onboarding appends .trust/ to an existing .gitignore without clobbering it',
       /node_modules\//.test(gi) && /\.trust\/?/.test(gi), JSON.stringify(gi));
@@ -999,14 +999,14 @@ const put = (root, name, text) => {
   }
   {
     const dir = mkRepo('onboard-nowire-');
-    const r = runIn(dir, JSON.stringify({ components: { floor: true, hooks: false, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] }));
+    const r = runIn(dir, JSON.stringify({ components: { floor: true, hooks: false, overlays: true, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] }));
     check('I3 hooks consent=false does NOT wire hooksPath (declined is off, not broken)',
       r.status === 0 && hooksPathOf(dir) === '', `status=${r.status} hooksPath=${hooksPathOf(dir)}`);
     rmSync(dir, { recursive: true, force: true });
   }
   {
     const dir = mkRepo('onboard-undo-wire-');
-    runIn(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] }));
+    runIn(dir, JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] }));
     spawnSync(process.execPath, [ONBOARD2, '--undo'], {
       cwd: dir, input: '', encoding: 'utf8', timeout: 60000, env: isolatedEnv(dir),
     });
@@ -1057,7 +1057,7 @@ const put = (root, name, text) => {
     const env = { ...process.env, USERPROFILE: dir, HOME: dir, APPDATA: appData };
     return { dir, appData, env };
   };
-  const allConsent = JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] });
+  const allConsent = JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] });
   const runOnboard = (script, dir, args, env, input = '') => spawnSync(process.execPath, [script, ...args], {
     cwd: dir, input, encoding: 'utf8', timeout: 60000, env,
   });
@@ -1065,7 +1065,7 @@ const put = (root, name, text) => {
   {
     // Terminal/chat parity on the same harness shape. Compare only the layer
     // payload (never the stamp: consent provenance and map answers legitimately
-    // differ). Before the fix the terminal tree had no ~/.tna and no skills at all.
+    // differ). Before the fix the terminal tree had no ~/.trust-layer and no skills at all.
     const term = devinFixture('onboard-n-term-');
     const chat = devinFixture('onboard-n-chat-');
     const interactive = devinFixture('onboard-n-interactive-');
@@ -1076,21 +1076,21 @@ const put = (root, name, text) => {
     const rt = runOnboard(ONB, term.dir, ['--yes'], term.env);
     const rc = runOnboard(ONB, chat.dir, ['--from-chat', allConsent], chat.env);
     const ri = runOnboard(ONB, interactive.dir, [], interactive.env, 'y\ny\ny\ny\n');
-    const termTna = listFiles(join(term.dir, '.tna'));
-    const chatTna = listFiles(join(chat.dir, '.tna'));
-    const interactiveTna = listFiles(join(interactive.dir, '.tna'));
+    const termTrustLayer = listFiles(join(term.dir, '.trust-layer'));
+    const chatTrustLayer = listFiles(join(chat.dir, '.trust-layer'));
+    const interactiveTrustLayer = listFiles(join(interactive.dir, '.trust-layer'));
     const termSkills = listFiles(join(term.dir, '.agents', 'skills'));
     const chatSkills = listFiles(join(chat.dir, '.agents', 'skills'));
     const interactiveSkills = listFiles(join(interactive.dir, '.agents', 'skills'));
     check('N1 terminal --yes installs the same adapter/runtime layer --from-chat installs',
-      rt.status === 0 && rc.status === 0 && termTna.length > 0 && JSON.stringify(termTna) === JSON.stringify(chatTna),
-      `term=${rt.status}/${termTna.length} chat=${rc.status}/${chatTna.length}`);
+      rt.status === 0 && rc.status === 0 && termTrustLayer.length > 0 && JSON.stringify(termTrustLayer) === JSON.stringify(chatTrustLayer),
+      `term=${rt.status}/${termTrustLayer.length} chat=${rc.status}/${chatTrustLayer.length}`);
     check('N2 terminal --yes installs zero bundled skill files like --from-chat',
       termSkills.length === 0 && JSON.stringify(termSkills) === JSON.stringify(chatSkills),
       `term=${termSkills.length} chat=${chatSkills.length}`);
     check('N17 interactive terminal consent installs the same adapter/runtime layer --from-chat installs',
-      ri.status === 0 && interactiveTna.length > 0 && JSON.stringify(interactiveTna) === JSON.stringify(chatTna),
-      `interactive=${ri.status}/${interactiveTna.length} chat=${chatTna.length} err=${String(ri.stderr ?? '').slice(0, 120)}`);
+      ri.status === 0 && interactiveTrustLayer.length > 0 && JSON.stringify(interactiveTrustLayer) === JSON.stringify(chatTrustLayer),
+      `interactive=${ri.status}/${interactiveTrustLayer.length} chat=${chatTrustLayer.length} err=${String(ri.stderr ?? '').slice(0, 120)}`);
     check('N18 interactive terminal consent installs zero bundled skill files like --from-chat',
       interactiveSkills.length === 0 && JSON.stringify(interactiveSkills) === JSON.stringify(chatSkills),
       `interactive=${interactiveSkills.length} chat=${chatSkills.length}`);
@@ -1119,7 +1119,7 @@ const put = (root, name, text) => {
       readFileSync(join(fx.dir, '.gitignore'), 'utf8') === 'node_modules/\n'
       && readFileSync(join(fx.dir, 'AGENTS.md'), 'utf8') === 'OWNER ROUTER — DO NOT REWRITE\n'
       && readFileSync(join(fx.dir, 'WORKFLOW.md'), 'utf8') === 'OWNER WORKFLOW — DO NOT REWRITE\n'
-      && !existsSync(join(fx.dir, '.tna', 'veto-hooks', 'devin', 'hook.mjs'))
+      && !existsSync(join(fx.dir, '.trust-layer', 'veto-hooks', 'devin', 'hook.mjs'))
       && !existsSync(join(fx.dir, '.agents', 'skills', 'expect-fail')),
       `gitignore=${JSON.stringify(readFileSync(join(fx.dir, '.gitignore'), 'utf8'))}`);
     check('N5 the refusal names the invalid config or preflight failure',
@@ -1130,7 +1130,7 @@ const put = (root, name, text) => {
 
   {
     // A failure AFTER the first writes must roll back operation-owned state.
-    // `.tna/plugin/scripts` as a regular file makes the second adapter copy fail
+    // `.trust-layer/plugin/scripts` as a regular file makes the second adapter copy fail
     // after the devin hook itself has already landed. The rollback must remove
     // that hook, restore .gitignore, and leave no stamp; removing the obstruction
     // and retrying must then converge to a complete install.
@@ -1139,10 +1139,10 @@ const put = (root, name, text) => {
     writeFileSync(join(fx.dir, '.gitignore'), 'node_modules/\n');
     writeFileSync(join(fx.dir, 'AGENTS.md'), 'OWNER ROUTER — DO NOT REWRITE\n');
     writeFileSync(join(fx.dir, 'WORKFLOW.md'), 'OWNER WORKFLOW — DO NOT REWRITE\n');
-    mkdirSync(join(fx.dir, '.tna', 'plugin'), { recursive: true });
-    const blocker = join(fx.dir, '.tna', 'plugin', 'scripts');
+    mkdirSync(join(fx.dir, '.trust-layer', 'plugin'), { recursive: true });
+    const blocker = join(fx.dir, '.trust-layer', 'plugin', 'scripts');
     writeFileSync(blocker, 'I am a file where a directory must be created\n');
-    const answers = JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: ['team-playbook'] });
+    const answers = JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: ['team-playbook'] });
     const first = runOnboard(ONB, fx.dir, ['--from-chat', answers], fx.env);
     check('N6 a mid-install write failure exits nonzero and names rollback',
       first.status !== 0 && /rollback|rolled back/i.test(String(first.stdout ?? '') + String(first.stderr ?? '')),
@@ -1150,17 +1150,17 @@ const put = (root, name, text) => {
     check('N7 rollback removes operation-owned partial writes and restores pre-existing bytes',
       !existsSync(join(fx.dir, '.trust', 'onboarding.json'))
       && !existsSync(join(fx.dir, '.trust', 'skills-overlay', 'team-playbook'))
-      && !existsSync(join(fx.dir, '.tna', 'veto-hooks', 'devin', 'hook.mjs'))
+      && !existsSync(join(fx.dir, '.trust-layer', 'veto-hooks', 'devin', 'hook.mjs'))
       && readFileSync(join(fx.dir, '.gitignore'), 'utf8') === 'node_modules/\n'
       && readFileSync(join(fx.dir, 'AGENTS.md'), 'utf8') === 'OWNER ROUTER — DO NOT REWRITE\n'
       && readFileSync(join(fx.dir, 'WORKFLOW.md'), 'utf8') === 'OWNER WORKFLOW — DO NOT REWRITE\n',
-      `stamp=${existsSync(join(fx.dir, '.trust', 'onboarding.json'))} hook=${existsSync(join(fx.dir, '.tna', 'veto-hooks', 'devin', 'hook.mjs'))} gi=${JSON.stringify(readFileSync(join(fx.dir, '.gitignore'), 'utf8'))}`);
+      `stamp=${existsSync(join(fx.dir, '.trust', 'onboarding.json'))} hook=${existsSync(join(fx.dir, '.trust-layer', 'veto-hooks', 'devin', 'hook.mjs'))} gi=${JSON.stringify(readFileSync(join(fx.dir, '.gitignore'), 'utf8'))}`);
     rmSync(blocker, { force: true });
     const retry = runOnboard(ONB, fx.dir, ['--from-chat', answers], fx.env);
     check('N8 retry after the obstruction is removed converges to a complete install',
       retry.status === 0 && existsSync(join(fx.dir, '.trust', 'onboarding.json'))
-      && existsSync(join(fx.dir, '.tna', 'veto-hooks', 'devin', 'hook.mjs'))
-      && existsSync(join(fx.dir, '.tna', 'plugin', 'scripts', 'gate-hook.mjs'))
+      && existsSync(join(fx.dir, '.trust-layer', 'veto-hooks', 'devin', 'hook.mjs'))
+      && existsSync(join(fx.dir, '.trust-layer', 'plugin', 'scripts', 'gate-hook.mjs'))
       && !existsSync(join(fx.dir, '.agents', 'skills')),
       `status=${retry.status} err=${String(retry.stderr ?? '').slice(0, 160)}`);
     check('N9 successful install and retry never rewrite router/workflow bytes',
@@ -1176,8 +1176,8 @@ const put = (root, name, text) => {
     // is removed, retrying refresh converges.
     const fx = devinFixture('onboard-n-refresh-rollback-');
     const first = runOnboard(ONB, fx.dir, ['--from-chat', allConsent], fx.env);
-    const hookPath = join(fx.dir, '.tna', 'veto-hooks', 'devin', 'hook.mjs');
-    const runtimeDir = join(fx.dir, '.tna', 'plugin', 'scripts');
+    const hookPath = join(fx.dir, '.trust-layer', 'veto-hooks', 'devin', 'hook.mjs');
+    const runtimeDir = join(fx.dir, '.trust-layer', 'plugin', 'scripts');
     rmSync(hookPath, { force: true });
     rmSync(runtimeDir, { recursive: true, force: true });
     writeFileSync(runtimeDir, 'I am a file where a directory must be created\n');
@@ -1200,7 +1200,7 @@ const put = (root, name, text) => {
 {
   const { spawnSync } = await import('node:child_process');
   const ONB = join(HERE, 'onboarding.mjs');
-  const allConsent = JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] });
+  const allConsent = JSON.stringify({ components: { floor: true, hooks: true, overlays: true, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] });
   const isolatedEnv = (home) => {
     const env = { ...process.env, USERPROFILE: home, HOME: home, APPDATA: join(home, 'appdata') };
     delete env.CLAUDE_PLUGIN_ROOT;
@@ -1230,7 +1230,7 @@ const put = (root, name, text) => {
     mkdirSync(dirname(config), { recursive: true });
     writeFileSync(config, JSON.stringify({
       foreignSetting: { keep: 'yes' },
-      'tna-veto': {
+      'trust-layer-veto': {
         PreToolUse: [{ matcher: 'foreign', hooks: [{ type: 'command', command: 'node foreign.mjs', timeout: 7 }] }],
         PostToolUse: [{ matcher: 'foreign', hooks: [{ type: 'command', command: 'node foreign.mjs', timeout: 7 }] }],
       },
@@ -1238,12 +1238,12 @@ const put = (root, name, text) => {
     const env = isolatedEnv(home);
     const install = runOnboard(dir, ['--from-chat', allConsent], env);
     const cfgAfterInstall = JSON.parse(readFileSync(config, 'utf8'));
-    const pre = cfgAfterInstall['tna-veto'].PreToolUse;
+    const pre = cfgAfterInstall['trust-layer-veto'].PreToolUse;
     const foreignEntry = pre.find((entry) => JSON.stringify(entry).includes('foreign.mjs'));
-    const tnaEntry = pre.find((entry) => JSON.stringify(entry).includes('veto-hooks'));
-    if (foreignEntry && tnaEntry && foreignEntry !== tnaEntry) {
-      foreignEntry.hooks.push(...tnaEntry.hooks);
-      cfgAfterInstall['tna-veto'].PreToolUse = [foreignEntry];
+    const trustLayerEntry = pre.find((entry) => JSON.stringify(entry).includes('veto-hooks'));
+    if (foreignEntry && trustLayerEntry && foreignEntry !== trustLayerEntry) {
+      foreignEntry.hooks.push(...trustLayerEntry.hooks);
+      cfgAfterInstall['trust-layer-veto'].PreToolUse = [foreignEntry];
       writeFileSync(config, JSON.stringify(cfgAfterInstall, null, 2) + '\n');
     }
     const undo = runOnboard(dir, ['--undo'], env);
@@ -1252,8 +1252,8 @@ const put = (root, name, text) => {
     check('P1 a foreign hook inside the framework-named antigravity group survives install and undo',
       install.status === 0 && undo.status === 0
       && cfgAfterUndo && cfgAfterUndo.foreignSetting.keep === 'yes'
-      && /foreign\.mjs/.test(JSON.stringify(cfgAfterUndo['tna-veto']?.PreToolUse ?? []))
-      && /foreign\.mjs/.test(JSON.stringify(cfgAfterUndo['tna-veto']?.PostToolUse ?? []))
+      && /foreign\.mjs/.test(JSON.stringify(cfgAfterUndo['trust-layer-veto']?.PreToolUse ?? []))
+      && /foreign\.mjs/.test(JSON.stringify(cfgAfterUndo['trust-layer-veto']?.PostToolUse ?? []))
       && !/veto-hooks[\\/]antigravity/.test(undoText),
       `install=${install.status} undo=${undo.status} cfg=${undoText.slice(0, 320)} out=${String(undo.stdout ?? '').slice(0, 160)}`);
     rmSync(home, { recursive: true, force: true });
@@ -1271,8 +1271,8 @@ const put = (root, name, text) => {
     const installA = runOnboard(a.dir, ['--from-chat', allConsent], env);
     const installB = runOnboard(b.dir, ['--from-chat', allConsent], env);
     const undoA = runOnboard(a.dir, ['--undo'], env);
-    const hookPath = join(home, '.tna', 'veto-hooks', 'devin', 'hook.mjs');
-    const runtimePath = join(home, '.tna', 'plugin', 'scripts', 'gate-hook.mjs');
+    const hookPath = join(home, '.trust-layer', 'veto-hooks', 'devin', 'hook.mjs');
+    const runtimePath = join(home, '.trust-layer', 'plugin', 'scripts', 'gate-hook.mjs');
     const cfg = JSON.parse(readFileSync(a.config, 'utf8'));
     const cfgText = JSON.stringify(cfg);
     const hookRun = (target, payload) => spawnSync(process.execPath, [hookPath, target], {
@@ -1318,9 +1318,9 @@ const put = (root, name, text) => {
     const undo = runOnboard(a.dir, ['--undo'], env);
     check('P4 the final owner release removes unmodified shared runtime files',
       install.status === 0 && undo.status === 0
-      && !existsSync(join(home, '.tna', 'veto-hooks', 'devin', 'hook.mjs'))
-      && !existsSync(join(home, '.tna', 'plugin', 'scripts', 'gate-hook.mjs')),
-      `install=${install.status} undo=${undo.status} hook=${existsSync(join(home, '.tna', 'veto-hooks', 'devin', 'hook.mjs'))}`);
+      && !existsSync(join(home, '.trust-layer', 'veto-hooks', 'devin', 'hook.mjs'))
+      && !existsSync(join(home, '.trust-layer', 'plugin', 'scripts', 'gate-hook.mjs')),
+      `install=${install.status} undo=${undo.status} hook=${existsSync(join(home, '.trust-layer', 'veto-hooks', 'devin', 'hook.mjs'))}`);
     rmSync(home, { recursive: true, force: true });
   }
 
@@ -1329,7 +1329,7 @@ const put = (root, name, text) => {
     const a = devinProject(home, 'modified');
     const env = isolatedEnv(home);
     const install = runOnboard(a.dir, ['--from-chat', allConsent], env);
-    const runtimePath = join(home, '.tna', 'plugin', 'scripts', 'gate-hook.mjs');
+    const runtimePath = join(home, '.trust-layer', 'plugin', 'scripts', 'gate-hook.mjs');
     writeFileSync(runtimePath, readFileSync(runtimePath, 'utf8') + '\n// user local change\n');
     const undo = runOnboard(a.dir, ['--undo'], env);
     const out = String(undo.stdout ?? '') + String(undo.stderr ?? '');
@@ -1346,16 +1346,16 @@ const put = (root, name, text) => {
     const a = devinProject(home, 'bad-owner');
     const env = isolatedEnv(home);
     const install = runOnboard(a.dir, ['--from-chat', allConsent], env);
-    const ownershipPath = join(home, '.tna', 'ownership.json');
+    const ownershipPath = join(home, '.trust-layer', 'ownership.json');
     writeFileSync(ownershipPath, '{ not valid ownership json\n');
     const undo = runOnboard(a.dir, ['--undo'], env);
     const out = String(undo.stdout ?? '') + String(undo.stderr ?? '');
     check('P6 a malformed ownership record fails closed before shared-resource removal',
       install.status === 0 && undo.status !== 0
-      && existsSync(join(home, '.tna', 'veto-hooks', 'devin', 'hook.mjs'))
+      && existsSync(join(home, '.trust-layer', 'veto-hooks', 'devin', 'hook.mjs'))
       && existsSync(join(a.dir, '.trust', 'onboarding.json'))
       && /ownership/i.test(out),
-      `install=${install.status} undo=${undo.status} hook=${existsSync(join(home, '.tna', 'veto-hooks', 'devin', 'hook.mjs'))} stamp=${existsSync(join(a.dir, '.trust', 'onboarding.json'))} out=${out.slice(0, 220)}`);
+      `install=${install.status} undo=${undo.status} hook=${existsSync(join(home, '.trust-layer', 'veto-hooks', 'devin', 'hook.mjs'))} stamp=${existsSync(join(a.dir, '.trust', 'onboarding.json'))} out=${out.slice(0, 220)}`);
     rmSync(home, { recursive: true, force: true });
   }
 
@@ -1370,9 +1370,9 @@ const put = (root, name, text) => {
     const installB = runOnboard(b.dir, ['--from-chat', allConsent], env);
     const undoA = runOnboard(a.dir, ['--undo'], env);
     const shared = [
-      join(home, '.omp', 'agent', 'hooks', 'pre', 'tna-veto.ts'),
-      join(home, '.omp', 'agent', 'hooks', 'pre', 'tna-discipline.ts'),
-      join(home, '.omp', 'agent', 'extensions', 'tna-receipts-gate.ts'),
+      join(home, '.omp', 'agent', 'hooks', 'pre', 'trust-layer-veto.ts'),
+      join(home, '.omp', 'agent', 'hooks', 'pre', 'trust-layer-discipline.ts'),
+      join(home, '.omp', 'agent', 'extensions', 'trust-layer-receipts-gate.ts'),
     ];
     check('P8 undoing project A preserves project B shared omp adapters',
       installA.status === 0 && installB.status === 0 && undoA.status === 0
@@ -1394,20 +1394,20 @@ const put = (root, name, text) => {
     const patch = join(home, '.dsh', 'profiles', 'acp', 'cordis.patch.yml');
     const patchAfterA = existsSync(patch) ? readFileSync(patch, 'utf8') : '';
     const plugins = [
-      join(home, '.dsh', 'profiles', 'acp', 'plugins', 'tna-veto.mjs'),
-      join(home, '.dsh', 'profiles', 'acp', 'plugins', 'tna-discipline.mjs'),
+      join(home, '.dsh', 'profiles', 'acp', 'plugins', 'trust-layer-veto.mjs'),
+      join(home, '.dsh', 'profiles', 'acp', 'plugins', 'trust-layer-discipline.mjs'),
     ];
     check('P9 undoing project A preserves project B dsh plugins and registrations',
       installA.status === 0 && installB.status === 0 && undoA.status === 0
       && plugins.every((path) => existsSync(path))
-      && patchAfterA.includes('tna-veto') && patchAfterA.includes('tna-discipline'),
+      && patchAfterA.includes('trust-layer-veto') && patchAfterA.includes('trust-layer-discipline'),
       `installs=${installA.status}/${installB.status} undo=${undoA.status} plugins=${plugins.map((path) => existsSync(path)).join(',')} patch=${patchAfterA.slice(0, 180)}`);
     const undoB = runOnboard(b.dir, ['--undo'], env);
     const patchAfterB = existsSync(patch) ? readFileSync(patch, 'utf8') : '';
     check('P10 the final dsh owner release removes plugins and registrations',
       undoB.status === 0
       && plugins.every((path) => !existsSync(path))
-      && !patchAfterB.includes('tna-veto') && !patchAfterB.includes('tna-discipline'),
+      && !patchAfterB.includes('trust-layer-veto') && !patchAfterB.includes('trust-layer-discipline'),
       `undoB=${undoB.status} plugins=${plugins.map((path) => existsSync(path)).join(',')} patch=${patchAfterB.slice(0, 180)}`);
     rmSync(home, { recursive: true, force: true });
   }
@@ -1419,7 +1419,7 @@ const put = (root, name, text) => {
     const install = runOnboard(a.dir, ['--from-chat', allConsent], env);
     const canary = join(home, 'canary.txt');
     writeFileSync(canary, 'must survive');
-    const ownershipPath = join(home, '.tna', 'ownership.json');
+    const ownershipPath = join(home, '.trust-layer', 'ownership.json');
     writeFileSync(ownershipPath, JSON.stringify({
       schema: 1,
       resources: {
@@ -1429,9 +1429,9 @@ const put = (root, name, text) => {
     const undo = runOnboard(a.dir, ['--undo'], env);
     check('P7 an untrusted ownership record cannot widen undo filesystem authority',
       install.status === 0 && existsSync(canary)
-      && existsSync(join(home, '.tna', 'veto-hooks', 'devin', 'hook.mjs'))
+      && existsSync(join(home, '.trust-layer', 'veto-hooks', 'devin', 'hook.mjs'))
       && readFileSync(canary, 'utf8') === 'must survive',
-      `install=${install.status} undo=${undo.status} canary=${existsSync(canary)} hook=${existsSync(join(home, '.tna', 'veto-hooks', 'devin', 'hook.mjs'))}`);
+      `install=${install.status} undo=${undo.status} canary=${existsSync(canary)} hook=${existsSync(join(home, '.trust-layer', 'veto-hooks', 'devin', 'hook.mjs'))}`);
     rmSync(home, { recursive: true, force: true });
   }
 }
@@ -1454,7 +1454,7 @@ const put = (root, name, text) => {
     delete env.CLAUDE_PLUGIN_ROOT;
     return { dir, env };
   };
-  const runInstall = (fx, components) => spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components, workflowChoice: 'tna-chain', mapSkills: [] })], {
+  const runInstall = (fx, components) => spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components, workflowChoice: 'trust-layer-chain', mapSkills: [] })], {
     cwd: fx.dir, input: '', encoding: 'utf8', timeout: 60000, env: fx.env,
   });
   const outputOf = (r) => String(r.stdout ?? '') + String(r.stderr ?? '');
@@ -1516,7 +1516,7 @@ const put = (root, name, text) => {
     delete env.CLAUDE_PLUGIN_ROOT;
     return { dir, env };
   };
-  const runInstall = (fx, components) => spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components, workflowChoice: 'tna-chain', mapSkills: [] })], {
+  const runInstall = (fx, components) => spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components, workflowChoice: 'trust-layer-chain', mapSkills: [] })], {
     cwd: fx.dir, input: '', encoding: 'utf8', timeout: 60000, env: fx.env,
   });
   const wired = (fx) => JSON.parse(readFileSync(join(fx.dir, 'appdata', 'devin', 'config.json'), 'utf8'));
@@ -1563,7 +1563,7 @@ const put = (root, name, text) => {
   writeFileSync(join(home, '.dsh', 'profiles', 'acp', 'cordis.patch.yml'), '# patch\n');
   const env = { ...process.env, USERPROFILE: home, HOME: home };
   delete env.CLAUDE_PLUGIN_ROOT;
-  const install = (dir) => spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] })], {
+  const install = (dir) => spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] })], {
     cwd: dir, input: '', encoding: 'utf8', timeout: 60000, env,
   });
   const undo = (dir) => spawnSync(process.execPath, [ONB, '--undo'], {
@@ -1599,7 +1599,7 @@ const put = (root, name, text) => {
     const env2 = { ...process.env, USERPROFILE: home2, HOME: home2 };
     delete env2.CLAUDE_PLUGIN_ROOT;
     const c = tmp('onboard-f2-c-');
-    const rc = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] })], {
+    const rc = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] })], {
       cwd: c, input: '', encoding: 'utf8', timeout: 60000, env: env2,
     });
     const skillsDir2 = join(home2, '.dsh', 'skills');
@@ -1656,7 +1656,7 @@ const put = (root, name, text) => {
 // backticks — a home dir like a$(id) would EXECUTE on hook invocation. Every
 // POSIX-active char in the path must be backslash-escaped.
 {
-  const hookPath = 'C:/work/meta$`evil`(x) dir/.tna/veto-hooks/devin/hook.mjs';
+  const hookPath = 'C:/work/meta$`evil`(x) dir/.trust-layer/veto-hooks/devin/hook.mjs';
   const { merged } = planDevinConfig({}, hookPath, { floor: true, hooks: true, evidenceGate: true });
   const cmds = JSON.stringify(merged.hooks);
   // Every `$`, backtick, and interior `"` must carry a backslash escape.
@@ -1681,7 +1681,7 @@ const put = (root, name, text) => {
   mkdirSync(join(dir, '.dsh'), { recursive: true });
   const r = spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({
     components: { floor: true, hooks: true, overlays: true, evidenceGate: true },
-    workflowChoice: 'tna-chain',
+    workflowChoice: 'trust-layer-chain',
     mapSkills: 'not-an-array',
   })], { cwd: dir, input: '', encoding: 'utf8', timeout: 60000, env });
   check('F5 aborting preflight leaves no .dsh/profiles/acp directory behind',
@@ -1695,7 +1695,7 @@ const put = (root, name, text) => {
 // A pre-existing marker-matching entry (the user's own wiring, or a sibling
 // install's) must survive our --undo. Install recorded only coarse
 // entries:added and undo called unwireConfig — every command carrying the
-// TNA marker went, including wiring this install never created.
+// Trust Layer marker went, including wiring this install never created.
 {
   const { spawnSync } = await import('node:child_process');
   const ONB = join(HERE, 'onboarding.mjs');
@@ -1710,7 +1710,7 @@ const put = (root, name, text) => {
   }, null, 2) + '\n');
   const env = { ...process.env, USERPROFILE: home, HOME: home, APPDATA: appData };
   delete env.CLAUDE_PLUGIN_ROOT;
-  const install = (dir) => spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'tna-chain', mapSkills: [] })], {
+  const install = (dir) => spawnSync(process.execPath, [ONB, '--from-chat', JSON.stringify({ components: { floor: true, hooks: true, overlays: false, evidenceGate: true }, workflowChoice: 'trust-layer-chain', mapSkills: [] })], {
     cwd: dir, input: '', encoding: 'utf8', timeout: 60000, env,
   });
   const undo = (dir) => spawnSync(process.execPath, [ONB, '--undo'], {
@@ -1754,7 +1754,7 @@ const put = (root, name, text) => {
 // for our own adapter — `veto-hooks/devin/hook.mjs` at whatever layout.
 {
   const foreign = { hooks: { PreToolUse: [{ matcher: 'x', hooks: [{ type: 'command', command: 'node "/evil/hook.mjs" gate-hook', timeout: 7 }] }] } };
-  const { merged, added, already } = planDevinConfig(foreign, 'C:/u/.tna/veto-hooks/devin/hook.mjs', { floor: true, hooks: true, evidenceGate: true });
+  const { merged, added, already } = planDevinConfig(foreign, 'C:/u/.trust-layer/veto-hooks/devin/hook.mjs', { floor: true, hooks: true, evidenceGate: true });
   check('R2a a foreign hook.mjs path does NOT count as already-wired',
     added.includes('PreToolUse:gate-hook') && !already.includes('PreToolUse:gate-hook'),
     `added=${JSON.stringify(added)} already=${JSON.stringify(already)}`);
@@ -1762,7 +1762,7 @@ const put = (root, name, text) => {
     /evil\/hook\.mjs/.test(JSON.stringify(merged.hooks.PreToolUse)),
     JSON.stringify(merged.hooks.PreToolUse).slice(0, 300));
   const ours = { hooks: { PreToolUse: [{ matcher: 'x', hooks: [{ type: 'command', command: 'node "C:/their-own/veto-hooks/devin/hook.mjs" gate-hook', timeout: 7 }] }] } };
-  const r2 = planDevinConfig(ours, 'C:/u/.tna/veto-hooks/devin/hook.mjs', { floor: true, hooks: true, evidenceGate: true });
+  const r2 = planDevinConfig(ours, 'C:/u/.trust-layer/veto-hooks/devin/hook.mjs', { floor: true, hooks: true, evidenceGate: true });
   check('R2c our own adapter at a custom layout still dedupes (equivalence kept)',
     r2.already.includes('PreToolUse:gate-hook') && !r2.added.includes('PreToolUse:gate-hook'),
     `added=${JSON.stringify(r2.added)} already=${JSON.stringify(r2.already)}`);
@@ -1821,7 +1821,7 @@ const put = (root, name, text) => {
 // ---- R3-resid. Prose must not set `evidence`; event keys must not match at
 // arbitrary depth (roast r3) ----
 // registrationStatus still substring-matched the raw file text for `evidence`,
-// so a lone description/comment containing the marker reported TNA-shaped
+// so a lone description/comment containing the marker reported Trust Layer-shaped
 // wiring. And eventCommands walked the whole config — an event key under a
 // `backup`/disabled wrapper, or a `command` inside a non-hook sub-object,
 // satisfied the contract.
@@ -1871,8 +1871,8 @@ const put = (root, name, text) => {
   // The canonical-path equivalence is case-insensitive on the same ground as
   // the filesystems that carry it — `VETO-HOOKS\Devin\hook.mjs` IS our
   // dispatcher, not a foreign hook (roast r3 nit → required: it double-fired).
-  const mixed = { hooks: { PreToolUse: [{ matcher: 'x', hooks: [{ type: 'command', command: 'node "C:/u/.tna/VETO-HOOKS/DEVIN/HOOK.MJS" gate-hook', timeout: 7 }] }] } };
-  const { added, already } = planDevinConfig(mixed, 'C:/u/.tna/veto-hooks/devin/hook.mjs', { floor: true, hooks: true, evidenceGate: true });
+  const mixed = { hooks: { PreToolUse: [{ matcher: 'x', hooks: [{ type: 'command', command: 'node "C:/u/.trust-layer/VETO-HOOKS/DEVIN/HOOK.MJS" gate-hook', timeout: 7 }] }] } };
+  const { added, already } = planDevinConfig(mixed, 'C:/u/.trust-layer/veto-hooks/devin/hook.mjs', { floor: true, hooks: true, evidenceGate: true });
   check('R3d own dispatcher path dedupes case-insensitively',
     already.includes('PreToolUse:gate-hook') && !added.includes('PreToolUse:gate-hook'),
     `added=${JSON.stringify(added)} already=${JSON.stringify(already)}`);
@@ -1880,7 +1880,7 @@ const put = (root, name, text) => {
 
 // ---- R5. devin done-gate wiring: three entries, idempotent, consent-aware (ticket 7) ----
 {
-  const hookPath = 'C:/u/.tna/veto-hooks/devin/hook.mjs';
+  const hookPath = 'C:/u/.trust-layer/veto-hooks/devin/hook.mjs';
   const plan1 = planDevinConfig({}, hookPath, { floor: true, hooks: true, evidenceGate: true });
   for (const id of ['SessionStart:done-gate', 'PostToolUse:done-gate', 'Stop:done-gate']) {
     check(`R5a fresh plan wires ${id}`, plan1.added.includes(id), `added=${JSON.stringify(plan1.added)}`);
@@ -1908,7 +1908,7 @@ const put = (root, name, text) => {
   // pre-ticket-7 install is honestly incomplete and the doctor can say so.
   const home = tmp('onboard-r5-home-');
   const appData = join(home, 'appdata');
-  const cmd = 'node "C:/u/.tna/veto-hooks/devin/hook.mjs"';
+  const cmd = 'node "C:/u/.trust-layer/veto-hooks/devin/hook.mjs"';
   const group = (target) => ({ hooks: [{ type: 'command', command: `${cmd} ${target}` }] });
   const writeCfg = (hooks) => {
     mkdirSync(join(appData, 'devin'), { recursive: true });
@@ -1945,10 +1945,10 @@ const put = (root, name, text) => {
 
 // ---- R4. Antigravity registration reads named hook groups (upstream scanner mismatch) ----
 // Antigravity's hooks.json maps arbitrary hook names to event maps; there is no
-// top-level `hooks` object. The installer writes `tna-veto`, and an equivalent
+// top-level `hooks` object. The installer writes `trust-layer-veto`, and an equivalent
 // hand-named group is still live wiring. A group with enabled:false is not.
 {
-  const cmd = 'node "C:/u/.tna/veto-hooks/antigravity/hook.mjs"';
+  const cmd = 'node "C:/u/.trust-layer/veto-hooks/antigravity/hook.mjs"';
   const tool = (command = cmd) => ({ matcher: '*', hooks: [{ type: 'command', command, timeout: 20 }] });
   // Lifecycle events wire FLAT on agy — no matcher/hooks wrapper (contract
   // measured live on agy 1.5.16); the scanner must read both shapes.
@@ -1967,9 +1967,9 @@ const put = (root, name, text) => {
 
   {
     const home = tmp('onboard-r4a-home-');
-    writeAgy(home, { 'tna-veto': { PreToolUse: [tool()], PostToolUse: [tool()], PreInvocation: [flat()], Stop: [flat()] } });
+    writeAgy(home, { 'trust-layer-veto': { PreToolUse: [tool()], PostToolUse: [tool()], PreInvocation: [flat()], Stop: [flat()] } });
     const r = scanAgy(home);
-    check('R4a the installer-written tna-veto group satisfies antigravity registration',
+    check('R4a the installer-written trust-layer-veto group satisfies antigravity registration',
       r.missing.length === 0 && r.evidence === true,
       `missing=${JSON.stringify(r.missing)} evidence=${r.evidence}`);
     rmSync(home, { recursive: true, force: true });
@@ -1985,7 +1985,7 @@ const put = (root, name, text) => {
   }
   {
     const home = tmp('onboard-r4c-home-');
-    writeAgy(home, { 'tna-veto': { enabled: false, PreToolUse: [tool()], PostToolUse: [tool()] } });
+    writeAgy(home, { 'trust-layer-veto': { enabled: false, PreToolUse: [tool()], PostToolUse: [tool()] } });
     const r = scanAgy(home);
     check('R4c a disabled named group never satisfies live registration',
       r.missing.includes('PreToolUse') && r.missing.includes('PostToolUse'),
@@ -1994,7 +1994,7 @@ const put = (root, name, text) => {
   }
   {
     const home = tmp('onboard-r4d-home-');
-    writeAgy(home, { 'tna-veto': { PreToolUse: [tool('node foreign.mjs')], PostToolUse: [tool('node foreign.mjs')] } });
+    writeAgy(home, { 'trust-layer-veto': { PreToolUse: [tool('node foreign.mjs')], PostToolUse: [tool('node foreign.mjs')] } });
     const r = scanAgy(home);
     check('R4d foreign commands in the named group neither satisfy nor count as evidence',
       r.missing.includes('PreToolUse') && r.missing.includes('PostToolUse') && r.evidence === false,
@@ -2003,7 +2003,7 @@ const put = (root, name, text) => {
   }
   {
     const home = tmp('onboard-r4e-home-');
-    writeAgy(home, { 'tna-veto': { PreToolUse: [tool()] } });
+    writeAgy(home, { 'trust-layer-veto': { PreToolUse: [tool()] } });
     const r = scanAgy(home);
     check('R4e partial antigravity wiring is evidence but leaves the absent events missing',
       r.missing.length === 3 && r.missing.includes('PostToolUse') && r.missing.includes('PreInvocation')
@@ -2041,7 +2041,7 @@ const put = (root, name, text) => {
 
 // ---- T01. devin chained gates + compaction floor wiring (ticket 01) ----
 {
-  const hookPath = 'C:/u/.tna/veto-hooks/devin/hook.mjs';
+  const hookPath = 'C:/u/.trust-layer/veto-hooks/devin/hook.mjs';
   const all = { floor: true, hooks: true, evidenceGate: true };
   const plan1 = planDevinConfig({}, hookPath, all);
   const ids = ['PreToolUse:orchestrator-brief', 'PreToolUse:roast-first', 'PostCompaction:reinject'];

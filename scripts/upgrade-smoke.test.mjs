@@ -11,7 +11,7 @@
  *        although T07 claimed it for doctor AND the refresh receipt.
  *
  * This fixture reproduces the adopter experience with maximum fidelity:
- * a PACKAGED-layout copy of the payload (flat skills, nested setup-tna — the
+ * a PACKAGED-layout copy of the payload (flat skills, nested setup-trust-layer — the
  * shape the plugin cache actually delivers), a devin-harness adopter project,
  * install then refresh through the CACHE-ROOT entrypoint, then the installed
  * doctor is run — the exact binary the adopter ends up with.
@@ -48,7 +48,7 @@ function run(node, args, { cwd, home }) {
   return { status: r.status, out: `${r.stdout ?? ''}\n${r.stderr ?? ''}` };
 }
 
-const tmp = mkdtempSync(join(tmpdir(), 'tna-upgrade-smoke-'));
+const tmp = mkdtempSync(join(tmpdir(), 'trust-layer-upgrade-smoke-'));
 try {
   // Packaged cache layout: root scripts + plugin/scripts + adapters, no skills.
   const cache = join(tmp, 'cache');
@@ -77,8 +77,8 @@ try {
 
   // D1 — the installed doctor (the exact copy the adopter ends up with) runs
   // without module-resolution crashes. RED before the fix: hook-composition
-  // and gate-meter never land in ~/.tna/plugin/scripts/.
-  const installedDoctor = join(home, '.tna', 'plugin', 'scripts', 'doctor.mjs');
+  // and gate-meter never land in ~/.trust-layer/plugin/scripts/.
+  const installedDoctor = join(home, '.trust-layer', 'plugin', 'scripts', 'doctor.mjs');
   check('S3 the install lands a doctor at the user-level runtime path', existsSync(installedDoctor));
   const doctor = run(process.execPath, [installedDoctor], { cwd: proj, home });
   check('S4 (D1) installed doctor never crashes on module resolution', !/ERR_MODULE_NOT_FOUND|Cannot find module/.test(doctor.out), doctor.out.match(/Cannot find module[^\n]*/)?.[0] || '');

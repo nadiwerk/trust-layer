@@ -24,7 +24,7 @@ const CLI = fileURLToPath(new URL('./ledger-audit.mjs', import.meta.url));
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 function fixture(ledgerText) {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-ledger-cli-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-ledger-cli-'));
   mkdirSync(join(dir, '.trust'), { recursive: true });
   writeFileSync(join(dir, '.trust', 'progress.txt'), ledgerText);
   return dir;

@@ -34,7 +34,7 @@ const check = (label, cond, detail = '') => {
 // AC 11 — defaults when installer gets no overrides; single source of truth
 {
   const d = installPlan({ platform: 'win32' });
-  check('default config baked into command', /projects/.test(d.command) && d.command.includes('nadiwerk/trust-no-agent'), d.command);
+  check('default config baked into command', /projects/.test(d.command) && d.command.includes('nadiwerk/trust-layer') && d.command.includes('/main/CHANGELOG.md'), d.command);
   // config default must come from resolveConfig, not a second copy of the rule
   const { resolveConfig } = await import('./update-check.mjs');
   const cfg = resolveConfig({});

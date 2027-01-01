@@ -33,13 +33,13 @@ const check = (label, cond, detail = '') => {
 };
 
 const fixture = () => {
-  const home = mkdtempSync(join(tmpdir(), 'tna-ownership-'));
+  const home = mkdtempSync(join(tmpdir(), 'trust-layer-ownership-'));
   const live = join(home, 'live-project');
   const dead = join(home, 'dead-project');
   const sharedDir = join(home, '.agents', 'skills', 'expect-fail');
-  const runtimeFile = join(home, '.tna', 'plugin', 'scripts', 'orphan.mjs');
+  const runtimeFile = join(home, '.trust-layer', 'plugin', 'scripts', 'orphan.mjs');
   const devinConfig = join(home, '.config', 'devin', 'config.json');
-  mkdirSync(join(home, '.tna'), { recursive: true });
+  mkdirSync(join(home, '.trust-layer'), { recursive: true });
   mkdirSync(sharedDir, { recursive: true });
   mkdirSync(dirname(runtimeFile), { recursive: true });
   mkdirSync(join(live, '.trust'), { recursive: true });
@@ -59,7 +59,7 @@ const fixture = () => {
       },
     },
   };
-  const registryPath = join(home, '.tna', 'ownership.json');
+  const registryPath = join(home, '.trust-layer', 'ownership.json');
   writeFileSync(registryPath, JSON.stringify(registry, null, 2) + '\n');
   return { home, live, dead, sharedDir, runtimeFile, devinConfig, registryPath, original: readFileSync(registryPath, 'utf8') };
 };

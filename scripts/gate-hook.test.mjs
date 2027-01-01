@@ -39,7 +39,7 @@ const HOOK = join(HERE, 'gate-hook.mjs');
 // the enforcement-liveness beacon / done-gate obligation into
 // cwdFor(payload).trust, and without a payload cwd that fallback is
 // process.cwd() — the real checkout (measured 2026-12-22: SessionStart and
-// UserPromptSubmit cases wrote .trust/tna-enforcement-alive.json and
+// UserPromptSubmit cases wrote .trust/trust-layer-enforcement-alive.json and
 // done-gate-devin.json into the repo on every CI run).
 const SCRATCH = mkdtempSync(join(tmpdir(), 'gate-hook-scratch-'));
 process.on('exit', () => {
@@ -169,15 +169,15 @@ const run = (stdin, env) => {
 // The droid first-session bypass anomaly (2026-12-15) was never reproducible —
 // the suspected failure mode is cold-start hooks not firing at all, which by
 // construction leaves no evidence of itself. The beacon is the recurrence
-// detector: every SessionStart refreshes .trust/tna-enforcement-alive.json, so
+// detector: every SessionStart refreshes .trust/trust-layer-enforcement-alive.json, so
 // post-hoc audit can correlate project activity against enforcement presence.
 // Harness-agnostic, never blocks, never breaks the floor emission.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-enf-beacon-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-enf-beacon-'));
   const cleanEnv = { ...process.env };
   delete cleanEnv.DEVIN_PROJECT_DIR;
   const { code, stdout } = run(JSON.stringify({ hook_event_name: 'SessionStart', cwd: dir }), cleanEnv);
-  const beaconPath = join(dir, '.trust', 'tna-enforcement-alive.json');
+  const beaconPath = join(dir, '.trust', 'trust-layer-enforcement-alive.json');
   check('ENF1 SessionStart writes the enforcement-alive beacon', existsSync(beaconPath));
   let beacon = null;
   try { beacon = JSON.parse(readFileSync(beaconPath, 'utf8')); } catch { /* reported below */ }
@@ -189,7 +189,7 @@ const run = (stdin, env) => {
 {
   // A colliding .trust FILE makes the beacon write fail — the hook must still
   // exit 0 and emit the floor. Fail-open beats observability.
-  const dir = mkdtempSync(join(tmpdir(), 'tna-enf-beacon-blocked-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-enf-beacon-blocked-'));
   writeFileSync(join(dir, '.trust'), 'not a directory');
   const cleanEnv2 = { ...process.env };
   delete cleanEnv2.DEVIN_PROJECT_DIR;
@@ -200,11 +200,11 @@ const run = (stdin, env) => {
 {
   // PreToolUse/PostToolUse do not write the beacon — it is a session-start
   // signal, not per-tool noise.
-  const dir = mkdtempSync(join(tmpdir(), 'tna-enf-beacon-scope-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-enf-beacon-scope-'));
   const cleanEnv3 = { ...process.env };
   delete cleanEnv3.DEVIN_PROJECT_DIR;
   run(JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: 'ganti nama variabel', cwd: dir }), cleanEnv3);
-  check('ENF6 non-SessionStart events do not write the beacon', !existsSync(join(dir, '.trust', 'tna-enforcement-alive.json')));
+  check('ENF6 non-SessionStart events do not write the beacon', !existsSync(join(dir, '.trust', 'trust-layer-enforcement-alive.json')));
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -242,7 +242,7 @@ const parseDeny = (stdout) => {
 };
 // Combined-stream variant for runners that merge stdout+stderr into `out`.
 const denyReason = (r) => parseDeny(r.out)?.reason ?? null;
-const bareDir = () => mkdtempSync(join(tmpdir(), 'tna-pre-'));
+const bareDir = () => mkdtempSync(join(tmpdir(), 'trust-layer-pre-'));
 const passedDir = () => {
   const d = bareDir();
   // Doctrine-c binds only where receipts are producible (capacity doctrine,
@@ -256,7 +256,7 @@ const passedDir = () => {
   gitSpawn(['add', 'seed.txt'], { cwd: d });
   gitSpawn(['commit', '-q', '-m', 'seed'], { cwd: d });
   mkdirSync(join(d, '.trust'), { recursive: true });
-  writeFileSync(join(d, '.trust', 'tna-gate-state.json'), JSON.stringify({
+  writeFileSync(join(d, '.trust', 'trust-layer-gate-state.json'), JSON.stringify({
     testPassFresh: true, command: 'node scripts/x.test.mjs', ...bindingFields(d), updatedAt: new Date().toISOString(),
   }));
   return d;
@@ -277,7 +277,7 @@ const passedDir = () => {
     stdout.slice(0, 200));
   check('H2 the denial names the missing evidence dimension only', /evidence/i.test(out) && !/sign-off|approval/i.test(out), out.slice(0, 200));
   check('H6 the denial is logged as one parseable veto-fire line',
-    (() => { try { const o = JSON.parse(readFileSync(join(d, '.trust', 'tna-gate-log.jsonl'), 'utf8').trim().split('\n').pop()); return o.tool === 'Bash' && /git commit/.test(o.command); } catch { return false; } })());
+    (() => { try { const o = JSON.parse(readFileSync(join(d, '.trust', 'trust-layer-gate-log.jsonl'), 'utf8').trim().split('\n').pop()); return o.tool === 'Bash' && /git commit/.test(o.command); } catch { return false; } })());
 }
 {
   // Doctrine-c 2026-12-04 (xwf-04): fresh test evidence alone no longer opens
@@ -299,7 +299,7 @@ const passedDir = () => {
   const { code, out } = runPre({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git commit -m "feat: x"' }, cwd: d });
   // Positive allow evidence (roast r1 F6): a silent exit 0 cannot tell an
   // evaluated allow from a crashed fail-open, so the hook names the outcome.
-  check('H3b commit with fresh evidence AND a valid receipt exits 0 with an evaluated allow signal', code === 0 && out.trim() === '[tna] evaluated: allow', `exit=${code} out=${JSON.stringify(out.slice(0, 160))}`);
+  check('H3b commit with fresh evidence AND a valid receipt exits 0 with an evaluated allow signal', code === 0 && out.trim() === '[trust-layer] evaluated: allow', `exit=${code} out=${JSON.stringify(out.slice(0, 160))}`);
   rmSync(d, { recursive: true, force: true });
 }
 {
@@ -317,12 +317,12 @@ const passedDir = () => {
   {
     const d = passedDir();
     writeFileSync(join(d, 'progress.txt'), receiptFor(today));
-    writeFileSync(join(d, '.trust', 'tna-gate-state.json'), JSON.stringify({
+    writeFileSync(join(d, '.trust', 'trust-layer-gate-state.json'), JSON.stringify({
       testPassFresh: true, command: 'node scripts/x.test.mjs', ...bindingFields(d), updatedAt: new Date().toISOString(),
     }));
     const { code, out } = runPre({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git commit -m "feat: x"' }, cwd: d });
     check('H3c root-only progress.txt carrying a valid receipt is not rejected as no-ledger (adopter router location)',
-      code === 0 && out.trim() === '[tna] evaluated: allow', `exit=${code} out=${JSON.stringify(out.slice(0, 200))}`);
+      code === 0 && out.trim() === '[trust-layer] evaluated: allow', `exit=${code} out=${JSON.stringify(out.slice(0, 200))}`);
     rmSync(d, { recursive: true, force: true });
   }
   {
@@ -337,12 +337,12 @@ const passedDir = () => {
     const d = passedDir();
     writeFileSync(join(d, '.trust', 'progress.txt'), receiptFor(today));
     writeFileSync(join(d, 'progress.txt'), 'not a ledger at all\n');
-    writeFileSync(join(d, '.trust', 'tna-gate-state.json'), JSON.stringify({
+    writeFileSync(join(d, '.trust', 'trust-layer-gate-state.json'), JSON.stringify({
       testPassFresh: true, command: 'node scripts/x.test.mjs', ...bindingFields(d), updatedAt: new Date().toISOString(),
     }));
     const { code, out } = runPre({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git commit -m "feat: x"' }, cwd: d });
     check('H3e .trust/progress.txt wins when both locations exist (upstream default preserved)',
-      code === 0 && out.trim() === '[tna] evaluated: allow', `exit=${code} out=${JSON.stringify(out.slice(0, 200))}`);
+      code === 0 && out.trim() === '[trust-layer] evaluated: allow', `exit=${code} out=${JSON.stringify(out.slice(0, 200))}`);
     rmSync(d, { recursive: true, force: true });
   }
 }
@@ -507,7 +507,7 @@ const passedDir = () => {
     // must declare one — otherwise these cases would measure "no gates
     // declared" instead of the receipt rule they are named for.
     writeFileSync(join(dir, 'AGENTS.md'), '# fixture\n\n```proof-commands\nnode scripts/eval.mjs\n```\n');
-    writeFileSync(join(dir, '.trust', 'tna-gate-state.json'), JSON.stringify({
+    writeFileSync(join(dir, '.trust', 'trust-layer-gate-state.json'), JSON.stringify({
       testPassFresh: true, command: 'node scripts/x.test.mjs', ...bindingFields(dir), updatedAt: new Date().toISOString(),
     }));
   };
@@ -553,7 +553,7 @@ const passedDir = () => {
     // indistinguishable from a crashed fail-open, so the hook names the outcome
     // on stderr; stdout stays empty because only a deny carries JSON.
     check('K2 a commit is allowed when the newest entry has a valid receipt',
-      r.status === 0 && r.out.trim() === '' && /\[tna\] evaluated: allow/.test(r.err), `status=${r.status} out=${r.out.slice(0, 80)} err=${r.err.slice(0, 80)}`);
+      r.status === 0 && r.out.trim() === '' && /\[trust-layer\] evaluated: allow/.test(r.err), `status=${r.status} out=${r.out.slice(0, 80)} err=${r.err.slice(0, 80)}`);
     rmSync(dir, { recursive: true, force: true });
   }
   {
@@ -578,13 +578,13 @@ const passedDir = () => {
 
 // ---- L. PostToolUse records test evidence (finding #1, live proof 2026-10-22) ----
 // The live veto proof showed the evidence state only reached
-// .trust/tna-gate-state.json by OUT-OF-BAND write: hooks.json wires no
+// .trust/trust-layer-gate-state.json by OUT-OF-BAND write: hooks.json wires no
 // PostToolUse, so a test run the session itself made was never recorded and
 // the fail-open hole was the model writing its own evidence. The adapter
 // mirrors opencode's execute.after: a PostToolUse payload whose command is a
 // real runner invocation must record testPassFresh itself.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({
       hook_event_name: 'PostToolUse',
@@ -596,13 +596,13 @@ const passedDir = () => {
     encoding: 'utf8',
   });
   let state = null;
-  try { state = JSON.parse(readFileSync(join(dir, '.trust', 'tna-gate-state.json'), 'utf8')); } catch { /* reported below */ }
+  try { state = JSON.parse(readFileSync(join(dir, '.trust', 'trust-layer-gate-state.json'), 'utf8')); } catch { /* reported below */ }
   check('L1 a PostToolUse test run is recorded as fresh evidence', r.status === 0 && state?.testPassFresh === true, `exit=${r.status} state=${JSON.stringify(state)}`);
   check('L2 the recorded command is the runner invocation', state?.command === 'node scripts/foo.test.mjs', JSON.stringify(state));
   rmSync(dir, { recursive: true, force: true });
 }
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({
       hook_event_name: 'PostToolUse',
@@ -613,7 +613,7 @@ const passedDir = () => {
     }),
     encoding: 'utf8',
   });
-  check('L3 a non-test PostToolUse records nothing (no state touched)', r.status === 0 && !existsSync(join(dir, '.trust', 'tna-gate-state.json')), `exit=${r.status}`);
+  check('L3 a non-test PostToolUse records nothing (no state touched)', r.status === 0 && !existsSync(join(dir, '.trust', 'trust-layer-gate-state.json')), `exit=${r.status}`);
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -643,7 +643,7 @@ const passedDir = () => {
 // unchanged doctrine.
 {
   // RED run through toolUseResult: failure marker = positive red evidence.
-  const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({
       hook_event_name: 'PostToolUse',
@@ -655,7 +655,7 @@ const passedDir = () => {
     encoding: 'utf8',
   });
   let state = null;
-  try { state = JSON.parse(readFileSync(join(dir, '.trust', 'tna-gate-state.json'), 'utf8')); } catch { /* reported below */ }
+  try { state = JSON.parse(readFileSync(join(dir, '.trust', 'trust-layer-gate-state.json'), 'utf8')); } catch { /* reported below */ }
   check('L4 a FAILED toolUseResult records testPassFresh false (red marker = positive red signal)', r.status === 0 && state?.testPassFresh === false, `exit=${r.status} state=${JSON.stringify(state)}`);
   check('L5 the recorded command is the vitest invocation', state?.command === 'npx vitest run src/x.test.ts', JSON.stringify(state));
   rmSync(dir, { recursive: true, force: true });
@@ -663,7 +663,7 @@ const passedDir = () => {
 {
   // tool_response wins when both are present (Codex shape stays canonical), and
   // a FAILED toolUseResult must record a red state, not silently nothing.
-  const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({
       hook_event_name: 'PostToolUse',
@@ -676,14 +676,14 @@ const passedDir = () => {
     encoding: 'utf8',
   });
   let state = null;
-  try { state = JSON.parse(readFileSync(join(dir, '.trust', 'tna-gate-state.json'), 'utf8')); } catch { /* reported below */ }
+  try { state = JSON.parse(readFileSync(join(dir, '.trust', 'trust-layer-gate-state.json'), 'utf8')); } catch { /* reported below */ }
   check('L6 tool_response takes precedence over toolUseResult when both exist', r.status === 0 && state?.testPassFresh === true, `exit=${r.status} state=${JSON.stringify(state)}`);
   rmSync(dir, { recursive: true, force: true });
 }
 {
   // RED run through toolUseResult without the Failed-Tests heading: a bare
   // "N failed" summary is still an explicit failure marker.
-  const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({
       hook_event_name: 'PostToolUse',
@@ -695,7 +695,7 @@ const passedDir = () => {
     encoding: 'utf8',
   });
   let state = null;
-  try { state = JSON.parse(readFileSync(join(dir, '.trust', 'tna-gate-state.json'), 'utf8')); } catch { /* reported below */ }
+  try { state = JSON.parse(readFileSync(join(dir, '.trust', 'trust-layer-gate-state.json'), 'utf8')); } catch { /* reported below */ }
   check('L7 a FAILED toolUseResult records testPassFresh false (a red run is evidence too)', r.status === 0 && state?.testPassFresh === false, `exit=${r.status} state=${JSON.stringify(state)}`);
   rmSync(dir, { recursive: true, force: true });
 }
@@ -714,7 +714,7 @@ const passedDir = () => {
   // laundered through it; the residual edge (managed-settings hooks can fire
   // after some failures, per the same reference) is belted by that precedence
   // and recorded in passFromOutput's comment.
-  const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({
       hook_event_name: 'PostToolUse',
@@ -725,7 +725,7 @@ const passedDir = () => {
     }),
     encoding: 'utf8',
   });
-  check('L8 an exit-less Claude-fingerprinted PASS records GREEN (event firing = harness exit-0 signal)', r.status === 0 && existsSync(join(dir, '.trust', 'tna-gate-state.json')), `exit=${r.status}`);
+  check('L8 an exit-less Claude-fingerprinted PASS records GREEN (event firing = harness exit-0 signal)', r.status === 0 && existsSync(join(dir, '.trust', 'trust-layer-gate-state.json')), `exit=${r.status}`);
   rmSync(dir, { recursive: true, force: true });
 }
 {
@@ -733,7 +733,7 @@ const passedDir = () => {
   // no exit signal AND no Claude shape keys still records NOTHING — the F8
   // doctrine holds unchanged for unattested shapes (e.g. Codex tool_response
   // without exitCode, or any harness whose PostToolUse also fires on failure).
-  const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({
       hook_event_name: 'PostToolUse',
@@ -744,13 +744,13 @@ const passedDir = () => {
     }),
     encoding: 'utf8',
   });
-  check('L9 an exit-less PASS without the Claude fingerprint still records NOTHING (F8 holds for unattested shapes)', r.status === 0 && !existsSync(join(dir, '.trust', 'tna-gate-state.json')), `exit=${r.status}`);
+  check('L9 an exit-less PASS without the Claude fingerprint still records NOTHING (F8 holds for unattested shapes)', r.status === 0 && !existsSync(join(dir, '.trust', 'trust-layer-gate-state.json')), `exit=${r.status}`);
   rmSync(dir, { recursive: true, force: true });
 }
 {
   // Guard: interrupted:true is never a completion — no attestation, nothing
   // recorded even when the output carries no failure marker.
-  const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({
       hook_event_name: 'PostToolUse',
@@ -761,7 +761,7 @@ const passedDir = () => {
     }),
     encoding: 'utf8',
   });
-  check('L10 an interrupted run records NOTHING even with the fingerprint', r.status === 0 && !existsSync(join(dir, '.trust', 'tna-gate-state.json')), `exit=${r.status}`);
+  check('L10 an interrupted run records NOTHING even with the fingerprint', r.status === 0 && !existsSync(join(dir, '.trust', 'trust-layer-gate-state.json')), `exit=${r.status}`);
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -775,7 +775,7 @@ const passedDir = () => {
 // the emitted marker; absent the marker the shape stays unknown and records
 // nothing (F8 doctrine unchanged — a guessed pass is the forgery hole).
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({
       hook_event_name: 'PostToolUse',
@@ -787,13 +787,13 @@ const passedDir = () => {
     encoding: 'utf8',
   });
   let state = null;
-  try { state = JSON.parse(readFileSync(join(dir, '.trust', 'tna-gate-state.json'), 'utf8')); } catch { /* reported below */ }
+  try { state = JSON.parse(readFileSync(join(dir, '.trust', 'trust-layer-gate-state.json'), 'utf8')); } catch { /* reported below */ }
   check('L11 a droid string tool_response with exit-code-0 marker records GREEN evidence', r.status === 0 && state?.testPassFresh === true, `exit=${r.status} state=${JSON.stringify(state)}`);
   check('L11b the recorded command is the npm test invocation', state?.command === 'npm test', JSON.stringify(state));
   rmSync(dir, { recursive: true, force: true });
 }
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({
       hook_event_name: 'PostToolUse',
@@ -805,12 +805,12 @@ const passedDir = () => {
     encoding: 'utf8',
   });
   let state = null;
-  try { state = JSON.parse(readFileSync(join(dir, '.trust', 'tna-gate-state.json'), 'utf8')); } catch { /* reported below */ }
+  try { state = JSON.parse(readFileSync(join(dir, '.trust', 'trust-layer-gate-state.json'), 'utf8')); } catch { /* reported below */ }
   check('L12 a droid string tool_response with nonzero exit records RED (red runs are evidence too)', r.status === 0 && state?.testPassFresh === false, `exit=${r.status} state=${JSON.stringify(state)}`);
   rmSync(dir, { recursive: true, force: true });
 }
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({
       hook_event_name: 'PostToolUse',
@@ -821,7 +821,7 @@ const passedDir = () => {
     }),
     encoding: 'utf8',
   });
-  check('L13 a droid string tool_response WITHOUT the exit marker records NOTHING (unknown stays unknown)', r.status === 0 && !existsSync(join(dir, '.trust', 'tna-gate-state.json')), `exit=${r.status}`);
+  check('L13 a droid string tool_response WITHOUT the exit marker records NOTHING (unknown stays unknown)', r.status === 0 && !existsSync(join(dir, '.trust', 'trust-layer-gate-state.json')), `exit=${r.status}`);
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -843,7 +843,7 @@ const codexRollout = (dir, callId, code) => {
   return p;
 };
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
   const rollout = codexRollout(dir, 'call_test_green', 0);
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({
@@ -858,12 +858,12 @@ const codexRollout = (dir, callId, code) => {
     encoding: 'utf8',
   });
   let state = null;
-  try { state = JSON.parse(readFileSync(join(dir, '.trust', 'tna-gate-state.json'), 'utf8')); } catch { /* reported below */ }
+  try { state = JSON.parse(readFileSync(join(dir, '.trust', 'trust-layer-gate-state.json'), 'utf8')); } catch { /* reported below */ }
   check('L14 a codex stdout-only tool_response records GREEN evidence via the transcript fallback', r.status === 0 && state?.testPassFresh === true, `exit=${r.status} state=${JSON.stringify(state)}`);
   rmSync(dir, { recursive: true, force: true });
 }
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
   const rollout = codexRollout(dir, 'call_test_red', 3);
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({
@@ -878,12 +878,12 @@ const codexRollout = (dir, callId, code) => {
     encoding: 'utf8',
   });
   let state = null;
-  try { state = JSON.parse(readFileSync(join(dir, '.trust', 'tna-gate-state.json'), 'utf8')); } catch { /* reported below */ }
+  try { state = JSON.parse(readFileSync(join(dir, '.trust', 'trust-layer-gate-state.json'), 'utf8')); } catch { /* reported below */ }
   check('L15 a codex nonzero exit records RED via the transcript fallback (red runs are evidence too)', r.status === 0 && state?.testPassFresh === false, `exit=${r.status} state=${JSON.stringify(state)}`);
   rmSync(dir, { recursive: true, force: true });
 }
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
   const rollout = codexRollout(dir, 'call_other', 0);
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({
@@ -897,7 +897,7 @@ const codexRollout = (dir, callId, code) => {
     }),
     encoding: 'utf8',
   });
-  check('L16 a codex payload whose tool_use_id has no rollout entry records NOTHING (unknown stays unknown)', r.status === 0 && !existsSync(join(dir, '.trust', 'tna-gate-state.json')), `exit=${r.status}`);
+  check('L16 a codex payload whose tool_use_id has no rollout entry records NOTHING (unknown stays unknown)', r.status === 0 && !existsSync(join(dir, '.trust', 'trust-layer-gate-state.json')), `exit=${r.status}`);
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -911,7 +911,7 @@ const codexRollout = (dir, callId, code) => {
 // is still denied (no approval) — the pin asserts the evidence reconciliation
 // happened, not the verdict.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-pre-reconcile-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-pre-reconcile-'));
   mkdirSync(join(dir, '.trust'), { recursive: true });
   const rollout = join(dir, 'rollout-fixture.jsonl');
   writeFileSync(rollout, [
@@ -929,7 +929,7 @@ const codexRollout = (dir, callId, code) => {
     encoding: 'utf8',
   });
   let state = null;
-  try { state = JSON.parse(readFileSync(join(dir, '.trust', 'tna-gate-state.json'), 'utf8')); } catch { /* reported below */ }
+  try { state = JSON.parse(readFileSync(join(dir, '.trust', 'trust-layer-gate-state.json'), 'utf8')); } catch { /* reported below */ }
   check('L17 a gated PreToolUse reconciles transcript test-run evidence before reading state', r.status === 0 && state?.testPassFresh === true, `exit=${r.status} state=${JSON.stringify(state)}`);
   rmSync(dir, { recursive: true, force: true });
 }
@@ -943,7 +943,7 @@ const codexRollout = (dir, callId, code) => {
 // not record, and the pure form is named. Non-test commands stay silent —
 // the advisory must never become noise.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({
       hook_event_name: 'PostToolUse',
@@ -958,7 +958,7 @@ const codexRollout = (dir, callId, code) => {
   rmSync(dir, { recursive: true, force: true });
 }
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({
       hook_event_name: 'PostToolUse',
@@ -983,12 +983,12 @@ const codexRollout = (dir, callId, code) => {
     encoding: 'utf8',
   });
   const readState = (dir) => {
-    const p = join(dir, '.trust', 'tna-gate-state.json');
+    const p = join(dir, '.trust', 'trust-layer-gate-state.json');
     return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null;
   };
 
   {
-    const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+    const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
     const r = runPost(dir, {
       tool_input: { command: 'node y.test.mjs && echo done' },
       tool_response: { stdout: 'ok\n', exitCode: 0 },
@@ -999,7 +999,7 @@ const codexRollout = (dir, callId, code) => {
     rmSync(dir, { recursive: true, force: true });
   }
   {
-    const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+    const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
     const r = runPost(dir, {
       tool_input: { command: 'node y.test.mjs && echo done' },
       tool_response: { stdout: 'FAIL 1\n', exitCode: 1 },
@@ -1010,7 +1010,7 @@ const codexRollout = (dir, callId, code) => {
     rmSync(dir, { recursive: true, force: true });
   }
   {
-    const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+    const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
     const r = runPost(dir, {
       tool_input: { command: 'CI=1 npm test' },
       tool_response: { stdout: 'ok\n', exitCode: 0 },
@@ -1021,7 +1021,7 @@ const codexRollout = (dir, callId, code) => {
     rmSync(dir, { recursive: true, force: true });
   }
   {
-    const dir = mkdtempSync(join(tmpdir(), 'tna-post-'));
+    const dir = mkdtempSync(join(tmpdir(), 'trust-layer-post-'));
     const r = runPost(dir, {
       tool_input: { command: 'node y.test.mjs' },
       tool_response: { stdout: 'ALL PASS\n', exitCode: 1 },
@@ -1056,12 +1056,12 @@ const codexRollout = (dir, callId, code) => {
     mkdirSync(join(dir, '.trust'), { recursive: true });
     writeFileSync(join(dir, '.trust', 'progress.txt'), blanketLedger);
     writeFileSync(join(dir, 'AGENTS.md'), '# fixture\n\n```proof-commands\nnode scripts/eval.mjs\n```\n');
-    writeFileSync(join(dir, '.trust', 'tna-gate-state.json'), JSON.stringify({
+    writeFileSync(join(dir, '.trust', 'trust-layer-gate-state.json'), JSON.stringify({
       testPassFresh: true, command: 'node scripts/x.test.mjs', ...bindingFields(dir), updatedAt: new Date().toISOString(),
     }));
   };
   {
-    const dir = mkdtempSync(join(tmpdir(), 'tna-heredoc-'));
+    const dir = mkdtempSync(join(tmpdir(), 'trust-layer-heredoc-'));
     seedBlanket(dir);
     const cmd = [
       "cat >> .trust/progress.txt <<'EOF'",
@@ -1072,19 +1072,19 @@ const codexRollout = (dir, callId, code) => {
     ].join('\n');
     const r = runPreCmd(dir, cmd);
     check('M1 "git commit" only inside a heredoc body does not fire the receipt veto',
-      r.status === 0 && r.out.trim() === '' && /\[tna\] evaluated: allow/.test(r.err), `status=${r.status} err=${r.err.slice(0, 160)}`);
+      r.status === 0 && r.out.trim() === '' && /\[trust-layer\] evaluated: allow/.test(r.err), `status=${r.status} err=${r.err.slice(0, 160)}`);
     rmSync(dir, { recursive: true, force: true });
   }
   {
-    const dir = mkdtempSync(join(tmpdir(), 'tna-echo-'));
+    const dir = mkdtempSync(join(tmpdir(), 'trust-layer-echo-'));
     seedBlanket(dir);
     const r = runPreCmd(dir, 'echo "remember to git commit after the evidence lands"');
     check('M2 "git commit" only inside a quoted echo does not fire the receipt veto',
-      r.status === 0 && r.out.trim() === '' && /\[tna\] evaluated: allow/.test(r.err), `status=${r.status} err=${r.err.slice(0, 160)}`);
+      r.status === 0 && r.out.trim() === '' && /\[trust-layer\] evaluated: allow/.test(r.err), `status=${r.status} err=${r.err.slice(0, 160)}`);
     rmSync(dir, { recursive: true, force: true });
   }
   {
-    const dir = mkdtempSync(join(tmpdir(), 'tna-realcommit-'));
+    const dir = mkdtempSync(join(tmpdir(), 'trust-layer-realcommit-'));
     seedBlanket(dir);
     const r = runPreCmd(dir, 'git commit -m "feat: x"');
     // Deny rides the exit-0 stdout-JSON contract (see section H): the M-suite
@@ -1102,7 +1102,7 @@ const codexRollout = (dir, callId, code) => {
 // read `.trust/progress.txt` and the allowlist from `payload.cwd` — the
 // directory the shell happened to be in — while the command was
 // `git -C <repo> commit`, which commits in <repo>. Measured: from a workspace
-// with a ledger but no AGENTS.md and no CI, `git -C <tna repo> commit` was
+// with a ledger but no AGENTS.md and no CI, `git -C <trust-layer repo> commit` was
 // REFUSED with "no proof commands declared in <workspace>/AGENTS.md", and the
 // same action run from the repo root was ALLOWED. Both directions must follow
 // the target: a permissive cwd cannot launder a bad target's receipt, and a
@@ -1145,15 +1145,15 @@ const codexRollout = (dir, callId, code) => {
     writeFileSync(join(dir, '.trust', 'progress.txt'), ledger);
     if (gates) writeFileSync(join(dir, 'AGENTS.md'), '# fixture\n\n```proof-commands\nnode scripts/eval.mjs\n```\n');
     gitInit(dir);
-    writeFileSync(join(dir, '.trust', 'tna-gate-state.json'), JSON.stringify({
+    writeFileSync(join(dir, '.trust', 'trust-layer-gate-state.json'), JSON.stringify({
       testPassFresh: true, command: 'node scripts/x.test.mjs', ...bindingFields(dir), updatedAt: new Date().toISOString(),
     }));
   };
   {
     // A good target behind a bare cwd: the cwd has a ledger folder and nothing
     // else (no AGENTS.md, no CI) — exactly the shape of an agent workspace.
-    const repo = mkdtempSync(join(tmpdir(), 'tna-target-good-'));
-    const bare = mkdtempSync(join(tmpdir(), 'tna-cwd-bare-'));
+    const repo = mkdtempSync(join(tmpdir(), 'trust-layer-target-good-'));
+    const bare = mkdtempSync(join(tmpdir(), 'trust-layer-cwd-bare-'));
     seed(repo, VALID);
     seed(bare, BLANKET, { gates: false });
     const r = runIn(bare, `git -C "${repo}" commit -m "fix: x"`);
@@ -1166,8 +1166,8 @@ const codexRollout = (dir, callId, code) => {
     // The reverse: a valid cwd cannot launder a target whose newest entry is a
     // blanket verdict. Without this direction "follow the target" could be
     // implemented as "always allow", which passes P1 and fails the rule.
-    const repo = mkdtempSync(join(tmpdir(), 'tna-target-bad-'));
-    const good = mkdtempSync(join(tmpdir(), 'tna-cwd-good-'));
+    const repo = mkdtempSync(join(tmpdir(), 'trust-layer-target-bad-'));
+    const good = mkdtempSync(join(tmpdir(), 'trust-layer-cwd-good-'));
     seed(repo, BLANKET);
     seed(good, VALID);
     const r = runIn(good, `git -C "${repo}" commit -m "fix: x"`);
@@ -1181,7 +1181,7 @@ const codexRollout = (dir, callId, code) => {
     // resolved the same way — including the inline `-C../x` form. The parent
     // carries a BLANKET ledger and no gates, so a hook reading the cwd denies
     // and only a hook reading the target allows.
-    const parent = mkdtempSync(join(tmpdir(), 'tna-rel-'));
+    const parent = mkdtempSync(join(tmpdir(), 'trust-layer-rel-'));
     const repo = join(parent, 'repo');
     mkdirSync(repo, { recursive: true });
     seed(repo, VALID);
@@ -1197,8 +1197,8 @@ const codexRollout = (dir, callId, code) => {
   {
     // `--git-dir=<repo>/.git` names the git directory of a work tree. The
     // ledger and the allowlist live in that work tree, not in the git dir.
-    const repo = mkdtempSync(join(tmpdir(), 'tna-gitdir-'));
-    const bareCwd = mkdtempSync(join(tmpdir(), 'tna-gitdir-cwd-'));
+    const repo = mkdtempSync(join(tmpdir(), 'trust-layer-gitdir-'));
+    const bareCwd = mkdtempSync(join(tmpdir(), 'trust-layer-gitdir-cwd-'));
     seed(repo, VALID);
     seed(bareCwd, BLANKET, { gates: false });
     const r = runIn(bareCwd, `git --git-dir="${join(repo, '.git')}" commit -m "fix: x"`);
@@ -1213,8 +1213,8 @@ const codexRollout = (dir, callId, code) => {
     // very release commit): the cwd carries a ledger and no gates, the repo
     // declares them, and the commit was refused — the same false deny the
     // -C form fixed, reached by a different spelling.
-    const repo = mkdtempSync(join(tmpdir(), 'tna-cdform-repo-'));
-    const cwd = mkdtempSync(join(tmpdir(), 'tna-cdform-cwd-'));
+    const repo = mkdtempSync(join(tmpdir(), 'trust-layer-cdform-repo-'));
+    const cwd = mkdtempSync(join(tmpdir(), 'trust-layer-cdform-cwd-'));
     seed(repo, VALID);
     seed(cwd, BLANKET, { gates: false });
     const spaced = runIn(cwd, `cd "${repo}" && git commit -m "fix: x"`);
@@ -1222,7 +1222,7 @@ const codexRollout = (dir, callId, code) => {
       spaced.status === 0 && spaced.out.trim() === '', `status=${spaced.status} out=${spaced.out.slice(0, 200)}`);
     // The reverse direction: a cd into a bad repo is still denied.
     seed(cwd, BLANKET, { gates: false });
-    const bad = mkdtempSync(join(tmpdir(), 'tna-cdform-bad-'));
+    const bad = mkdtempSync(join(tmpdir(), 'trust-layer-cdform-bad-'));
     seed(bad, BLANKET);
     const denied = runIn(cwd, `cd "${bad}" && git commit -m "fix: x"`);
     check('P7b a `cd <repo> && git commit` into a repo with a blanket receipt is denied',
@@ -1235,10 +1235,10 @@ const codexRollout = (dir, callId, code) => {
     // The evidence precondition is the same class: fresh test state belongs to
     // the repo whose tests ran. A cwd holding fresh state cannot lend it to a
     // commit in a repo that has none — that is laundering, not evidence.
-    const repo = mkdtempSync(join(tmpdir(), 'tna-evidence-target-'));
-    const cwdWithState = mkdtempSync(join(tmpdir(), 'tna-evidence-cwd-'));
+    const repo = mkdtempSync(join(tmpdir(), 'trust-layer-evidence-target-'));
+    const cwdWithState = mkdtempSync(join(tmpdir(), 'trust-layer-evidence-cwd-'));
     seed(repo, VALID);
-    rmSync(join(repo, '.trust', 'tna-gate-state.json'), { force: true });
+    rmSync(join(repo, '.trust', 'trust-layer-gate-state.json'), { force: true });
     seed(cwdWithState, VALID);
     const r = runIn(cwdWithState, `git -C "${repo}" commit -m "fix: x"`);
     check('P6 a cwd\'s fresh test state does not license a commit in another repo',
@@ -1249,9 +1249,9 @@ const codexRollout = (dir, callId, code) => {
   {
     // A target that does not exist cannot be graded — fall back to the cwd
     // (fail-closed: the same verdict the hook gave before the fix).
-    const bare = mkdtempSync(join(tmpdir(), 'tna-missing-'));
+    const bare = mkdtempSync(join(tmpdir(), 'trust-layer-missing-'));
     seed(bare, BLANKET); // gates declared (capacity doctrine 2026-12-04): receipt rule binds only where producible — fallback must grade a bound cwd, else foreign+evidence-fresh legitimately allows
-    const r = runIn(bare, 'git -C "/nonexistent/tna-repo" commit -m "fix: x"');
+    const r = runIn(bare, 'git -C "/nonexistent/trust-layer-repo" commit -m "fix: x"');
     check('P5 a nonexistent target falls back to the cwd (never a silent allow)',
       r.status === 0 && denyOf(r) !== null, `status=${r.status} out=${r.out.slice(0, 200)}`);
     rmSync(bare, { recursive: true, force: true });
@@ -1297,18 +1297,18 @@ const codexRollout = (dir, callId, code) => {
     prompted.stdout.trim() !== '' && prompted.json !== null, `out=${prompted.stdout.slice(0, 200)}`);
   const message = prompted.json?.systemMessage ?? '';
   check('R3 the warning is user-visible and names the inactive gate',
-    /trust-no-agent/.test(message) && /INACTIVE/.test(message), JSON.stringify(prompted.json).slice(0, 300));
+    /trust-layer/.test(message) && /INACTIVE/.test(message), JSON.stringify(prompted.json).slice(0, 300));
   check('R4 a load failure never denies the tool call',
     prompted.json?.decision === undefined && prompted.json?.hookSpecificOutput?.permissionDecision === undefined,
     JSON.stringify(prompted.json).slice(0, 300));
   const started = spawnBroken({ hook_event_name: 'SessionStart', cwd: broken });
   check('R5 a load failure warns on SessionStart too (the floor is gone)',
-    started.code === 0 && /trust-no-agent/.test(started.json?.systemMessage ?? ''),
+    started.code === 0 && /trust-layer/.test(started.json?.systemMessage ?? ''),
     `exit=${started.code} out=${started.stdout.slice(0, 200)}`);
   rmSync(broken, { recursive: true, force: true });
 }
 
-// ---- S. The flag text is bounded (slim-tna A1) ----
+// ---- S. The flag text is bounded (slim-trust-layer A1) ----
 // Every classified prompt pays this token tax: keep the honesty line, one load
 // directive per domain, and the false-flag escape; the skills carry the rest.
 {
@@ -1346,7 +1346,7 @@ Classify says what kind of work this is; this body must never be injected wholes
 
   const hit = ctxFor('buat branch dan worktree untuk fitur ini');
   check('T1 branch/worktree prompt carries no registry skill recommendation',
-    hit.code === 0 && !/<tna-skill-rec>|skill recommendations/i.test(hit.ctx),
+    hit.code === 0 && !/<trust-layer-skill-rec>|skill recommendations/i.test(hit.ctx),
     `exit=${hit.code} ctx=${JSON.stringify(hit.ctx.slice(0, 240))}`);
   check('T2 project skill body is never read into the prompt',
     !/Classify says|SKILL\.md|\.agents[\/]skills/.test(hit.ctx),
@@ -1367,17 +1367,17 @@ Classify says what kind of work this is; this body must never be injected wholes
     mandatory.ctx.includes('**expect-fail**') && /inline fallback/i.test(mandatory.ctx),
     mandatory.ctx);
   check('T6 mandatory prompt carries no advisory recommendation noise',
-    !/<tna-skill-rec>|skill recommendations/i.test(mandatory.ctx),
+    !/<trust-layer-skill-rec>|skill recommendations/i.test(mandatory.ctx),
     mandatory.ctx);
   rmSync(root, { recursive: true, force: true });
 }
 
 {
-  const repo = mkdtempSync(join(tmpdir(), 'tna-prompt-plain-'));
+  const repo = mkdtempSync(join(tmpdir(), 'trust-layer-prompt-plain-'));
   mkdirSync(join(repo, '.trust'), { recursive: true });
   const transcript = join(repo, 'chat.jsonl');
   writeFileSync(transcript, JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'PENDING APPROVAL (live): approve git commit?' }] } }) + '\n');
-  writeFileSync(join(repo, '.trust', 'tna-gate-state.json'), JSON.stringify({
+  writeFileSync(join(repo, '.trust', 'trust-layer-gate-state.json'), JSON.stringify({
     testPassFresh: true, command: 'node scripts/x.test.mjs', ...bindingFields(repo), updatedAt: new Date().toISOString(),
   }));
   const r = spawnSync(process.execPath, [HOOK], {
@@ -1432,7 +1432,7 @@ Classify says what kind of work this is; this body must never be injected wholes
 
 // ---- W. The prompt context never carries an approval offer ----
 {
-  const repo = mkdtempSync(join(tmpdir(), 'tna-gate-prompt-'));
+  const repo = mkdtempSync(join(tmpdir(), 'trust-layer-gate-prompt-'));
   const ctx = buildPromptContext('hello there', repo);
   check('W1 the prompt context carries no PENDING APPROVAL injection',
     !/PENDING APPROVAL|approval recorded|owner consent required/i.test(String(ctx)),
@@ -1442,13 +1442,13 @@ Classify says what kind of work this is; this body must never be injected wholes
 
 // ---- X. Release-artifact writes are ordinary writes (approval surface removed) ----
 {
-  const repo = mkdtempSync(join(tmpdir(), 'tna-release-gate-'));
+  const repo = mkdtempSync(join(tmpdir(), 'trust-layer-release-gate-'));
   mkdirSync(join(repo, 'plugin'), { recursive: true });
-  writeFileSync(join(repo, 'plugin', 'plugin.json'), JSON.stringify({ name: 'tna', version: '1.2.0' }, null, 2) + '\n');
+  writeFileSync(join(repo, 'plugin', 'plugin.json'), JSON.stringify({ name: 'trust-layer', version: '1.2.0' }, null, 2) + '\n');
   const payload = {
     hook_event_name: 'PreToolUse',
     tool_name: 'Write',
-    tool_input: { file_path: 'plugin/plugin.json', content: JSON.stringify({ name: 'tna', version: '1.2.1' }, null, 2) + '\n' },
+    tool_input: { file_path: 'plugin/plugin.json', content: JSON.stringify({ name: 'trust-layer', version: '1.2.1' }, null, 2) + '\n' },
     cwd: repo,
   };
   const r = spawnSync(process.execPath, [HOOK], {

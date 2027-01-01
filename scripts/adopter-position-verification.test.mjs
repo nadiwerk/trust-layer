@@ -6,7 +6,7 @@
  * construction — every fixture inspects through a repo-resident module where
  * canonicalPluginRoot trivially resolves, while real adopters inspect through
  * positions where no canonical payload exists beside the inspector: the bare
- * user-level runtime copy at ~/.tna/plugin/scripts (devin-position), or the
+ * user-level runtime copy at ~/.trust-layer/plugin/scripts (devin-position), or the
  * plugin payload itself where the inspector IS the installed tree and the
  * self-referential guard correctly fires. Result in the wild, measured on the
  * owner machine: claude verifies only from positions no adopter occupies, and
@@ -295,7 +295,7 @@ if (args[0] === '--version' || args[0] === '-v') {
 // one install through the nested canonical entrypoint, then inspection from the
 // user-runtime position the install itself creates.
 {
-  const tmp = mkdtempSync(join(tmpdir(), 'tna-adpos-'));
+  const tmp = mkdtempSync(join(tmpdir(), 'trust-layer-adpos-'));
   const home = join(tmp, 'home');
   const proj = join(tmp, 'proj');
   mkdirSync(home, { recursive: true });
@@ -307,13 +307,13 @@ if (args[0] === '--version' || args[0] === '-v') {
   // a STALE plugin install delivered through the public marketplace channel —
   // same version directory as canonical (the dev tree is pre-release, so the
   // version number cannot distinguish them) but bytes that have drifted behind
-  // the dev tree, registered as trust-no-agent@trust-no-agent and enabled.
+  // the dev tree, registered as trust-layer@trust-layer and enabled.
   // The installer pass under test must converge this to currency — uninstall
   // the stale entry, synthesize the local marketplace, install through the CLI
   // — never leave the drift in place, never double-install.
   {
     const version = JSON.parse(readFileSync(join(ROOT, 'plugin', 'plugin.json'), 'utf8')).version;
-    const stalePath = join(home, '.claude', 'plugins', 'cache', 'trust-no-agent', 'trust-no-agent', version);
+    const stalePath = join(home, '.claude', 'plugins', 'cache', 'trust-layer', 'trust-layer', version);
     cpSync(join(ROOT, 'plugin'), stalePath, { recursive: true });
     // The measured owner-machine drift shape: files the dev tree carries are
     // absent (byte-verification.mjs did not exist at 1.1.3) and files both
@@ -324,30 +324,30 @@ if (args[0] === '--version' || args[0] === '-v') {
     writeFileSync(join(home, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({
       version: 2,
       plugins: {
-        'trust-no-agent@trust-no-agent': [{ scope: 'user', installPath: stalePath, version }],
+        'trust-layer@trust-layer': [{ scope: 'user', installPath: stalePath, version }],
       },
     }, null, 2) + '\n');
     writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({
       theme: 'adopter-owned',
-      enabledPlugins: { 'trust-no-agent@trust-no-agent': true },
+      enabledPlugins: { 'trust-layer@trust-layer': true },
     }, null, 2) + '\n');
   }
   installCodexFixture(home);
   // Droid presence, the T06-honest shape: independent evidence a real adopter
-  // machine carries — a .factory dir with non-TNA content of its own — plus the
+  // machine carries — a .factory dir with non-Trust-Layer content of its own — plus the
   // CLI resolvable on PATH (the shim in fixtures, the real binary in the wild).
   mkdirSync(join(home, '.factory'), { recursive: true });
   writeFileSync(join(home, '.factory', 'settings.json'), JSON.stringify({ theme: 'adopter-owned' }) + '\n');
   // The measured owner-machine shape (2026-12-24): a stale registry entry that
   // `marketplace list` does not report, left behind by an earlier install.
-  const staleRegistry = join(home, '.factory', 'plugins', 'known_marketplaces', 'trust-no-agent-stale1234567.json');
+  const staleRegistry = join(home, '.factory', 'plugins', 'known_marketplaces', 'trust-layer-stale1234567.json');
   mkdirSync(join(home, '.factory', 'plugins', 'known_marketplaces'), { recursive: true });
   writeFileSync(staleRegistry, JSON.stringify({ source: join(tmp, 'marketplace-that-moved') }) + '\n');
   const shimBin = join(tmp, 'bin');
   plantDroidShim(shimBin);
   plantClaudeShim(shimBin);
   // Independent opencode presence evidence, the T06-honest shape: a real adopter
-  // has their own non-TNA opencode config — wiring-only presence is circular
+  // has their own non-Trust-Layer opencode config — wiring-only presence is circular
   // residue by design and correctly prints no matrix row at all.
   mkdirSync(join(home, '.config', 'opencode'), { recursive: true });
   writeFileSync(join(home, '.config', 'opencode', 'opencode.json'), JSON.stringify({ theme: 'adopter-owned', model: 'fixture/model' }) + '\n');
@@ -362,7 +362,7 @@ if (args[0] === '--version' || args[0] === '-v') {
 
   check('C1 control install exits 0', install.code === 0, install.out.slice(-300));
 
-  const userRuntimeDoctor = join(home, '.tna', 'plugin', 'scripts', 'doctor.mjs');
+  const userRuntimeDoctor = join(home, '.trust-layer', 'plugin', 'scripts', 'doctor.mjs');
   check('C2 control the user-runtime position carries a doctor copy', existsSync(userRuntimeDoctor));
   const doctor = run(process.execPath, [userRuntimeDoctor], { cwd: proj, home, extraEnv: { PATH: [shimBin, process.env.PATH ?? ''].join(delimiter) } });
   const rows = matrixRows(doctor.out);
@@ -432,20 +432,20 @@ if (args[0] === '--version' || args[0] === '-v') {
     layer.state === 'active', `state=${layer.state} reason=${String(layer.reason || '').slice(0, 160)}`);
 
   // W8 — the single-installation invariant for claude (T-D). Two enabled
-  // trust-no-agent registrations mean every hook fires twice — enforcement
+  // trust-layer registrations mean every hook fires twice — enforcement
   // noise at best, double-consumed one-shot approvals at worst. After the
-  // installer pass converges the machine, exactly ONE trust-no-agent@*
+  // installer pass converges the machine, exactly ONE trust-layer@*
   // registration may exist, it must be the installer-driven local-marketplace
   // one, and the stale public-channel entry must be gone — enablement keys
   // included.
   {
     const registry = JSON.parse(readFileSync(join(home, '.claude', 'plugins', 'installed_plugins.json'), 'utf8'));
-    const ids = Object.keys(registry.plugins ?? {}).filter((k) => k.startsWith('trust-no-agent@'));
+    const ids = Object.keys(registry.plugins ?? {}).filter((k) => k.startsWith('trust-layer@'));
     const settings = JSON.parse(readFileSync(join(home, '.claude', 'settings.json'), 'utf8'));
-    const enabledIds = Object.keys(settings.enabledPlugins ?? {}).filter((k) => k.startsWith('trust-no-agent@'));
+    const enabledIds = Object.keys(settings.enabledPlugins ?? {}).filter((k) => k.startsWith('trust-layer@'));
     check('W8 exactly one claude registration, the installer-driven local one — no stale entry, no double hooks',
-      ids.length === 1 && ids[0] === 'trust-no-agent@trust-no-agent-local'
-        && enabledIds.length === 1 && enabledIds[0] === 'trust-no-agent@trust-no-agent-local',
+      ids.length === 1 && ids[0] === 'trust-layer@trust-layer-local'
+        && enabledIds.length === 1 && enabledIds[0] === 'trust-layer@trust-layer-local',
       `registered=${JSON.stringify(ids)} enabled=${JSON.stringify(enabledIds)}`);
   }
 
@@ -460,7 +460,7 @@ if (args[0] === '--version' || args[0] === '-v') {
     };
     const before = readDroidCache();
     const cacheHook = join(before.registry.entry.installPath, 'hooks', 'hooks.json');
-    const mktHook = join(home, '.tna', 'marketplaces', 'trust-no-agent', 'payload', 'hooks', 'hooks.json');
+    const mktHook = join(home, '.trust-layer', 'marketplaces', 'trust-layer', 'payload', 'hooks', 'hooks.json');
     for (const file of [cacheHook, mktHook]) {
       const doc = JSON.parse(readFileSync(file, 'utf8'));
       doc.PreToolUse = doc.PreToolUse.map((g) => ({ ...g, hooks: (g.hooks ?? []).filter((h) => !/output-trim\.mjs/.test(String(h.command ?? ''))) }));

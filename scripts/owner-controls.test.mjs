@@ -27,7 +27,7 @@ const walk = (dir) => {
     if (st.isDirectory()) walk(p);
     else if (/\.(?:mjs|js|ts|md|json|yml|yaml)$/.test(name) && !/(?:\.test\.|fixtures|CHANGELOG)/.test(p)) {
       for (const line of readFileSync(p, 'utf8').split('\n')) {
-        if (line.includes('TNA-APPROVE') && !/(gone|retired|removed|no longer|no token)/i.test(line)) {
+        if (line.includes('TRUST-LAYER-APPROVE') && !/(gone|retired|removed|no longer|no token)/i.test(line)) {
           hits.push(`${p.slice(root.length + 1)}: ${line.trim().slice(0, 80)}`);
         }
       }
@@ -35,12 +35,12 @@ const walk = (dir) => {
   }
 };
 walk(root);
-check('C1 no shipped file mentions the retired TNA-APPROVE token', hits.length === 0, hits.slice(0, 5).join(', '));
+check('C1 no shipped file mentions the retired TRUST-LAYER-APPROVE token', hits.length === 0, hits.slice(0, 5).join(', '));
 
 // C2 — the approval modules are absent from the shipped runtime surface.
 const removed = ['action-approval.mjs', 'would-deny.mjs', 'release-surface.mjs'];
 const stillShipped = [];
-for (const dir of ['scripts', 'plugin/scripts', '.opencode/plugins/tna-gate']) {
+for (const dir of ['scripts', 'plugin/scripts', '.opencode/plugins/trust-layer-gate']) {
   for (const name of removed) {
     if (existsSync(join(root, dir, name))) stillShipped.push(`${dir}/${name}`);
   }

@@ -101,7 +101,7 @@ export function canonicalPluginRoot(root) {
     join('scripts', 'gate-hook.mjs'),
   ];
   const complete = (root) => required.every((rel) => existsSync(join(root, rel)));
-  // In a source checkout (or a self-contained setup-tna payload) the canonical
+  // In a source checkout (or a self-contained setup-trust-layer payload) the canonical
   // plugin tree is <ROOT>/plugin. When this very script is running from
   // <plugin>/scripts, ROOT already IS the plugin payload — looking for
   // <ROOT>/plugin there would invent a nested path and make every correct
@@ -112,7 +112,7 @@ export function canonicalPluginRoot(root) {
 }
 
 function opencodePluginState(root, cwd) {
-  return byteCurrencyState(join(root, '.opencode', 'plugins', 'tna-gate'), join(cwd, '.opencode', 'plugins', 'tna-gate'));
+  return byteCurrencyState(join(root, '.opencode', 'plugins', 'trust-layer-gate'), join(cwd, '.opencode', 'plugins', 'trust-layer-gate'));
 }
 
 export function claudeInstallPath() {
@@ -121,7 +121,7 @@ export function claudeInstallPath() {
   try { parsed = JSON.parse(readFileSync(registry, 'utf8')); } catch { /* no registry */ }
   const entries = [];
   for (const [key, value] of Object.entries(parsed?.plugins ?? {})) {
-    if (!key.startsWith('trust-no-agent@')) continue;
+    if (!key.startsWith('trust-layer@')) continue;
     for (const entry of Array.isArray(value) ? value : []) entries.push(entry);
   }
   if (!entries.length) return null;
@@ -137,11 +137,11 @@ function claudePluginState(root) {
     try { parsed = JSON.parse(readFileSync(registry, 'utf8')); } catch { /* no registry */ }
     const entries = [];
     for (const [key, value] of Object.entries(parsed?.plugins ?? {})) {
-      if (!key.startsWith('trust-no-agent@')) continue;
+      if (!key.startsWith('trust-layer@')) continue;
       for (const entry of Array.isArray(value) ? value : []) entries.push(entry);
     }
     if (!entries.length) {
-      return { state: 'missing', reason: `no trust-no-agent entry is registered in ${registry}` };
+      return { state: 'missing', reason: `no trust-layer entry is registered in ${registry}` };
     }
     return { state: 'unverified', reason: 'the Claude plugin registry entry carries no installPath' };
   }
@@ -152,7 +152,7 @@ function claudePluginState(root) {
 // ---- Factory droid (v1.1.4 T-B). Enablement evidence measured against the
 // real binary 2026-12-15: installation writes one JSON file per plugin into
 // ~/.factory/plugins/installed_plugins/ shaped
-//   { pluginId: "trust-no-agent@<marketplace>", entry: { scope, installPath, ... } }
+//   { pluginId: "trust-layer@<marketplace>", entry: { scope, installPath, ... } }
 // and the payload lands in the cache tree the installPath names verbatim.
 // The registry FILENAME carries a per-install hash, never stable — detection
 // scans the directory, it never guesses names.
@@ -165,7 +165,7 @@ export function droidInstallEntries() {
     if (!name.endsWith('.json')) continue;
     let parsed = null;
     try { parsed = JSON.parse(readFileSync(join(dir, name), 'utf8')); } catch { continue; }
-    if (typeof parsed?.pluginId === 'string' && parsed.pluginId.startsWith('trust-no-agent@')) entries.push(parsed);
+    if (typeof parsed?.pluginId === 'string' && parsed.pluginId.startsWith('trust-layer@')) entries.push(parsed);
   }
   return entries;
 }
@@ -191,7 +191,7 @@ export function droidInstallPath() {
 const DROID_PATH_REMAP = [['.claude-plugin', '.factory-plugin']];
 
 function droidMarketplacePayload(home = homedir()) {
-  return join(home, '.tna', 'marketplaces', 'trust-no-agent', 'payload');
+  return join(home, '.trust-layer', 'marketplaces', 'trust-layer', 'payload');
 }
 
 function droidPluginState(root) {
@@ -199,7 +199,7 @@ function droidPluginState(root) {
   if (!located) {
     const entries = droidInstallEntries();
     if (!entries.length) {
-      return { state: 'missing', reason: `no trust-no-agent entry is registered in ${join(homedir(), '.factory', 'plugins', 'installed_plugins')}` };
+      return { state: 'missing', reason: `no trust-layer entry is registered in ${join(homedir(), '.factory', 'plugins', 'installed_plugins')}` };
     }
     return { state: 'unverified', reason: 'the droid plugin registration carries no installPath' };
   }
@@ -230,7 +230,7 @@ function droidPluginState(root) {
 // belongs here the day it is measured — never invented ahead of the binary.
 function droidPluginEnablement() {
   const entries = droidInstallEntries();
-  if (!entries.length) return { state: 'missing', reason: 'no trust-no-agent registration exists in the droid installed_plugins registry' };
+  if (!entries.length) return { state: 'missing', reason: 'no trust-layer registration exists in the droid installed_plugins registry' };
   return { state: 'enabled' };
 }
 
@@ -255,19 +255,19 @@ export function claudePluginEnablement(cwd, { managedFile = defaultClaudeManaged
     try { parsed = JSON.parse(readFileSync(source.file, 'utf8')); } catch { continue; }
     // The plugin identity is the plugin NAME — the marketplace suffix is only
     // the delivery channel: the public marketplace registers
-    // trust-no-agent@trust-no-agent while the installer-driven local channel
-    // (v1.1.4 T-D) registers trust-no-agent@trust-no-agent-local. Keying the
+    // trust-layer@trust-layer while the installer-driven local channel
+    // (v1.1.4 T-D) registers trust-layer@trust-layer-local. Keying the
     // literal public id reads the installer-converged machine as missing even
     // though it is enabled (measured in the T-D fixture). Scan by prefix; the
     // single-installation invariant keeps at most one match in practice.
     for (const [key, value] of Object.entries(parsed?.enabledPlugins ?? {})) {
-      if (!key.startsWith('trust-no-agent@')) continue;
+      if (!key.startsWith('trust-layer@')) continue;
       if (typeof value === 'boolean') effective = { value, ...source };
     }
   }
   if (effective?.value === true) return { state: 'enabled', file: effective.file, scope: effective.scope };
-  if (effective?.value === false) return { state: 'disabled', reason: `trust-no-agent is explicitly disabled by ${effective.scope} settings at ${effective.file}`, file: effective.file };
-  return { state: 'missing', reason: 'trust-no-agent is installed but has no effective enabledPlugins=true registration in user, project, or local Claude settings', file: sources[0].file };
+  if (effective?.value === false) return { state: 'disabled', reason: `trust-layer is explicitly disabled by ${effective.scope} settings at ${effective.file}`, file: effective.file };
+  return { state: 'missing', reason: 'trust-layer is installed but has no effective enabledPlugins=true registration in user, project, or local Claude settings', file: sources[0].file };
 }
 
 export function codexPluginCandidates() {
@@ -297,7 +297,7 @@ export function codexPluginCandidates() {
     }
   } catch { /* no marketplace checkout layout */ }
   return out.filter((candidate) => {
-    try { return JSON.parse(readFileSync(join(candidate, 'plugin.json'), 'utf8')).name === 'trust-no-agent'; }
+    try { return JSON.parse(readFileSync(join(candidate, 'plugin.json'), 'utf8')).name === 'trust-layer'; }
     catch { return false; }
   });
 }
@@ -305,7 +305,7 @@ export function codexPluginCandidates() {
 function codexPluginState(root) {
   const candidates = codexPluginCandidates();
   if (!candidates.length) {
-    return { state: 'missing', reason: `no installed trust-no-agent Codex plugin payload found under ${codexHome()}/plugins/cache or ${codexHome()}/.tmp/marketplaces` };
+    return { state: 'missing', reason: `no installed trust-layer Codex plugin payload found under ${codexHome()}/plugins/cache or ${codexHome()}/.tmp/marketplaces` };
   }
   const states = candidates.map((candidate) => ({ candidate, ...byteCurrencyState(canonicalPluginRoot(root), candidate) }));
   const current = states.find((s) => s.state === 'current');
@@ -369,7 +369,7 @@ export function pluginHarnessLayerState(key, harness, cwd, root) {
       if (!registration.target) return { state: 'unverified', reason: `explicit OpenCode registration ${registration.specifier} is not a local plugin directory, so byte currency cannot be inspected statically` };
       if (!existsSync(registration.target)) return { state: 'missing', reason: `explicit OpenCode plugin target is absent at ${registration.target}` };
       if (!registration.targetIsDirectory) return { state: 'unregistered', reason: `explicit OpenCode plugin target ${registration.target} is not a directory; OpenCode loads configured local plugin directories, so this registration is skipped` };
-      base = treeLayerState(byteCurrencyState(join(root, '.opencode', 'plugins', 'tna-gate'), registration.target));
+      base = treeLayerState(byteCurrencyState(join(root, '.opencode', 'plugins', 'trust-layer-gate'), registration.target));
     } else {
       base = treeLayerState(opencodePluginState(root, cwd));
     }
@@ -411,7 +411,7 @@ export function pluginHarnessLayerState(key, harness, cwd, root) {
     const payload = codexPluginState(root);
     const base = treeLayerState(payload);
     if (base.state !== 'active') return base;
-    const pluginId = codexPluginIdFromCachePath(payload.installPath) || 'trust-no-agent@trust-no-agent';
+    const pluginId = codexPluginIdFromCachePath(payload.installPath) || 'trust-layer@trust-layer';
     const enablement = codexPluginEnablement(cwd, pluginId);
     if (enablement.state === 'disabled') return { state: 'declined', reason: enablement.reason };
     if (enablement.state !== 'enabled') return { state: 'unverified', reason: enablement.reason };

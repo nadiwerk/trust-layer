@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * trust-no-agent ticket-graph validator (audit finding 3.1).
+ * trust-layer ticket-graph validator (audit finding 3.1).
  * Pure Node, zero dependencies.
  * Run: node scripts/tickets.mjs [<issues-dir> ...]
  *   No args → validates every .trust/<slug>/issues/ dir found UNDER THE

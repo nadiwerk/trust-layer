@@ -3,12 +3,12 @@ const __discCore = createDisciplineCore(__E, __node, {
   traceBeforeParts: true,
   settle: false,
   arming: false,
-  noticeIntro: 'MANDATORY DOMAIN DETECTED — trust-no-agent mandatory-gate flagged this request (keyword signal — verify, it is not proof of a violation):',
+  noticeIntro: 'MANDATORY DOMAIN DETECTED — trust-layer mandatory-gate flagged this request (keyword signal — verify, it is not proof of a violation):',
   evidenceTools: ['bash', 'pwsh', 'powershell', 'shell', 'exec_command', 'read', 'grep', 'glob', 'eval', 'terminal_send', 'terminal_open', 'str_replace_editor', 'edit', 'write'],
   settlementMode: 'warn',
 });
 
-export const name = 'tna-discipline';
+export const name = 'trust-layer-discipline';
 export const inject = ['tools'];
 export const stripHostInstructions = __discCore.stripHostInstructions;
 export const classifyPrompt = __discCore.classifyPrompt;
@@ -23,7 +23,7 @@ function __dshCanonicalFloorText(cwd) {
   try {
     const candidates = [
       __node_path.join(__dshPluginDir, '..', '..', 'scripts', 'reinject.mjs'),
-      __node_path.join(__dshHome, '.tna', 'plugin', 'scripts', 'reinject.mjs'),
+      __node_path.join(__dshHome, '.trust-layer', 'plugin', 'scripts', 'reinject.mjs'),
     ];
     const sources = ['WORKFLOW.md', 'AGENTS.md']
       .map((file) => __node_path.join(String(cwd || process.cwd()), file))
@@ -132,7 +132,7 @@ function __dshCreateUserMessage(text) {
     id: __node_crypto.randomUUID(),
     role: 'user',
     content: [{ type: 'text', text }],
-    source: { kind: 'tna-discipline', form: 'snapshot' },
+    source: { kind: 'trust-layer-discipline', form: 'snapshot' },
   };
 }
 

@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { join, relative, sep } from 'node:path';
 import { codexCommandHookHash, codexConfigPath } from './codex-readiness.mjs';
 
-const CODEX_PLUGIN_ID = 'trust-no-agent@trust-no-agent';
+const CODEX_PLUGIN_ID = 'trust-layer@trust-layer';
 const CODEX_HOOK_SOURCE = 'hooks/codex.hooks.json';
 const CODEX_EVENT_LABELS = {
   SessionStart: 'session_start',
@@ -33,7 +33,7 @@ const CODEX_EVENT_LABELS = {
 //   - trusted_content_hash: sha256 over the plugin bundle walk
 //     ("codex-plugin-bundle-v1" + per-entry length-prefixed relative paths and
 //     file bytes, excluding __pycache__/.venv/*.pyc/*.egg-info)
-// This is a documented self-authorization: the operator installing TNA
+// This is a documented self-authorization: the operator installing Trust Layer
 // enforcement expects it to be active; the write is disclosed in the installer
 // output and in docs/compatibility.md, and doctor verifies freshness.
 

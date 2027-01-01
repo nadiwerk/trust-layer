@@ -23,8 +23,8 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const TNA = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const GATE = join(TNA, 'plugin', 'scripts', 'gate-hook.mjs');
+const TRUST_LAYER_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const GATE = join(TRUST_LAYER_ROOT, 'plugin', 'scripts', 'gate-hook.mjs');
 const CHILD_TIMEOUT_MS = 20000;
 
 const EVENT_MAP = { BeforeTool: 'PreToolUse', AfterTool: 'PostToolUse', BeforeAgent: 'UserPromptSubmit' };

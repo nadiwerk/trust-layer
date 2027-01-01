@@ -5,7 +5,7 @@
  * file was at its budget ceiling and the registry now has a second public
  * surface: read-only audit and explicit dead-owner pruning.
  *
- * The registry is private state (~/.tna/ownership.json). A claim is an owner
+ * The registry is private state (~/.trust-layer/ownership.json). A claim is an owner
  * path plus the resource hash it installed. Pruning removes CLAIMS only; it
  * never deletes the shared file or another project's live claim.
  */
@@ -48,7 +48,7 @@ export function dirHash(root) {
 }
 
 export function ownershipRegistryPath(home = homedir()) {
-  return join(home, '.tna', 'ownership.json');
+  return join(home, '.trust-layer', 'ownership.json');
 }
 
 export function emptyOwnershipRegistry() {

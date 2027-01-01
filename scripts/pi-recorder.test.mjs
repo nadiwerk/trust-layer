@@ -58,7 +58,7 @@ const check = (label, cond, detail = '') => {
 
 /** Load one adapter. `.ts` files import directly on Node >= 22.19. */
 async function loadAdapter(name) {
-  const file = name === 'dsh' ? 'tna-veto.mjs' : 'tna-veto.ts';
+  const file = name === 'dsh' ? 'trust-layer-veto.mjs' : 'trust-layer-veto.ts';
   return import(pathToFileURL(join(ROOT, 'veto-hooks', name, file)).href);
 }
 
@@ -75,7 +75,7 @@ function makePiHarness() {
 }
 
 const ADAPTERS = ['pi', 'omp', 'dsh'];
-const STATE_REL = join('.trust', 'tna-gate-state.json');
+const STATE_REL = join('.trust', 'trust-layer-gate-state.json');
 
 // ---- P. A prefixed test run records evidence (the wall) ----
 // Same repo, same command, only a `cd` prefix differs — the exact two-row
@@ -209,7 +209,7 @@ for (const name of ADAPTERS) {
 // ---- V. End-to-end through the adapter's own handler: prefix opens the gate ----
 for (const name of ADAPTERS) {
   const mod = await loadAdapter(name);
-  const dir = mkdtempSync(join(tmpdir(), `tna-rec-${name}-`));
+  const dir = mkdtempSync(join(tmpdir(), `trust-layer-rec-${name}-`));
   if (name === 'dsh') {
     const listeners = new Map();
     const ctx = {

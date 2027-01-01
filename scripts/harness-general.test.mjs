@@ -55,8 +55,8 @@ const skip = (label, why) => {
   console.log(`inconclusive - ${label} :: ${why}`);
 };
 
-const STATE_REL = join('.trust', 'tna-gate-state.json');
-const LOG_REL = join('.trust', 'tna-gate-log.jsonl');
+const STATE_REL = join('.trust', 'trust-layer-gate-state.json');
+const LOG_REL = join('.trust', 'trust-layer-gate-log.jsonl');
 
 function makePiHarness() {
   const handlers = new Map();
@@ -75,7 +75,7 @@ function makePiHarness() {
 }
 
 async function loadVeto(harness) {
-  const file = harness === 'dsh' ? 'tna-veto.mjs' : 'tna-veto.ts';
+  const file = harness === 'dsh' ? 'trust-layer-veto.mjs' : 'trust-layer-veto.ts';
   return import(pathToFileURL(join(ROOT, 'veto-hooks', harness, file)).href);
 }
 
@@ -134,7 +134,7 @@ async function wireVeto(harness, dir) {
 // =====================================================================
 if (!TS_SUPPORT) for (const harness of ['pi', 'omp']) skip(`${harness}: this section's adapter proof`, tsWhy);
 for (const harness of (TS_SUPPORT ? ['pi', 'omp'] : [])) {
-  const dir = mkdtempSync(join(tmpdir(), `tna-gen2-${harness}-`));
+  const dir = mkdtempSync(join(tmpdir(), `trust-layer-gen2-${harness}-`));
   const w = await wireVeto(harness, dir);
 
   // The REAL shape these harnesses send: an error flag plus an explicit exit code.
@@ -158,7 +158,7 @@ for (const harness of (TS_SUPPORT ? ['pi', 'omp'] : [])) {
 // =====================================================================
 if (!TS_SUPPORT) for (const harness of ['pi', 'omp']) skip(`${harness}: this section's adapter proof`, tsWhy);
 for (const harness of (TS_SUPPORT ? ['pi', 'omp'] : [])) {
-  const dir = mkdtempSync(join(tmpdir(), `tna-gen3-${harness}-`));
+  const dir = mkdtempSync(join(tmpdir(), `trust-layer-gen3-${harness}-`));
   mkdirSync(join(dir, '.trust'), { recursive: true });
   writeFileSync(join(dir, STATE_REL), JSON.stringify({ testPassFresh: true, command: 'node x.test.mjs', updatedAt: '2020-01-01T00:00:00.000Z' }));
   const w = await wireVeto(harness, dir);
@@ -171,7 +171,7 @@ for (const harness of (TS_SUPPORT ? ['pi', 'omp'] : [])) {
 // #10 — wrapper / interpreter shapes (pi)
 // =====================================================================
 if (TS_SUPPORT) {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-gen10-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-gen10-'));
   const w = await wireVeto('pi', dir);
   for (const command of [
     'sudo git commit -m x',
@@ -198,7 +198,7 @@ if (TS_SUPPORT) {
 // =====================================================================
 if (!TS_SUPPORT) for (const harness of ['pi', 'omp']) skip(`${harness}: this section's adapter proof`, tsWhy);
 for (const harness of (TS_SUPPORT ? ['pi', 'omp'] : [])) {
-  const dir = mkdtempSync(join(tmpdir(), `tna-gen13-${harness}-`));
+  const dir = mkdtempSync(join(tmpdir(), `trust-layer-gen13-${harness}-`));
   mkdirSync(join(dir, '.trust'), { recursive: true });
   // Fresh evidence, so ONLY the ledger rule can block.
   writeFileSync(join(dir, STATE_REL), JSON.stringify({
@@ -229,7 +229,7 @@ for (const harness of (TS_SUPPORT ? ['pi', 'omp'] : [])) {
 // =====================================================================
 if (!TS_SUPPORT) for (const harness of ['pi', 'omp']) skip(`${harness}: this section's adapter proof`, tsWhy);
 for (const harness of (TS_SUPPORT ? ['pi', 'omp'] : [])) {
-  const dir = mkdtempSync(join(tmpdir(), `tna-gen13b-${harness}-`));
+  const dir = mkdtempSync(join(tmpdir(), `trust-layer-gen13b-${harness}-`));
   const w = await wireVeto(harness, dir);
   await w.call('bash', { command: 'git commit -m x' });
   check(`${harness} #13b a denial writes the veto log`, existsSync(join(dir, LOG_REL)));
@@ -253,7 +253,7 @@ for (const harness of (TS_SUPPORT ? ['pi', 'omp'] : [])) {
   // pi: agent_before_settle
   if (!TS_SUPPORT) skip('pi #12 block-shape evidence', tsWhy);
   else {
-    const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'pi', 'tna-discipline.ts')).href);
+    const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'pi', 'trust-layer-discipline.ts')).href);
     const h = makePiHarness();
     mod.default(h.pi);
     for (const shape of SHAPES) {
@@ -277,7 +277,7 @@ for (const harness of (TS_SUPPORT ? ['pi', 'omp'] : [])) {
   // run plus the 4-block receipt.
   if (!TS_SUPPORT) skip('omp #12 block-shape evidence', tsWhy);
   else {
-    const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-receipts-gate.ts')).href);
+    const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-receipts-gate.ts')).href);
     const GATE = 'node scripts/validate.mjs';
     const RECEIPT = [
       '**Verdict** — done: the gate ran green over this turn',
@@ -308,9 +308,9 @@ for (const harness of (TS_SUPPORT ? ['pi', 'omp'] : [])) {
 
   // dsh: agent/pre-step
   {
-    const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'dsh', 'tna-discipline.mjs')).href);
+    const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'dsh', 'trust-layer-discipline.mjs')).href);
     for (const shape of SHAPES) {
-      const dir = mkdtempSync(join(tmpdir(), 'tna-gen12d-'));
+      const dir = mkdtempSync(join(tmpdir(), 'trust-layer-gen12d-'));
       const listeners = new Map();
       const ctx = {
         on(e, h) { const l = listeners.get(e) ?? []; l.push(h); listeners.set(e, l); return () => {}; },
@@ -340,8 +340,8 @@ for (const harness of (TS_SUPPORT ? ['pi', 'omp'] : [])) {
 // #14 — logVeto must not create a `[object Object]` directory
 // =====================================================================
 {
-  const { logVeto } = await import(pathToFileURL(join(HERE, 'tna-gate.mjs')).href);
-  const dir = mkdtempSync(join(tmpdir(), 'tna-gen14-'));
+  const { logVeto } = await import(pathToFileURL(join(HERE, 'trust-layer-gate.mjs')).href);
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-gen14-'));
   const prev = process.cwd();
   process.chdir(dir);
   try {
@@ -408,7 +408,7 @@ for (const harness of (TS_SUPPORT ? ['pi', 'omp'] : [])) {
 // =====================================================================
 // #6 / #7 — the plugin manifests wire the events the gates need
 // =====================================================================
-// #6 Codex had no `PostToolUse`, so nothing ever wrote tna-gate-state.json: the
+// #6 Codex had no `PostToolUse`, so nothing ever wrote trust-layer-gate-state.json: the
 // gate was a PERMANENT WALL (every commit refused, no lawful way to open it).
 // #7 Claude Code had no `PostCompact`, so after a compaction the Iron Laws and
 // the MANDATORY section vanished from context — the exact failure reinject.mjs
@@ -518,14 +518,14 @@ for (const harness of (TS_SUPPORT ? ['pi', 'omp'] : [])) {
 
   const stale = installedPluginVerdict({
     repoVersion: '0.1.52',
-    installed: [{ name: 'trust-no-agent', version: '0.1.50', installPath: '/h/.claude/plugins/cache/trust-no-agent/trust-no-agent/0.1.50' }],
+    installed: [{ name: 'trust-layer', version: '0.1.50', installPath: '/h/.claude/plugins/cache/trust-layer/trust-layer/0.1.50' }],
   });
   check('#9a an older installed plugin is a WARN', stale.level === 'warn', JSON.stringify(stale));
   check('#9b the message names both versions', /0\.1\.50/.test(stale.message) && /0\.1\.52/.test(stale.message), stale.message);
 
   const current = installedPluginVerdict({
     repoVersion: '0.1.52',
-    installed: [{ name: 'trust-no-agent', version: '0.1.52', installPath: '/h/x/0.1.52' }],
+    installed: [{ name: 'trust-layer', version: '0.1.52', installPath: '/h/x/0.1.52' }],
   });
   check('#9c a matching install passes', current.level === 'pass', JSON.stringify(current));
 
@@ -544,7 +544,7 @@ for (const harness of (TS_SUPPORT ? ['pi', 'omp'] : [])) {
   for (const harness of (TS_SUPPORT ? ['pi', 'omp', 'dsh'] : ['dsh'])) {
     // P1: fresh evidence opens the covered action.
     {
-      const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `tna-parity1-${harness}-`)));
+      const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `trust-layer-parity1-${harness}-`)));
       seedEvidence(dir);
       const w = await wireVeto(harness, dir);
       const gate = await w.call('bash', { command: 'git commit -m x' });
@@ -556,7 +556,7 @@ for (const harness of (TS_SUPPORT ? ['pi', 'omp'] : [])) {
 
     // P2: without evidence the denial names evidence only.
     {
-      const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `tna-parity2-${harness}-`)));
+      const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `trust-layer-parity2-${harness}-`)));
       const w = await wireVeto(harness, dir);
       const gate = await w.call('bash', { command: 'git commit -m x' });
       check(`${harness} P2 without evidence the action is denied on evidence only`,
@@ -572,7 +572,7 @@ for (const harness of (TS_SUPPORT ? ['pi', 'omp'] : [])) {
       ['P7 npm publish', 'npm publish'],
       ['P8 shared-root write', 'cp x ~/.agents/skills/y'],
     ]) {
-      const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `tna-parityx-${harness}-`)));
+      const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `trust-layer-parityx-${harness}-`)));
       seedEvidence(dir);
       const w = await wireVeto(harness, dir);
       const gate = await w.call('bash', { command });
@@ -583,7 +583,7 @@ for (const harness of (TS_SUPPORT ? ['pi', 'omp'] : [])) {
     // Z1: the natural-approval capture seam is gone — a bare reply after a
     // shown offer leaves no approval artifact behind and never breaks.
     {
-      const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `tna-capture-${harness}-`)));
+      const dir = makeGitRepo(mkdtempSync(join(tmpdir(), `trust-layer-capture-${harness}-`)));
       const w = await wireVeto(harness, dir);
       let threw = false;
       try {

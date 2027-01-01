@@ -3,7 +3,7 @@
  * Fail-first guard for installer-test isolation.
  *
  * Origin 2026-12-12: `onboarding.test.mjs` spawned the installer without an
- * isolated HOME/USERPROFILE, so a full suite rewrote the real ~/.tna runtime,
+ * isolated HOME/USERPROFILE, so a full suite rewrote the real ~/.trust-layer runtime,
  * the shared skill dirs, and the Devin config. The install spec already forbids
  * changing the user's actual home during verification.
  *

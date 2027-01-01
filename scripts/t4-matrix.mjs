@@ -2,7 +2,7 @@
 /**
  * T4 matrix — the machine-readable proof table behind `--attest-live-host`.
  *
- * A free-form `<!-- TNA-T4-MATRIX -->` comment is self-authored text, not
+ * A free-form `<!-- TRUST-LAYER-T4-MATRIX -->` comment is self-authored text, not
  * evidence. This module binds each cell to a command and a SHA-256 of that
  * command's saved output, and refuses attestation when a K1-K13 cell is FAIL,
  * INCONCLUSIVE, missing, or no longer matches its evidence.

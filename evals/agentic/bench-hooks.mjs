@@ -8,7 +8,7 @@ import { performance } from 'node:perf_hooks';
 
 const plugin = fileURLToPath(new URL('../../plugin/', import.meta.url));
 const manifest = JSON.parse(readFileSync(join(plugin, 'hooks/droid.hooks.json'), 'utf8'));
-const cwd = mkdtempSync(join(tmpdir(), 'tna-bench-'));
+const cwd = mkdtempSync(join(tmpdir(), 'trust-layer-bench-'));
 try {
   const events = ['PreToolUse', 'PostToolUse'].flatMap(event => manifest[event]
     .filter(group => new RegExp(group.matcher ?? '').test('Read'))

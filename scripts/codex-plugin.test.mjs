@@ -44,7 +44,7 @@ const HOOKS = join(ROOT, 'plugin', 'hooks', 'codex.hooks.json');
   check('B1 the marketplace declares a name', typeof m.name === 'string' && m.name.length > 0);
   check('B2 it lists at least one plugin', Array.isArray(m.plugins) && m.plugins.length > 0);
   const entry = (m.plugins ?? [])[0] ?? {};
-  check('B3 the first entry names the plugin', entry.name === 'trust-no-agent', JSON.stringify(entry.name));
+  check('B3 the first entry names the plugin', entry.name === 'trust-layer', JSON.stringify(entry.name));
   check('B4 its source is a relative local path starting with ./',
     entry.source?.source === 'local' && String(entry.source?.path ?? '').startsWith('./'),
     JSON.stringify(entry.source));
@@ -64,7 +64,7 @@ const HOOKS = join(ROOT, 'plugin', 'hooks', 'codex.hooks.json');
     !('$schema' in m) && !('hooks' in m),
     `$schema=${JSON.stringify(m.$schema)} hooks=${JSON.stringify(m.hooks)}`);
   check('C2 it declares name/version/description',
-    m.name === 'trust-no-agent' && typeof m.version === 'string' && typeof m.description === 'string',
+    m.name === 'trust-layer' && typeof m.version === 'string' && typeof m.description === 'string',
     JSON.stringify({ n: m.name, v: m.version }));
   check('C3 version matches the Claude Code marketplace writer',
     m.version === JSON.parse(readFileSync(join(ROOT, '.claude-plugin', 'marketplace.json'), 'utf8')).plugins[0].version,
@@ -83,7 +83,7 @@ const HOOKS = join(ROOT, 'plugin', 'hooks', 'codex.hooks.json');
 // never reaches a normal session:
 //   WARN agent_plugin_manifest: ignoring unknown Agent Plugins manifest field
 //        path=.../plugin.json field="hooks"   (and field="skills")
-// So every TNA hook was unregistered, the TUI /hooks list showed none of them,
+// So every Trust Layer hook was unregistered, the TUI /hooks list showed none of them,
 // and the veto was dead while the manifest, the trust config, and the docs all
 // looked correct. The previous C5 pinned exactly that dead shape — a test
 // certifying the bug. Ground truth for the working shape is a Codex-native
@@ -98,7 +98,7 @@ const HOOKS = join(ROOT, 'plugin', 'hooks', 'codex.hooks.json');
     let cm = {};
     try { cm = JSON.parse(readFileSync(CODEX_MANIFEST, 'utf8')); } catch { /* reported below */ }
     check('F2 it names the plugin and carries a version',
-      cm.name === 'trust-no-agent' && typeof cm.version === 'string', JSON.stringify({ n: cm.name, v: cm.version }));
+      cm.name === 'trust-layer' && typeof cm.version === 'string', JSON.stringify({ n: cm.name, v: cm.version }));
     check('F3 version matches the portable manifest (one release, two manifests)',
       cm.version === JSON.parse(readFileSync(MANIFEST, 'utf8')).version,
       `${cm.version} vs ${JSON.parse(readFileSync(MANIFEST, 'utf8')).version}`);

@@ -3,7 +3,7 @@
  * Guard for the trust-layer-only plugin payload.
  *
  * The plugin ships hooks, the trust-layer CLI/runtime, and trust-layer
- * templates. It must not ship skill payloads or setup-tna onboarding payloads.
+ * templates. It must not ship skill payloads or setup-trust-layer onboarding payloads.
  */
 import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
@@ -36,8 +36,8 @@ const filesUnder = (dir, base = dir) => {
   let mkt = null;
   try { mkt = JSON.parse(readFileSync(mktPath, 'utf8')); } catch { /* reported below */ }
   check('A2 it parses as JSON', mkt !== null);
-  const entry = mkt?.plugins?.find((p) => p.name === 'trust-no-agent');
-  check('A3 it declares the trust-no-agent plugin', Boolean(entry), JSON.stringify(mkt?.plugins?.map((p) => p.name)));
+  const entry = mkt?.plugins?.find((p) => p.name === 'trust-layer');
+  check('A3 it declares the trust-layer plugin', Boolean(entry), JSON.stringify(mkt?.plugins?.map((p) => p.name)));
   check('A4 its source is ./plugin', entry?.source === './plugin', String(entry?.source));
 }
 
@@ -65,7 +65,7 @@ const filesUnder = (dir, base = dir) => {
   }
 }
 
-// ---- C. No skill payload or setup-tna payload ships in the plugin ----
+// ---- C. No skill payload or setup-trust-layer payload ships in the plugin ----
 {
   const forbiddenDirs = [
     'skills', '.claude/skills', '.agents/skills', '.opencode/skills',
@@ -79,9 +79,9 @@ const filesUnder = (dir, base = dir) => {
   const skillFiles = files.filter((rel) =>
     rel.endsWith('/SKILL.md') || rel === 'SKILL.md'
     || /(^|\/)skills\//.test(rel)
-    || /(^|\/)setup-tna(\/|\.md$)/.test(rel)
+    || /(^|\/)setup-trust-layer(\/|\.md$)/.test(rel)
     || /skills-lock\.json$/.test(rel));
-  check('C2 plugin carries zero skill files, lockfile, or setup-tna payload files',
+  check('C2 plugin carries zero skill files, lockfile, or setup-trust-layer payload files',
     skillFiles.length === 0, skillFiles.slice(0, 8).join(', '));
 }
 
@@ -138,7 +138,7 @@ const filesUnder = (dir, base = dir) => {
     const versions = new Set();
     if (typeof doc.version === 'string') versions.add(doc.version);
     for (const e of Array.isArray(doc.plugins) ? doc.plugins : []) {
-      if (e?.name === 'trust-no-agent' && typeof e.version === 'string') versions.add(e.version);
+      if (e?.name === 'trust-layer' && typeof e.version === 'string') versions.add(e.version);
     }
     if (versions.size === 0) wrong.push(`${rel}: no version`);
     for (const v of versions) if (v !== released) wrong.push(`${rel}: ${v}`);

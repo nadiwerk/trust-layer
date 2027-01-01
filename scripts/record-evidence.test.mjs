@@ -33,7 +33,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, 'record-test-evidence.mjs');
-const STATE_REL = join('.trust', 'tna-gate-state.json');
+const STATE_REL = join('.trust', 'trust-layer-gate-state.json');
 
 let failures = 0;
 const check = (label, cond, detail = '') => {
@@ -42,7 +42,7 @@ const check = (label, cond, detail = '') => {
 };
 
 const repo = () => {
-  const d = mkdtempSync(join(tmpdir(), 'tna-evidence-'));
+  const d = mkdtempSync(join(tmpdir(), 'trust-layer-evidence-'));
   mkdirSync(join(d, '.trust'), { recursive: true });
   return d;
 };

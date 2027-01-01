@@ -16,7 +16,7 @@ const check = (label, cond, detail = '') => {
 };
 
 const CLI = join(process.cwd(), 'scripts', 'ledger-append.mjs');
-const repo = mkdtempSync(join(tmpdir(), 'tna-ledger-append-'));
+const repo = mkdtempSync(join(tmpdir(), 'trust-layer-ledger-append-'));
 mkdirSync(join(repo, '.trust'), { recursive: true });
 writeFileSync(join(repo, 'AGENTS.md'), '# fixture\n\n```proof-commands\nnode scripts/validate.mjs\n```\n');
 const ledger = join(repo, '.trust', 'progress.txt');
@@ -106,7 +106,7 @@ check('A6 a valid heredoc receipt append is allowed', validAppend === null, JSON
 
 // ---- B. Root-ledger adopter: ledger-append must honor the same path contract ----
 {
-  const rootRepo = mkdtempSync(join(tmpdir(), 'tna-ledger-root-'));
+  const rootRepo = mkdtempSync(join(tmpdir(), 'trust-layer-ledger-root-'));
   const rootLedger = join(rootRepo, 'progress.txt');
   writeFileSync(rootLedger, '# Root ledger\n\n## 2026-12-23 — seeded\n', 'utf8');
   const res = spawnSync(process.execPath, [CLI], {

@@ -13,8 +13,8 @@ const CLI = join(ROOT, 'scripts', 'session-forensics.mjs');
 
 const secret = 'ghp_' + 'A'.repeat(36);
 const email = ['alice', 'example.com'].join('@');
-const project = '/tmp/tna-demo-project';
-const otherProject = '/tmp/tna-other-project';
+const project = '/tmp/trust-layer-demo-project';
+const otherProject = '/tmp/trust-layer-other-project';
 
 function writeLines(path, lines) {
   mkdirSync(dirname(path), { recursive: true });
@@ -22,8 +22,8 @@ function writeLines(path, lines) {
 }
 
 function fixture() {
-  const home = mkdtempSync(join(tmpdir(), 'tna-forensics-home-'));
-  const cwd = mkdtempSync(join(tmpdir(), 'tna-forensics-cwd-'));
+  const home = mkdtempSync(join(tmpdir(), 'trust-layer-forensics-home-'));
+  const cwd = mkdtempSync(join(tmpdir(), 'trust-layer-forensics-cwd-'));
   const claudeProject = join(home, '.claude', 'projects', claudeProjectSlug(project));
   writeLines(join(claudeProject, 'session-a.jsonl'), [
     {
@@ -195,7 +195,7 @@ test('--out is the only write path; default stdout leaves cwd empty', () => {
 });
 
 test('project scope excludes sessions whose recorded cwd is an ancestor of the project', () => {
-  const home = mkdtempSync(join(tmpdir(), 'tna-forensics-ancestor-'));
+  const home = mkdtempSync(join(tmpdir(), 'trust-layer-forensics-ancestor-'));
   const project = join(home, 'work', 'app');
   const parent = dirname(project);
   mkdirSync(project, { recursive: true });

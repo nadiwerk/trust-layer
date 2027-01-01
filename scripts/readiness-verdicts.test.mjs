@@ -98,7 +98,7 @@ const writeMatrixFixture = (dir, overrides = {}) => {
 
 // ---- RV4. Operator attestation is explicit, project-local, and honestly labeled ----
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-rv4-attest-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-rv4-attest-'));
   mkdirSync(join(dir, '.trust'), { recursive: true });
   writeFileSync(join(dir, '.trust', 'live-proof.md'), '# two-sided proof\ndeny observed, green run recorded, allow observed\n');
   writeMatrixFixture(dir);
@@ -124,7 +124,7 @@ const writeMatrixFixture = (dir, overrides = {}) => {
 {
   // T10 honesty seam at the CLI: a matrix carrying one FAIL cell refuses the
   // whole attestation by name — the operator cannot attest around a red cell.
-  const dir = mkdtempSync(join(tmpdir(), 'tna-rv4-nonpass-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-rv4-nonpass-'));
   mkdirSync(join(dir, '.trust'), { recursive: true });
   writeFileSync(join(dir, '.trust', 'live-proof.md'), 'deny then allow\n');
   writeMatrixFixture(dir, { 'opencode/K4': 'FAIL' });
@@ -137,7 +137,7 @@ const writeMatrixFixture = (dir, overrides = {}) => {
   rmSync(dir, { recursive: true, force: true });
 }
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-rv4-missing-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-rv4-missing-'));
   const attest = spawnSync(process.execPath, [join(HERE, 'onboarding.mjs'), '--attest-live-host', '--harness', 'pi', '--evidence', '.trust/absent.md'], {
     cwd: dir, input: '', encoding: 'utf8', timeout: 30000, env: isolatedEnv(dir),
   });
@@ -189,7 +189,7 @@ const writeMatrixFixture = (dir, overrides = {}) => {
 
 // ---- RV8. Proof/readiness output is a terminal boundary, not a raw artifact echo ----
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-rv8-control-evidence-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-rv8-control-evidence-'));
   mkdirSync(join(dir, '.trust'), { recursive: true });
   const evilName = '.trust/evil\u001bproof.md';
   try { writeFileSync(join(dir, evilName), 'deny then allow\n'); } catch { /* Windows forbids control chars in filenames; the refusal runs first */ }
@@ -202,7 +202,7 @@ const writeMatrixFixture = (dir, overrides = {}) => {
   rmSync(dir, { recursive: true, force: true });
 }
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-rv8-forged-proof-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-rv8-forged-proof-'));
   mkdirSync(join(dir, '.trust'), { recursive: true });
   writeFileSync(join(dir, '.trust', 'proof.md'), 'deny then allow\n');
   try { writeFileSync(join(dir, '.trust', 'proof\u001b.md'), 'deny then allow\n'); } catch { /* Windows forbids control chars in filenames; the artifact check still runs */ }
@@ -230,7 +230,7 @@ const writeMatrixFixture = (dir, overrides = {}) => {
 
 // ---- RV9. Refresh reports the same separated readiness verdicts ----
 {
-  const fx = baseFixture('tna-rv9-refresh-', (dir) => mkdirSync(join(dir, '.pi'), { recursive: true }));
+  const fx = baseFixture('trust-layer-rv9-refresh-', (dir) => mkdirSync(join(dir, '.pi'), { recursive: true }));
   const install = runOnboarding(fx);
   check('RV9a fixture install for refresh reporting exits 0', install.status === 0, `${install.stdout ?? ''}${install.stderr ?? ''}`.slice(-300));
   const refresh = spawnSync(process.execPath, [join(HERE, 'onboarding.mjs'), '--refresh'], {
@@ -248,7 +248,7 @@ const writeMatrixFixture = (dir, overrides = {}) => {
 
 // ---- RV10. Attestation must bind a real version identity or fail loudly ----
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-rv10-versionless-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-rv10-versionless-'));
   const payloadScripts = join(dir, 'payload', 'scripts');
   mkdirSync(payloadScripts, { recursive: true });
   for (const file of moduleClosureNames(join(HERE, 'onboarding.mjs')).names) {

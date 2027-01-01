@@ -6,14 +6,14 @@
  * dir as reinject-core.mjs (same content, no drift at copy time; re-copy on
  * upstream updates). buildFloorFromRouter is the thin seam over it: locate the
  * project router (WORKFLOW.md + AGENTS.md at the session directory, or
- * TNA_ROUTER_ROOT for tests), read both, hand the joined text to
+ * TRUST_LAYER_ROUTER_ROOT for tests), read both, hand the joined text to
  * buildReinject.
  *
  * Injection surface (measured from the V2 plugin docs, 2026-11-15):
  * ctx.session.instructions.entry.put({ sessionID, key, value }) — keyed
  * session instructions render as <context key="..."> blocks and update at the
  * next step boundary WITHOUT queuing a message turn. The plugin attaches the
- * floor under key 'tna-floor' when `session.compaction.ended` fires, so
+ * floor under key 'trust-layer-floor' when `session.compaction.ended` fires, so
  * sessions never compacted pay nothing (context is a budget, AGENTS.md §8).
  *
  * Degradation (reinject.mjs contract, unchanged): a half router still emits a
@@ -24,7 +24,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildReinject } from './reinject-core.mjs';
 
-export const FLOOR_KEY = 'tna-floor';
+export const FLOOR_KEY = 'trust-layer-floor';
 
 /** Router file names, in reinject.mjs's canonical order (laws, then mandatory). */
 export const ROUTER_FILES = ['WORKFLOW.md', 'AGENTS.md'];
@@ -53,12 +53,12 @@ export function buildFloorFromRouter(dir) {
 }
 
 /**
- * Resolve the router directory for a session: TNA_ROUTER_ROOT wins (tests,
+ * Resolve the router directory for a session: TRUST_LAYER_ROUTER_ROOT wins (tests,
  * single-source installs), else the session's own directory.
  * @param {string | undefined} sessionDirectory
  */
 export function resolveRouterDir(sessionDirectory) {
-  const env = process.env.TNA_ROUTER_ROOT;
+  const env = process.env.TRUST_LAYER_ROUTER_ROOT;
   if (typeof env === 'string' && env.trim() !== '') return env;
   return typeof sessionDirectory === 'string' ? sessionDirectory : '';
 }

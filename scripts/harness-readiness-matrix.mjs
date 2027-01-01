@@ -114,8 +114,8 @@ function projectMarkerEvidence(cwd, harness, rel) {
   if (!existsSync(path)) return false;
   // Installer-owned hook/plugin locations are residue, not independent harness
   // evidence. Any other file in the harness directory is real project evidence.
-  if (harness === 'opencode' && rel === '.opencode') return hasFilesBesides(path, ['plugins/tna-gate', 'plugins/tna-gate.js', 'plugins/tna-gate.ts']);
-  if (harness === 'pi' && rel === '.pi') return hasFilesBesides(path, ['extensions/tna-veto.ts', 'extensions/tna-discipline.ts']);
+  if (harness === 'opencode' && rel === '.opencode') return hasFilesBesides(path, ['plugins/trust-layer-gate', 'plugins/trust-layer-gate.js', 'plugins/trust-layer-gate.ts']);
+  if (harness === 'pi' && rel === '.pi') return hasFilesBesides(path, ['extensions/trust-layer-veto.ts', 'extensions/trust-layer-discipline.ts']);
   // A bare `.dsh` directory is an intentional marker; a `.dsh/profiles` tree
   // with no real profile is installer residue, not a harness.
   if (harness === 'dsh' && rel === '.dsh') {
@@ -130,14 +130,14 @@ function anyExisting(paths) {
 }
 
 // ---- presence-circularity guard (v1.1.3 T06, upstream P1) ----
-// TNA wires its veto hooks into the very config files presence detection
+// Trust Layer wires its veto hooks into the very config files presence detection
 // reads. Measured live on the upstream reporter's machine class (2026-12-14):
-// ~/.gemini/settings.json existed with content consisting ENTIRELY of TNA
+// ~/.gemini/settings.json existed with content consisting ENTIRELY of Trust Layer
 // hook entries — no gemini/agy binary anywhere — and the matrix counted the
 // file as independent gemini presence. Presence by self-certification is
 // circular: dormant/residue collapses into active. The rule: a config whose
-// whole meaningful content is TNA-owned wiring is residue, never evidence.
-// The canonical definition of TNA-owned already exists — unwireConfig strips
+// whole meaningful content is Trust Layer-owned wiring is residue, never evidence.
+// The canonical definition of Trust Layer-owned already exists — unwireConfig strips
 // exactly our marker-matching entries while foreign entries survive; what is
 // left after the strip decides.
 function pruneEmptyContainers(value) {
@@ -155,9 +155,9 @@ function pruneEmptyContainers(value) {
 /**
  * Classify one config file as presence evidence:
  *   'absent'       — not there at all
- *   'independent'  — content TNA never wrote (unparseable, foreign keys/hooks)
- *   'tna-residue'  — nothing meaningful beyond TNA-owned wiring (or vacuous)
- * A vacuous file ({} carries zero independent information) and a pure-TNA
+ *   'independent'  — content Trust Layer never wrote (unparseable, foreign keys/hooks)
+ *   'trust-layer-residue'  — nothing meaningful beyond Trust Layer-owned wiring (or vacuous)
+ * A vacuous file ({} carries zero independent information) and a pure-Trust-Layer
  * file land in the same non-evidence class; the dormancy narrative is driven
  * by payload residue separately, so the distinction never misleads there.
  */
@@ -165,18 +165,18 @@ export function configEvidenceClass(harness, path) {
   if (!existsSync(path)) return 'absent';
   let cfg;
   try { cfg = JSON.parse(readFileSync(path, 'utf8')); }
-  catch { return 'independent'; } // TNA never writes corrupt JSON — not ours
+  catch { return 'independent'; } // Trust Layer never writes corrupt JSON — not ours
   if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return 'independent';
-  // A bare empty object is never TNA-authored: install writes only merged
+  // A bare empty object is never Trust Layer-authored: install writes only merged
   // configs with entries, and undo's strip preserves the document shape —
   // so {} existence implies foreign origin, weak but independent. What IS
-  // TNA-authored residue is the undo shape: hooks arrays stripped empty
+  // Trust Layer-authored residue is the undo shape: hooks arrays stripped empty
   // (or a wired config whose every entry was ours) — prune decides below.
   if (Object.keys(cfg).length === 0) return 'independent';
   let stripped;
   try { stripped = unwireConfig(harness, JSON.parse(JSON.stringify(cfg))); }
   catch { return 'independent'; }
-  return pruneEmptyContainers(stripped) === undefined ? 'tna-residue' : 'independent';
+  return pruneEmptyContainers(stripped) === undefined ? 'trust-layer-residue' : 'independent';
 }
 
 // A directory is evidence only when something inside it is not itself
@@ -191,7 +191,7 @@ function dirEvidenceClass(harness, dir, residueFiles = []) {
   for (const name of residueFiles) {
     if (names.includes(name) && configEvidenceClass(harness, join(dir, name)) === 'independent') return 'independent';
   }
-  return 'tna-residue'; // empty or residue-only: either way the dir itself proves nothing
+  return 'trust-layer-residue'; // empty or residue-only: either way the dir itself proves nothing
 }
 
 function evidencePaths(home, harness, env, specs) {
@@ -222,10 +222,10 @@ function homeConfigEvidence(home, harness, env) {
     ]);
   }
   if (harness === 'antigravity') return evidencePaths(home, harness, env, [
-    // ~/.gemini/config exists because TNA writes hooks.json there — the dir
+    // ~/.gemini/config exists because Trust Layer writes hooks.json there — the dir
     // is evidence only when it carries anything else.
     { path: join(home, '.gemini', 'config'), kind: 'dir', residueFiles: ['hooks.json'] },
-    // ~/.gemini/antigravity: TNA never writes there — bare existence counts.
+    // ~/.gemini/antigravity: Trust Layer never writes there — bare existence counts.
     { path: join(home, '.gemini', 'antigravity'), kind: 'bare' },
   ]);
   if (harness === 'gemini') return evidencePaths(home, harness, env, [
@@ -266,25 +266,25 @@ function harnessPresence(cwd, harness, env = process.env) {
 function pluginCachePayloadResidue(home, harness) {
   const cache = join(home, `.${harness}`, 'plugins', 'cache');
   try {
-    return readdirSync(cache, { withFileTypes: true }).some((marketplace) => marketplace.isDirectory() && existsSync(join(cache, marketplace.name, 'trust-no-agent')));
+    return readdirSync(cache, { withFileTypes: true }).some((marketplace) => marketplace.isDirectory() && existsSync(join(cache, marketplace.name, 'trust-layer')));
   } catch { return false; }
 }
 
 function harnessPayloadResidue(cwd, harness, groups = []) {
   if (groups.some((group) => group.harness === harness && (group.adapters ?? []).length)) return true;
   const home = homedir();
-  if (harness === 'opencode') return existsSync(join(cwd, '.opencode', 'plugins', 'tna-gate'));
+  if (harness === 'opencode') return existsSync(join(cwd, '.opencode', 'plugins', 'trust-layer-gate'));
   if (harness === 'claude' || harness === 'codex') return pluginCachePayloadResidue(home, harness);
   if (harness === 'droid') {
     const cache = join(home, '.factory', 'plugins', 'cache');
     try {
       return readdirSync(cache, { withFileTypes: true })
         .some((mkt) => mkt.isDirectory() && readdirSync(join(cache, mkt.name), { withFileTypes: true })
-          .some((plug) => plug.isDirectory() && plug.name.startsWith('trust-no-agent')));
+          .some((plug) => plug.isDirectory() && plug.name.startsWith('trust-layer')));
     } catch { return false; }
   }
   if (harness === 'devin' || harness === 'antigravity' || harness === 'gemini') {
-    return existsSync(join(home, '.tna', 'veto-hooks', harness, 'hook.mjs'));
+    return existsSync(join(home, '.trust-layer', 'veto-hooks', harness, 'hook.mjs'));
   }
   return false;
 }
@@ -294,12 +294,12 @@ export function buildHarnessReadinessMatrix({ cwd, readinessHarness, groups, com
   let harnesses = detectHarnessFamilies(cwd);
   if (!harnesses.length && readinessHarness !== 'unknown') harnesses = [readinessHarness];
   for (const group of groups) {
-    if (group.harness !== 'tna-runtime' && !harnesses.includes(group.harness)) harnesses.push(group.harness);
+    if (group.harness !== 'trust-layer-runtime' && !harnesses.includes(group.harness)) harnesses.push(group.harness);
   }
   for (const harness of READINESS_HARNESSES) {
     if (harnesses.includes(harness)) continue;
     // A binary alone is enough to keep existing residue from being dormant,
-    // but not enough to demand a TNA installation in an otherwise unmarked
+    // but not enough to demand a Trust Layer installation in an otherwise unmarked
     // project. Project/home config evidence does demand a matrix row.
     if (harnessPresence(cwd, harness).configured || harnessPayloadResidue(cwd, harness, groups)) harnesses.push(harness);
   }
@@ -350,11 +350,11 @@ export function reportAdapterState({ cwd, groups, pass, warn }) {
     return;
   }
   for (const g of groups) {
-    if (g.harness !== 'tna-runtime' && !harnessPresence(cwd, g.harness).present) {
+    if (g.harness !== 'trust-layer-runtime' && !harnessPresence(cwd, g.harness).present) {
       warn(`dormant harness state — payload residue for ${g.harness} is present, but no harness project marker/config/binary is present; not an active installation defect`);
       continue;
     }
-    if (g.harness === 'tna-runtime' && !['devin', 'antigravity', 'gemini'].some((harness) => harnessPresence(cwd, harness).present)) {
+    if (g.harness === 'trust-layer-runtime' && !['devin', 'antigravity', 'gemini'].some((harness) => harnessPresence(cwd, harness).present)) {
       warn('dormant harness state — shared gate-runtime residue is present, but no devin/antigravity/gemini project marker/config/binary is present; not an active installation defect');
       continue;
     }

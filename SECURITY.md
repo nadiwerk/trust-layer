@@ -8,7 +8,7 @@
 
 ## Security Posture
 
-trust-no-agent is a **trust layer** delivered as markdown templates,
+trust-layer is a **trust layer** delivered as markdown templates,
 zero-dependency Node CLI scripts, and optional harness hook adapters. It stores
 no secrets and sends no network traffic during enforcement. Its attack surface
 is small but not zero:

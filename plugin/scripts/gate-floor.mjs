@@ -34,7 +34,7 @@ const PLUGIN_ROOT = join(HERE, '..');
 const ROUTER_SOURCE_FILES = ['WORKFLOW.md', 'AGENTS.md'];
 const ROUTER_ROOTS = [
   PLUGIN_ROOT,
-  join(process.env.HOME || process.env.USERPROFILE || '', 'projects', 'trust-no-agent'),
+  join(process.env.HOME || process.env.USERPROFILE || '', 'projects', 'trust-layer'),
 ];
 
 /** The discipline floor: Iron Laws + the MANDATORY section, quoted from AGENTS.md.
@@ -112,7 +112,7 @@ export function canonicalSessionFloor(routerRoot = null, projectRoot = null) {
   // routerRoot pins the lookup to one tree (the floor-composer CLI regenerates
   // a floor file for an arbitrary checkout). The session hook passes the
   // project cwd so an adopter's own router wins; installed user-level runtimes
-  // (~/.tna) ship no router under plugin/, making that fallback load-bearing.
+  // (~/.trust-layer) ship no router under plugin/, making that fallback load-bearing.
   const roots = routerRoot ? [routerRoot] : [projectRoot, ...ROUTER_ROOTS].filter(Boolean);
   for (const root of roots) {
     if (!root) continue;
@@ -123,7 +123,7 @@ export function canonicalSessionFloor(routerRoot = null, projectRoot = null) {
     const floor = extractFloor(texts.join('\n\n'));
     if (!floor) continue;
     return (
-      'trust-no-agent — the router is installed. These rules are active in this session, ' +
+      'trust-layer — the router is installed. These rules are active in this session, ' +
       'quoted verbatim from the router (WORKFLOW.md + AGENTS.md):\n\n' +
       floor +
       '\n\n' +

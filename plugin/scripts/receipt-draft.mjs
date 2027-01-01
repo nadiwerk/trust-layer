@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { repoGateCommands } from './receipt-enforcement.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const STATE = join(ROOT, '.trust', 'tna-gate-state.json');
+const STATE = join(ROOT, '.trust', 'trust-layer-gate-state.json');
 
 export function draftReceipt({ sha = '<sha>', commands = [] } = {}) {
   const ev = commands.map((c) => `${c} — <result>`).join('\n');

@@ -10,8 +10,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bindingFields } from './evidence-binding.mjs';
 
-const PENDING_FILE = 'tna-transcript-pending.json';
-const SEEN_FILE = 'tna-transcript-seen.json';
+const PENDING_FILE = 'trust-layer-transcript-pending.json';
+const SEEN_FILE = 'trust-layer-transcript-seen.json';
 
 function readMap(cwd, name) {
   try {

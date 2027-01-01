@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [master, main]
+    branches: [main]
   pull_request:
-    branches: [master, main]
+    branches: [main]
 
 permissions:
   contents: read
@@ -69,26 +69,26 @@ jobs:
       - name: Action-taxonomy cross-adapter parity self-test
         run: node scripts/action-taxonomy-parity.test.mjs
 
-      - name: TNA veto gate self-test
-        run: node scripts/tna-gate.test.mjs
+      - name: Trust Layer veto gate test
+        run: node scripts/trust-layer-gate.test.mjs
 
-      - name: TNA veto V2 adapter self-test
-        run: node scripts/tna-gate-v2.test.mjs
+      - name: Trust Layer veto V2 adapter test
+        run: node scripts/trust-layer-gate-v2.test.mjs
 
-      - name: TNA done-gate V2 self-test (opencode)
-        run: node scripts/tna-done-gate-v2.test.mjs
+      - name: Trust Layer done-gate V2 (opencode)
+        run: node scripts/trust-layer-done-gate-v2.test.mjs
 
-      - name: TNA done-gate enforcement V2 self-test (opencode)
-        run: node scripts/tna-done-enforce-v2.test.mjs
+      - name: Trust Layer done-enforce V2 (opencode)
+        run: node scripts/trust-layer-done-enforce-v2.test.mjs
 
-      - name: TNA reinjection V2 self-test (opencode)
-        run: node scripts/tna-reinject-v2.test.mjs
+      - name: Trust Layer reinjection V2 (opencode)
+        run: node scripts/trust-layer-reinject-v2.test.mjs
 
-      - name: TNA delegation gate V2 self-test (opencode)
-        run: node scripts/tna-delegate-v2.test.mjs
+      - name: Trust Layer delegate V2 (opencode)
+        run: node scripts/trust-layer-delegate-v2.test.mjs
 
-      - name: TNA discipline parity V2 self-test (opencode vs claude)
-        run: node scripts/tna-parity-v2.test.mjs
+      - name: Trust Layer parity V2 (opencode vs claude)
+        run: node scripts/trust-layer-parity-v2.test.mjs
 
       - name: AGENTS.md size guard self-test
         run: node scripts/agents-size.test.mjs
@@ -121,16 +121,16 @@ jobs:
         run: node scripts/claude-action-log.test.mjs
 
       - name: OpenCode better-than-Claude parity self-test
-        run: node scripts/tna-better-v2.test.mjs
+        run: node scripts/trust-layer-better-v2.test.mjs
 
       - name: OpenCode global AGENTS budget self-test
         run: node scripts/agents-global-budget.test.mjs
 
-      - name: TNA evidence store self-test
-        run: node scripts/tna-store.test.mjs
+      - name: Trust Layer evidence store test
+        run: node scripts/trust-layer-store.test.mjs
 
-      - name: TNA veto portability self-test
-        run: node scripts/tna-portable.test.mjs
+      - name: Trust Layer veto portability test
+        run: node scripts/trust-layer-portable.test.mjs
 
       - name: Gate meter self-test
         run: node scripts/gate-meter.test.mjs
@@ -228,8 +228,8 @@ jobs:
         run: node scripts/dep-lint.mjs --gate --base HEAD~1
       - name: dep lint self-test
         run: node scripts/dep-lint.test.mjs
-      - name: tna-ci parser self-test
-        run: node scripts/tna-ci.test.mjs
+      - name: trust-layer-ci parser self-test
+        run: node scripts/trust-layer-ci.test.mjs
       - name: receipt-draft self-test
         run: node scripts/receipt-draft.test.mjs
       - name: known-failures quarantine self-test
@@ -299,7 +299,7 @@ jobs:
       - name: Payload sync (zero drift by discovery)
         run: node scripts/payload-sync.test.mjs
       - name: Integrated first-install trust-layer gate
-        run: TNA_FIRST_INSTALL_SKIP_SUITES=1 node scripts/first-install-gate.test.mjs
+        run: TRUST_LAYER_FIRST_INSTALL_SKIP_SUITES=1 node scripts/first-install-gate.test.mjs
 
       - name: Changelog structure guard
         run: node scripts/changelog-guard.test.mjs
@@ -527,7 +527,7 @@ jobs:
       # (README → Contributing); this job reproduces that exact setup on a local
       # clone and proves a valid commit passes the commit hooks while a
       # non-conventional message is rejected by commit-msg. The pre-push hook
-      # is exercised too: a push of a non-workflow commit must skip tna-ci and
+      # is exercised too: a push of a non-workflow commit must skip trust-layer-ci and
       # succeed — the shim's fail-open contract is what keeps pushes alive.
       - name: Exercise hooks on a scratch commit
         run: |
@@ -547,7 +547,7 @@ jobs:
             echo "expected commit-msg rejection, but commit succeeded" >&2
             exit 1
           fi
-          # pre-push: a push carrying no workflow diff must pass without tna-ci
+          # pre-push: a push carrying no workflow diff must pass without trust-layer-ci
           git -C "$RUNNER_TEMP/hook-test" push --quiet origin HEAD:refs/heads/ci-hook-test
           echo "hooks gate: PASS"
 

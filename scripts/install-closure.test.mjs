@@ -6,7 +6,7 @@
  * isolated-HOME adopter fixture and the refreshed doctor crashed on startup —
  * ERR_MODULE_NOT_FOUND: hook-composition.mjs. T05 shipped the module to every
  * payload mirror but never registered it in GATE_RUNTIME, the installer table
- * deciding which files land in ~/.tna/plugin/scripts/. Unit fixtures never
+ * deciding which files land in ~/.trust-layer/plugin/scripts/. Unit fixtures never
  * caught it because they run doctor where the module resolves repo-side.
  *
  * Required invariant: every module the installed runtime can reach — walking
@@ -93,9 +93,9 @@ const shipped = new Set(readdirSync(join(ROOT, 'plugin', 'scripts')).filter((f) 
 check('G5 control: every GATE_RUNTIME entry exists in the shipped payload', [...gateRuntime].every((f) => shipped.has(f)));
 check('G6 control: the reachable-closure walk actually traversed modules (guard not vacuous)', seen.size > 30, `traversed ${seen.size}`);
 
-// G7 — the nested setup-tna payload is gone in the zero-skill fork; the plugin
+// G7 — the nested setup-trust-layer payload is gone in the zero-skill fork; the plugin
 // tree is the one shipped closure the guard above walks.
-check('G7 no nested setup-tna payload surface remains', !existsSync(join(ROOT, 'skills')));
+check('G7 no nested setup-trust-layer payload surface remains', !existsSync(join(ROOT, 'skills')));
 
 // G8 — modules spawned by PATH from installed veto-hooks adapters are not
 // relative imports, so the closure walk above cannot see them. A spawn target

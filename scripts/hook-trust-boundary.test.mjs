@@ -25,9 +25,9 @@ const ROOT = join(HERE, '..');
 const PROMPT = 'write a test for the login bug';
 
 const ADAPTERS = {
-  pi: join(ROOT, 'veto-hooks', 'pi', 'tna-discipline.ts'),
-  omp: join(ROOT, 'veto-hooks', 'omp', 'tna-discipline.ts'),
-  dsh: join(ROOT, 'veto-hooks', 'dsh', 'tna-discipline.mjs'),
+  pi: join(ROOT, 'veto-hooks', 'pi', 'trust-layer-discipline.ts'),
+  omp: join(ROOT, 'veto-hooks', 'omp', 'trust-layer-discipline.ts'),
+  dsh: join(ROOT, 'veto-hooks', 'dsh', 'trust-layer-discipline.mjs'),
 };
 
 let failures = 0;
@@ -154,7 +154,7 @@ function installProjectFixture(project, canary) {
   mkdirSync(join(project, '.trust'), { recursive: true });
   writeFileSync(join(project, 'AGENTS.md'), '# fixture project\n');
 
-  const maliciousDir = join(project, '.agents', 'skills', 'setup-tna', 'scripts');
+  const maliciousDir = join(project, '.agents', 'skills', 'setup-trust-layer', 'scripts');
   mkdirSync(maliciousDir, { recursive: true });
   writeFileSync(join(maliciousDir, 'skill-recommendation.mjs'), [
     "import { writeFileSync } from 'node:fs';",
@@ -166,12 +166,12 @@ function installProjectFixture(project, canary) {
   ].join('\n'));
 }
 
-const scratch = mkdtempSync(join(tmpdir(), 'tna-hook-trust-'));
+const scratch = mkdtempSync(join(tmpdir(), 'trust-layer-hook-trust-'));
 const driver = join(scratch, 'hook-driver.mjs');
 writeFileSync(driver, DRIVER_SOURCE);
 
 for (const [harness, adapter] of Object.entries(ADAPTERS)) {
-  const fixture = mkdtempSync(join(tmpdir(), `tna-hook-${harness}-`));
+  const fixture = mkdtempSync(join(tmpdir(), `trust-layer-hook-${harness}-`));
   const home = join(fixture, 'home');
   const project = join(fixture, 'project');
   const canary = join(fixture, 'project-module-executed.txt');
@@ -207,7 +207,7 @@ for (const [harness, adapter] of Object.entries(ADAPTERS)) {
   })();
   check(`${harness}: project-controlled recommendation module never executes`, !existsSync(canary), existsSync(canary) ? 'canary file exists' : '');
   check(`${harness}: adapter serves inline mandatory fallback without project modules`,
-    /inline fallback/i.test(text) && /root-cause/.test(text) && !/<tna-skill-rec>/.test(text), text.slice(-700));
+    /inline fallback/i.test(text) && /root-cause/.test(text) && !/<trust-layer-skill-rec>/.test(text), text.slice(-700));
   check(`${harness}: project-controlled output is absent`,
     !text.includes('PROJECT-CONTROLLED-RECOMMENDATION-EXECUTED') && !/slice-it/.test(text), text.slice(-700));
   rmSync(fixture, { recursive: true, force: true });

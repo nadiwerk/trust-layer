@@ -112,7 +112,7 @@ test('D3 ledger path resolves to root progress.txt when .trust/ is absent', () =
   assert.match(ledgerPathForRoot(dir), /\.trust[\\/]progress\.txt$/);
 });
 
-// ---- E. Floor dedup (slim-tna A2) ----
+// ---- E. Floor dedup (slim-trust-layer A2) ----
 // A harness whose session hook ALREADY injects the discipline floor (gate-hook
 // SessionStart, a wired reinject call) got the same floor a second time inside
 // every resume-brief — measured 2026-11-30: ~490 tok duplicated per resume.

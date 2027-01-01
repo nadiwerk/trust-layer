@@ -37,13 +37,13 @@ const check = (label, cond, detail = '') => {
     try { m = JSON.parse(readFileSync(manifest, 'utf8')); } catch (e) { check('B3 manifest parses', false, e.message); }
     if (m) {
       check('B3 manifest parses', true);
-      check('B4 declares the trust-no-agent name', m.name === 'trust-no-agent');
+      check('B4 declares the trust-layer name', m.name === 'trust-layer');
       check('B5 declares a version matching the release', typeof m.version === 'string' && /^\d+\.\d+\.\d+$/.test(m.version));
     }
     check('B6 payload carries AGENTS.md (Copilot reads it natively)', existsSync(join(cp, 'AGENTS.md')));
     check('B7 payload ships no skills directory (trust-layer-only)',
       !existsSync(join(cp, '.agents', 'skills')));
-    check('B8 payload carries veto-hooks (the adapters, byte-synced)', existsSync(join(cp, 'veto-hooks', 'omp', 'tna-veto.ts')));
+    check('B8 payload carries veto-hooks (the adapters, byte-synced)', existsSync(join(cp, 'veto-hooks', 'omp', 'trust-layer-veto.ts')));
   }
   const mp = join(ROOT, '.agents', 'plugins', 'copilot-marketplace.json');
   check('B9 copilot marketplace manifest exists', existsSync(mp));
@@ -51,12 +51,12 @@ const check = (label, cond, detail = '') => {
     let m = null;
     try { m = JSON.parse(readFileSync(mp, 'utf8')); } catch (e) { check('B10 copilot marketplace parses', false, e.message); }
     if (m) {
-      const entry = (m.plugins ?? []).find((p) => p.name === 'trust-no-agent');
-      check('B10 copilot marketplace lists trust-no-agent', !!entry);
+      const entry = (m.plugins ?? []).find((p) => p.name === 'trust-layer');
+      check('B10 copilot marketplace lists trust-layer', !!entry);
     }
   }
   // ---- B11+. The official Copilot CLI marketplace manifest (.github/plugin/) ----
-  // `copilot plugin marketplace add nadiwerk/trust-no-agent` looks for
+  // `copilot plugin marketplace add nadiwerk/trust-layer` looks for
   // marketplace.json in .github/plugin/ first (docs: cli-plugin-reference).
   const ghMp = join(ROOT, '.github', 'plugin', 'marketplace.json');
   check('B11 .github/plugin/marketplace.json exists (the marketplace add target)', existsSync(ghMp));
@@ -65,9 +65,9 @@ const check = (label, cond, detail = '') => {
     try { g = JSON.parse(readFileSync(ghMp, 'utf8')); } catch (e) { check('B12 the GitHub marketplace manifest parses', false, e.message); }
     if (g) {
       check('B12 the GitHub marketplace manifest parses', true);
-      check('B13 marketplace name is trust-no-agent', g.name === 'trust-no-agent');
-      const entry = (g.plugins ?? []).find((p) => p.name === 'trust-no-agent');
-      check('B14 lists the trust-no-agent plugin', !!entry);
+      check('B13 marketplace name is trust-layer', g.name === 'trust-layer');
+      const entry = (g.plugins ?? []).find((p) => p.name === 'trust-layer');
+      check('B14 lists the trust-layer plugin', !!entry);
       check('B15 the plugin source resolves on disk', entry && existsSync(join(ROOT, entry.source)), JSON.stringify(entry?.source ?? null));
       const listed = entry?.version;
       const pluginManifest = existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')) : {};

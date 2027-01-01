@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { codexHome } from './codex-readiness.mjs';
 
-// Harnesses whose install lives at user level (~/.tna runtime + home config
+// Harnesses whose install lives at user level (~/.trust-layer runtime + home config
 // files), versus harnesses whose payload is copied into the project tree.
 // One set — a new user-level harness joins here, not in six places (roast r2
 // standards #4).
@@ -114,7 +114,7 @@ export function detectHarness(cwd) {
  * hooks inside its app config (config.json -> `hooks`); antigravity keeps
  * named hook groups in ~/.gemini/config/hooks.json; gemini in
  * ~/.gemini/settings.json -> `hooks`. All three are user-level on purpose:
- * a project-committed hooks file would point at ~/.tna on a teammate's
+ * a project-committed hooks file would point at ~/.trust-layer on a teammate's
  * machine where the adapter may not exist — agy reads a missing hook as a
  * deny (fail-closed), so a committed config can freeze a teammate's tools.
  */
@@ -135,16 +135,16 @@ export function agyConfigFile() { return join(homedir(), '.gemini', 'config', 'h
 export function geminiConfigFile() { return join(homedir(), '.gemini', 'settings.json'); }
 
 /**
- * The install root for the user-level adapters (~/.tna). Their hook.mjs
+ * The install root for the user-level adapters (~/.trust-layer). Their hook.mjs
  * resolves the gate runtime as ../../plugin/scripts/ relative to itself, so
  * the installed layout must preserve the repo's shape:
- *   ~/.tna/veto-hooks/<harness>/hook.mjs
- *   ~/.tna/plugin/scripts/<gate-hook + import closure>
- *   ~/.tna/scripts/reinject.mjs        (devin's `reinject` target)
+ *   ~/.trust-layer/veto-hooks/<harness>/hook.mjs
+ *   ~/.trust-layer/plugin/scripts/<gate-hook + import closure>
+ *   ~/.trust-layer/scripts/reinject.mjs        (devin's `reinject` target)
  * A stable home-level path — never the checkout, never a project dir — keeps
  * the config entries valid from every project the user opens.
  */
-export function tnaRuntimeDir() { return join(homedir(), '.tna'); }
+export function trustLayerRuntimeDir() { return join(homedir(), '.trust-layer'); }
 
 /**
  * The hook entries each harness needs, as pure merge plans: (existing config
@@ -167,7 +167,7 @@ const hookCmd = (hookPath) => `node "${String(hookPath).replace(/\\/g, '/').repl
 // called without components keeps the pre-consent behavior (wire all).
 // A decline is active suppression, not omission: entries we previously
 // wrote under a now-declined contract come back out, foreign entries stay.
-const tnaMarker = (harness) => new RegExp(`veto-hooks[\\\\/]${harness}[\\\\/]hook\\.mjs`);
+const trustLayerMarker = (harness) => new RegExp(`veto-hooks[\\\\/]${harness}[\\\\/]hook\\.mjs`);
 
 function stripOurEventEntries(hooksObj, event, marker, targetRe) {
   const arr = Array.isArray(hooksObj[event]) ? hooksObj[event] : [];
@@ -184,26 +184,26 @@ export function planDevinConfig(cfg, hookPath, components = null) {
   const merged = { ...cfg, hooks: { ...(cfg?.hooks ?? {}) } };
   const cmd = hookCmd(hookPath);
   const WANTS = [
-    ['SessionStart', 'reinject', { hooks: [{ type: 'command', command: `${cmd} reinject`, timeout: 15, statusMessage: 'trust-no-agent: injecting the discipline floor' }] }, 'floor'],
-    ['UserPromptSubmit', 'gate-hook', { hooks: [{ type: 'command', command: `${cmd} gate-hook`, timeout: 15, statusMessage: 'trust-no-agent: flagging MANDATORY domains' }] }, null],
-    ['PreToolUse', 'gate-hook', { matcher: '', hooks: [{ type: 'command', command: `${cmd} gate-hook`, timeout: 15, statusMessage: 'trust-no-agent: vetoing irreversible calls without fresh evidence' }] }, 'evidenceGate'],
-    ['PostToolUse', 'gate-hook', { matcher: '', hooks: [{ type: 'command', command: `${cmd} gate-hook`, timeout: 15, statusMessage: 'trust-no-agent: recording action evidence' }] }, 'evidenceGate'],
-    ['PreToolUse', 'orchestrator-brief', { matcher: 'run_subagent', hooks: [{ type: 'command', command: `${cmd} orchestrator-brief`, timeout: 10, statusMessage: 'trust-no-agent: checking delegation brief' }] }, 'hooks'],
-    ['PreToolUse', 'roast-first', { matcher: 'exec', hooks: [{ type: 'command', command: `${cmd} roast-first`, timeout: 10, statusMessage: 'trust-no-agent: checking churn-source review before commit' }] }, 'evidenceGate'],
-    ['PreToolUse', 'output-trim', { matcher: 'exec', hooks: [{ type: 'command', command: `${cmd} output-trim`, timeout: 15, statusMessage: 'trust-no-agent: wrapping shell output for trimming at the source' }] }, 'hooks'],
-    ['PostCompaction', 'reinject', { hooks: [{ type: 'command', command: `${cmd} reinject`, timeout: 15, statusMessage: 'trust-no-agent: re-injecting discipline floor after compaction' }] }, 'floor'],
+    ['SessionStart', 'reinject', { hooks: [{ type: 'command', command: `${cmd} reinject`, timeout: 15, statusMessage: 'trust-layer: injecting the discipline floor' }] }, 'floor'],
+    ['UserPromptSubmit', 'gate-hook', { hooks: [{ type: 'command', command: `${cmd} gate-hook`, timeout: 15, statusMessage: 'trust-layer: flagging MANDATORY domains' }] }, null],
+    ['PreToolUse', 'gate-hook', { matcher: '', hooks: [{ type: 'command', command: `${cmd} gate-hook`, timeout: 15, statusMessage: 'trust-layer: vetoing irreversible calls without fresh evidence' }] }, 'evidenceGate'],
+    ['PostToolUse', 'gate-hook', { matcher: '', hooks: [{ type: 'command', command: `${cmd} gate-hook`, timeout: 15, statusMessage: 'trust-layer: recording action evidence' }] }, 'evidenceGate'],
+    ['PreToolUse', 'orchestrator-brief', { matcher: 'run_subagent', hooks: [{ type: 'command', command: `${cmd} orchestrator-brief`, timeout: 10, statusMessage: 'trust-layer: checking delegation brief' }] }, 'hooks'],
+    ['PreToolUse', 'roast-first', { matcher: 'exec', hooks: [{ type: 'command', command: `${cmd} roast-first`, timeout: 10, statusMessage: 'trust-layer: checking churn-source review before commit' }] }, 'evidenceGate'],
+    ['PreToolUse', 'output-trim', { matcher: 'exec', hooks: [{ type: 'command', command: `${cmd} output-trim`, timeout: 15, statusMessage: 'trust-layer: wrapping shell output for trimming at the source' }] }, 'hooks'],
+    ['PostCompaction', 'reinject', { hooks: [{ type: 'command', command: `${cmd} reinject`, timeout: 15, statusMessage: 'trust-layer: re-injecting discipline floor after compaction' }] }, 'floor'],
     // The done-gate is a state machine across events (devin Stop carries no
     // transcript): SessionStart resets the watch, PostToolUse observes writes
     // and verify runs, Stop evaluates and may block the unverified close.
-    ['SessionStart', 'done-gate', { hooks: [{ type: 'command', command: `${cmd} done-gate`, timeout: 10, statusMessage: 'trust-no-agent: arming the receipts gate' }] }, 'evidenceGate'],
-    ['PostToolUse', 'done-gate', { matcher: '', hooks: [{ type: 'command', command: `${cmd} done-gate`, timeout: 10, statusMessage: 'trust-no-agent: watching writes and verify runs' }] }, 'evidenceGate'],
-    ['Stop', 'done-gate', { hooks: [{ type: 'command', command: `${cmd} done-gate`, timeout: 10, statusMessage: 'trust-no-agent: gating unverified work' }] }, 'evidenceGate'],
+    ['SessionStart', 'done-gate', { hooks: [{ type: 'command', command: `${cmd} done-gate`, timeout: 10, statusMessage: 'trust-layer: arming the receipts gate' }] }, 'evidenceGate'],
+    ['PostToolUse', 'done-gate', { matcher: '', hooks: [{ type: 'command', command: `${cmd} done-gate`, timeout: 10, statusMessage: 'trust-layer: watching writes and verify runs' }] }, 'evidenceGate'],
+    ['Stop', 'done-gate', { hooks: [{ type: 'command', command: `${cmd} done-gate`, timeout: 10, statusMessage: 'trust-layer: gating unverified work' }] }, 'evidenceGate'],
   ];
   const added = [], already = [], declined = [];
   for (const [event, target, group, consentKey] of WANTS) {
     if (components && (components.hooks === false || (consentKey && components[consentKey] === false))) {
       declined.push(`${event}:${target}`);
-      const marker = tnaMarker('devin');
+      const marker = trustLayerMarker('devin');
       stripOurEventEntries(merged.hooks, event, marker, new RegExp(`hook\\.mjs"?\\s+${target}\\b`));
       continue;
     }
@@ -233,7 +233,7 @@ export function planAgyConfig(cfg, hookPath, components = null) {
     return { merged: unwireConfig('antigravity', merged), added: [], already: [], declined: ['PreToolUse', 'PostToolUse', 'PreInvocation', 'Stop'] };
   }
   const entry = { matcher: '*', hooks: [{ type: 'command', command: hookCmd(hookPath), timeout: 20 }] };
-  const group = merged['tna-veto'] && typeof merged['tna-veto'] === 'object' ? merged['tna-veto'] : null;
+  const group = merged['trust-layer-veto'] && typeof merged['trust-layer-veto'] === 'object' ? merged['trust-layer-veto'] : null;
   if (!group && marker.test(JSON.stringify(merged))) return { merged, added: [], already: ['wired under another group'], declined: [] };
   const g = group ?? {};
   const added = [];
@@ -256,7 +256,7 @@ export function planAgyConfig(cfg, hookPath, components = null) {
     flat.push({ type: 'command', command: hookCmd(hookPath), timeout: 20 });
     added.push(ev);
   }
-  if (!group) merged['tna-veto'] = g;
+  if (!group) merged['trust-layer-veto'] = g;
   return { merged, added, already: [], declined: [] };
 }
 
@@ -304,8 +304,8 @@ function hasCommand(value) {
 export function unwireConfig(harness, cfg) {
   const marker = new RegExp(`veto-hooks[\\\\/]${harness}[\\\\/]hook\\.mjs`);
   const stripped = stripMarkedHooks(cfg, marker);
-  if (harness === 'antigravity' && stripped && typeof stripped === 'object' && stripped['tna-veto'] && !hasCommand(stripped['tna-veto'])) {
-    delete stripped['tna-veto'];
+  if (harness === 'antigravity' && stripped && typeof stripped === 'object' && stripped['trust-layer-veto'] && !hasCommand(stripped['trust-layer-veto'])) {
+    delete stripped['trust-layer-veto'];
   }
   return stripped;
 }
@@ -318,7 +318,7 @@ export function unwireConfig(harness, cfg) {
  * preserved. Still marker-gated: a foreign entry under a recorded id survives.
  */
 export function unwireConfigEntries(harness, cfg, entries) {
-  const marker = tnaMarker(harness);
+  const marker = trustLayerMarker(harness);
   const out = JSON.parse(JSON.stringify(cfg ?? {}));
   // Command-level strip matching stripMarkedHooks: foreign commands merged
   // into one element with ours stay; the element goes only when it had hooks
@@ -341,12 +341,12 @@ export function unwireConfigEntries(harness, cfg, entries) {
       if (!event || !target || !out.hooks || typeof out.hooks !== 'object') continue;
       stripOurEventEntries(out.hooks, event, marker, new RegExp(`hook\\.mjs"?\\s+${target}\\b`));
     } else if (harness === 'antigravity') {
-      const g = out['tna-veto'];
+      const g = out['trust-layer-veto'];
       if (!g || typeof g !== 'object' || !Array.isArray(g[eid])) continue;
       const kept = stripMarkerCommands(g[eid]);
       if (kept.length) g[eid] = kept;
       else delete g[eid];
-      if (!hasCommand(g)) delete out['tna-veto'];
+      if (!hasCommand(g)) delete out['trust-layer-veto'];
     } else if (harness === 'gemini') {
       const arr = out.hooks?.[eid];
       if (!Array.isArray(arr)) continue;

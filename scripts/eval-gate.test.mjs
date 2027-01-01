@@ -20,7 +20,7 @@ const CLI = join(ROOT, 'scripts', 'eval-gate.mjs');
 const TODAY = '2026-12-20';
 
 function casesRoot(cases) {
-  const root = mkdtempSync(join(tmpdir(), 'tna-gate-cases-'));
+  const root = mkdtempSync(join(tmpdir(), 'trust-layer-gate-cases-'));
   for (const [id, version] of Object.entries(cases)) {
     const dir = join(root, id);
     mkdirSync(dir, { recursive: true });
@@ -87,7 +87,7 @@ test('normalizeRecord rejects arms with a different trial count', () => {
 });
 
 test('appendRecord and readRecords round-trip one line per record', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-gate-ledger-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-gate-ledger-'));
   const path = join(dir, 'results.jsonl');
   appendRecord(path, record());
   appendRecord(path, record({ skill: 'root-cause' }));
@@ -337,7 +337,7 @@ test('an empty router string is an honest absence, a malformed one is an error',
 
 test('CLI --check exits 0 on a valid ledger and 1 on a failing one', () => {
   const root = casesRoot({ alpha: 1 });
-  const dir = mkdtempSync(join(tmpdir(), 'tna-gate-cli-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-gate-cli-'));
   const path = join(dir, 'results.jsonl');
   writeFileSync(path, `${JSON.stringify(record())}\n`);
   const ok = spawnSync(process.execPath, [CLI, '--check', '--results', path, '--cases', root, '--today', TODAY], { encoding: 'utf8' });

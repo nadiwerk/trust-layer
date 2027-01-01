@@ -7,7 +7,7 @@ What this PR changes and why, in a few sentences. Reference the linked issue
 
 ## Classification & contracts
 
-trust-no-agent contributions follow the repo's own discipline. Which work class
+trust-layer contributions follow the repo's own discipline. Which work class
 and inline contracts did this change use?
 
 - [ ] `fast` — one step, verifiable at a glance

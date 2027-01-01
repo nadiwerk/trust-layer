@@ -25,7 +25,7 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, fileURLToPath as fu } from 'node:url';
-import { observeAfter, readState } from './tna-gate.mjs';
+import { observeAfter, readState } from './trust-layer-gate.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 let failures = 0;
@@ -34,11 +34,11 @@ const check = (label, cond, detail = '') => {
   else { failures++; console.log(`FAIL - ${label}${detail ? ` :: ${detail}` : ''}`); }
 };
 
-const STATE_REL = join('.trust', 'tna-gate-state.json');
+const STATE_REL = join('.trust', 'trust-layer-gate-state.json');
 
 /** Run one PostToolUse-shaped call and report what the state file says. */
 function record(command, response = { stdout: 'passed', exitCode: 0 }) {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-runners-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-runners-'));
   const out = observeAfter(dir, { tool: 'PowerShell', args: { command } }, response);
   const state = existsSync(join(dir, STATE_REL)) ? JSON.parse(readFileSync(join(dir, STATE_REL), 'utf8')) : null;
   rmSync(dir, { recursive: true, force: true });
@@ -79,7 +79,7 @@ function record(command, response = { stdout: 'passed', exitCode: 0 }) {
   // the dest must exist for the binding to be provable (roast r1 F7). The
   // evidence lands in `repo`, and the payload dir keeps nothing.
   {
-    const dir = mkdtempSync(join(tmpdir(), 'tna-runners-'));
+    const dir = mkdtempSync(join(tmpdir(), 'trust-layer-runners-'));
     mkdirSync(join(dir, 'repo'));
     const out = observeAfter(dir, { tool: 'PowerShell', args: { command: 'cd repo && npx vitest run src/x.test.ts' } }, { stdout: 'passed', exitCode: 0 });
     const destState = existsSync(join(dir, 'repo', STATE_REL)) ? JSON.parse(readFileSync(join(dir, 'repo', STATE_REL), 'utf8')) : null;
@@ -131,7 +131,7 @@ function record(command, response = { stdout: 'passed', exitCode: 0 }) {
   // BB-thread shape): the dest exists so the binding is provable — evidence
   // lands in `repo`, never in the payload dir it was recorded under.
   {
-    const dir = mkdtempSync(join(tmpdir(), 'tna-runners-'));
+    const dir = mkdtempSync(join(tmpdir(), 'trust-layer-runners-'));
     mkdirSync(join(dir, 'repo'));
     const out = observeAfter(dir, { tool: 'PowerShell', args: { command: 'cd repo && npx vitest run src/x.test.ts' } }, { stdout: 'passed', exitCode: 0 });
     const destState = existsSync(join(dir, 'repo', STATE_REL)) ? JSON.parse(readFileSync(join(dir, 'repo', STATE_REL), 'utf8')) : null;
@@ -157,7 +157,7 @@ function record(command, response = { stdout: 'passed', exitCode: 0 }) {
 // (crediting either dir would be the laundering hole F7 closed). The `&&`
 // form is the provable spelling: the resolved dest owns the evidence.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-recorder-scenario-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-recorder-scenario-'));
   const project = join(dir, 'sample-app');
   mkdirSync(project);
   const semicolon = `cd ${project}; npx vitest run --config vitest.db-heavy.config.ts src/test/db-heavy/import-replace-owner-only.test.ts`;

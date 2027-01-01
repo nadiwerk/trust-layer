@@ -1,6 +1,6 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
-  "name": "trust-no-agent",
+  "name": "trust-layer",
   "metadata": {
     "description": "Trust layer for coding agents: verification gates, guardrail evals, receipts, and an append-only ledger, with mechanical hooks."
   },
@@ -9,7 +9,7 @@
   },
   "plugins": [
     {
-      "name": "trust-no-agent",
+      "name": "trust-layer",
       "description": "Trust layer for coding agents: verification gates, guardrail evals, receipts, and an append-only ledger, with mechanical hooks.",
       "version": "1.2.4",
       "author": {
@@ -17,7 +17,7 @@
       },
       "source": "./plugin",
       "category": "workflow",
-      "homepage": "https://github.com/nadiwerk/trust-no-agent",
+      "homepage": "https://github.com/nadiwerk/trust-layer",
       "tags": [
         "discipline",
         "tdd",

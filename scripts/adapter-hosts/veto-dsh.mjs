@@ -11,7 +11,7 @@ const __vetoCore = createVetoCore(
   },
 );
 
-export const name = 'tna-veto';
+export const name = 'trust-layer-veto';
 export const inject = ['tools'];
 
 export function recordedTestRun(command) {
@@ -60,8 +60,8 @@ function __dshRunPassed(result) {
 
 function __dshFormatReason(reason) {
   let body = String(reason ?? '');
-  if (body.startsWith('tna-gate veto: ')) body = body.slice('tna-gate veto: '.length);
-  return `[trust-no-agent] tna-gate veto: ${body}`;
+  if (body.startsWith('trust-layer-gate veto: ')) body = body.slice('trust-layer-gate veto: '.length);
+  return `[trust-layer] trust-layer-gate veto: ${body}`;
 }
 
 export function apply(ctx) {
@@ -73,7 +73,7 @@ export function apply(ctx) {
       if (beaconedSessions.size > 100) beaconedSessions.delete(beaconedSessions.values().next().value);
       __node_fs.mkdirSync(__node_path.join(cwd, '.trust'), { recursive: true });
       __node_fs.writeFileSync(
-        __node_path.join(cwd, '.trust', 'tna-enforcement-alive.json'),
+        __node_path.join(cwd, '.trust', 'trust-layer-enforcement-alive.json'),
         JSON.stringify({ ts: new Date().toISOString(), event: 'SessionStart', source: 'startup' }) + '\n',
       );
     } catch { /* observability never breaks the prompt path */ }

@@ -130,9 +130,9 @@ export function normalizePlan(plan) {
   };
 }
 
-/** Pull a <tna_orchestration>{...}</tna_orchestration> plan out of text. */
+/** Pull a <trust-layer-orchestration>{...}</trust-layer-orchestration> plan out of text. */
 export function extractBriefs(text) {
-  const m = String(text ?? '').match(/<tna_orchestration>([\s\S]*?)<\/tna_orchestration>/i);
+  const m = String(text ?? '').match(/<trust-layer-orchestration>([\s\S]*?)<\/trust-layer-orchestration>/i);
   if (!m) return null;
   try { return normalizePlan(JSON.parse(m[1].trim())); } catch { return null; }
 }

@@ -35,7 +35,7 @@ import { spawnSync } from 'node:child_process';
 import { bindingFields } from './evidence-binding.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const STATE_FILE = join('.trust', 'tna-gate-state.json');
+const STATE_FILE = join('.trust', 'trust-layer-gate-state.json');
 
 /**
  * Runner signatures — the proof that a TEST FRAMEWORK produced this text, not a

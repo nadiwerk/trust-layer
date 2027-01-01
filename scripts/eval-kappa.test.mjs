@@ -25,7 +25,7 @@ test('a label sheet rejects duplicate sample ids', () => {
 });
 
 test('CLI --template prints one empty row per sample', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-kappa-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-kappa-'));
   const ids = join(dir, 'ids.txt');
   writeFileSync(ids, 'run-1\nrun-2\n');
   const run = spawnSync(process.execPath, [CLI, '--template', ids], { encoding: 'utf8' });
@@ -99,7 +99,7 @@ test('formatKappa prints agreement and the matrix', () => {
 });
 
 test('CLI reads JSONL and exits zero', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-kappa-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-kappa-'));
   const file = join(dir, 'labels.jsonl');
   writeFileSync(file, rows([['A', 'A'], ['B', 'B']]).map((r) => JSON.stringify(r)).join('\n') + '\n');
   const run = spawnSync(process.execPath, [CLI, '--labels', file, '--json'], { encoding: 'utf8' });

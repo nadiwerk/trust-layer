@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { parseSteps } from './tna-ci.mjs';
+import { parseSteps } from './trust-layer-ci.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 let failures = 0;
@@ -21,15 +21,15 @@ const check = (label, ok, detail = '') => {
 const ciText = readFileSync(resolve(root, '.github', 'workflows', 'ci.yml'), 'utf8');
 const gateStep = /- name: Integrated first-install trust-layer gate\n([\s\S]*?)(?=\n      - name:|\n  [a-z]|$)/.exec(ciText)?.[1] ?? '';
 check(
-  'K1 ci.yml sets TNA_FIRST_INSTALL_SKIP_SUITES=1 for the integrated gate step',
-  /TNA_FIRST_INSTALL_SKIP_SUITES=1\s+node scripts\/first-install-gate\.test\.mjs/.test(gateStep),
+  'K1 ci.yml sets TRUST_LAYER_FIRST_INSTALL_SKIP_SUITES=1 for the integrated gate step',
+  /TRUST_LAYER_FIRST_INSTALL_SKIP_SUITES=1\s+node scripts\/first-install-gate\.test\.mjs/.test(gateStep),
   gateStep.slice(0, 200),
 );
 const gate = spawnSync(process.execPath, [resolve(root, 'scripts', 'first-install-gate.test.mjs')], {
   cwd: root,
   encoding: 'utf8',
   timeout: 120000,
-  env: { ...process.env, TNA_FIRST_INSTALL_SKIP_SUITES: '1' },
+  env: { ...process.env, TRUST_LAYER_FIRST_INSTALL_SKIP_SUITES: '1' },
 });
 const out = String(gate.stdout ?? '') + String(gate.stderr ?? '');
 const skippedSuites = [
@@ -38,7 +38,7 @@ const skippedSuites = [
   ['AC10 refresh/preservation regressions', 'scripts/onboarding-refresh.test.mjs'],
   ['AC3-AC11 doctor/readiness regressions', 'scripts/doctor.test.mjs'],
   ['published plugin mirror regressions', 'scripts/plugin.test.mjs'],
-  ['setup-tna payload synchronization regressions', 'scripts/payload-sync.test.mjs'],
+  ['setup-trust-layer payload synchronization regressions', 'scripts/payload-sync.test.mjs'],
 ];
 check('K2 integrated gate exits zero with skip env', gate.status === 0, `exit=${gate.status} tail=${out.slice(-300)}`);
 check(

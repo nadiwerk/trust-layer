@@ -39,7 +39,7 @@ export function baseFixture(prefix, setup) {
 }
 
 export function runOnboarding(fx, { env = {} } = {}) {
-  return spawnSync(process.execPath, [join(ROOT, 'scripts', 'onboarding.mjs'), '--from-chat', JSON.stringify({ components: ALL_CONSENT, workflowChoice: 'tna-chain', mapSkills: [] })], {
+  return spawnSync(process.execPath, [join(ROOT, 'scripts', 'onboarding.mjs'), '--from-chat', JSON.stringify({ components: ALL_CONSENT, workflowChoice: 'trust-layer-chain', mapSkills: [] })], {
     cwd: fx.dir, input: '', encoding: 'utf8', timeout: 120000,
     env: { ...process.env, HOME: fx.home, USERPROFILE: fx.home, APPDATA: fx.home, CLAUDE_PLUGIN_ROOT: '', ...env },
   });
@@ -77,18 +77,18 @@ export function copyCanonicalPlugin(destination) {
 
 export function installClaudeFixture(home, { pluginEnabled = true } = {}) {
   const version = JSON.parse(readFileSync(join(ROOT, 'plugin', 'plugin.json'), 'utf8')).version;
-  const installPath = join(home, '.claude', 'plugins', 'cache', 'trust-no-agent', 'trust-no-agent', version);
+  const installPath = join(home, '.claude', 'plugins', 'cache', 'trust-layer', 'trust-layer', version);
   copyCanonicalPlugin(installPath);
   mkdirSync(join(home, '.claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({
     version: 2,
     plugins: {
-      'trust-no-agent@trust-no-agent': [{ scope: 'user', installPath, version }],
+      'trust-layer@trust-layer': [{ scope: 'user', installPath, version }],
     },
   }, null, 2) + '\n');
   if (pluginEnabled !== null) {
     writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({
-      enabledPlugins: { 'trust-no-agent@trust-no-agent': pluginEnabled },
+      enabledPlugins: { 'trust-layer@trust-layer': pluginEnabled },
     }, null, 2) + '\n');
   }
 }
@@ -98,24 +98,21 @@ export function installClaudeFixture(home, { pluginEnabled = true } = {}) {
 // They are frozen here so a wrong implementation cannot quietly teach the
 // fixture its own output.
 export const CODEX_VALID_TRUSTED_HASHES = {
-  'session_start:0:0': 'sha256:64e837b388a6a092576793a830ae7798c71cdfbcaebfcd1aa146941a96241a2f',
-  'user_prompt_submit:0:0': 'sha256:4315f9c2e5bd1ee3c3d9888bd3f240397353f2025828610036a3300013ead385',
-  // pre_tool_use:0:0 re-frozen 2026-12-28: the statusMessage dropped the removed
-  // sign-off half — the trust identity covers statusMessage; the other four
-  // literals are untouched.
-  'pre_tool_use:0:0': 'sha256:e161f0ddbf6efecd6569f926a25d4b92390fcc355cfb614dcba45faafee5638b',
-  // pre_tool_use:1:0 re-frozen 2026-12-28: second PreToolUse group wires the
-  // output-trim wrapper handler (probe-proven updatedInput on 0.180.0).
-  'pre_tool_use:1:0': 'sha256:48f0514bcff677183a3257fc063516dbff73b1526cd24d5320d16607b1d7711c',
-  'post_tool_use:0:0': 'sha256:332423d4442b84887f4b37cda08152965ca113d2ee3751c80dae0d4c3bb2dd4c',
+  'session_start:0:0': 'sha256:6a3d5542058813dbdc1f2f5441f6138bd1b7782de20ad70330596a05bbeb6b94',
+  'user_prompt_submit:0:0': 'sha256:407973a4e128ff0fe878256b27fab6523990d635d756210dd22e6727a445b953',
+  // Identity covers statusMessage, so the Trust Layer status prefix changed
+  // all five normalized handler hashes together.
+  'pre_tool_use:0:0': 'sha256:999150ca6651b78019281a5cd34bf82a8ab8441148bd26d12a916345aaf88b45',
+  'pre_tool_use:1:0': 'sha256:613b7396ea05c791ed61530b7b3a4f66b179c888ca47b57896c459e98718a010',
+  'post_tool_use:0:0': 'sha256:bc7906755538d0e4c7978c45d5123f43a945cac8461a2bef9eb6f3b0ee51860f',
 };
 
 export function installDroidFixture(home, { pluginVersion = null } = {}) {
   const version = pluginVersion ?? JSON.parse(readFileSync(join(ROOT, 'plugin', 'plugin.json'), 'utf8')).version;
-  const marketplace = join(home, '.tna', 'marketplaces', 'trust-no-agent', 'payload');
+  const marketplace = join(home, '.trust-layer', 'marketplaces', 'trust-layer', 'payload');
   copyCanonicalPlugin(marketplace);
   cpSync(join(marketplace, 'hooks', 'droid.hooks.json'), join(marketplace, 'hooks', 'hooks.json'));
-  const installPath = join(home, '.factory', 'plugins', 'cache', 'trust-no-agent', 'trust-no-agent', version);
+  const installPath = join(home, '.factory', 'plugins', 'cache', 'trust-layer', 'trust-layer', version);
   cpSync(marketplace, installPath, { recursive: true });
   const claudeManifest = join(installPath, '.claude-plugin');
   if (existsSync(claudeManifest)) {
@@ -124,9 +121,9 @@ export function installDroidFixture(home, { pluginVersion = null } = {}) {
   }
   const registry = join(home, '.factory', 'plugins', 'installed_plugins');
   mkdirSync(registry, { recursive: true });
-  writeFileSync(join(registry, 'trust-no-agent-trust-no-agent-user-fixture.json'), JSON.stringify({
+  writeFileSync(join(registry, 'trust-layer-trust-layer-user-fixture.json'), JSON.stringify({
     schemaVersion: 1,
-    pluginId: 'trust-no-agent@trust-no-agent',
+    pluginId: 'trust-layer@trust-layer',
     entry: { scope: 'user', installPath, version },
   }, null, 2) + '\n');
   return { marketplace, installPath };
@@ -134,12 +131,12 @@ export function installDroidFixture(home, { pluginVersion = null } = {}) {
 
 export function installCodexFixture(home, { pluginEnabled = true, trustedHashes = CODEX_VALID_TRUSTED_HASHES } = {}) {
   const version = JSON.parse(readFileSync(join(ROOT, 'plugin', 'plugin.json'), 'utf8')).version;
-  const installPath = join(home, '.codex', 'plugins', 'cache', 'trust-no-agent', 'trust-no-agent', version);
+  const installPath = join(home, '.codex', 'plugins', 'cache', 'trust-layer', 'trust-layer', version);
   copyCanonicalPlugin(installPath);
   mkdirSync(join(home, '.codex'), { recursive: true });
-  const pluginTable = pluginEnabled === null ? '' : `[plugins."trust-no-agent@trust-no-agent"]\nenabled = ${pluginEnabled ? 'true' : 'false'}\n\n`;
+  const pluginTable = pluginEnabled === null ? '' : `[plugins."trust-layer@trust-layer"]\nenabled = ${pluginEnabled ? 'true' : 'false'}\n\n`;
   const entries = Object.entries(trustedHashes).map(([key, trustedHash]) =>
-    `[hooks.state."trust-no-agent@trust-no-agent:hooks/codex.hooks.json:${key}"]\ntrusted_hash = "${trustedHash}"\n`
+    `[hooks.state."trust-layer@trust-layer:hooks/codex.hooks.json:${key}"]\ntrusted_hash = "${trustedHash}"\n`
   ).join('\n');
   writeFileSync(join(home, '.codex', 'config.toml'), `# codex fixture config\n[features]\nplugins = true\nhooks = true\n\n${pluginTable}${entries}`);
 }

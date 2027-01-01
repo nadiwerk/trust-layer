@@ -47,7 +47,7 @@ function collectStamps(projectsRoot) {
       if (!e.isDirectory() || (e.name.startsWith('.') && e.name !== '.trust')) continue;
       const p = join(dir, e.name);
       if (e.name === '.trust') continue;
-      const stamp = join(p, '.trust', 'tna-version');
+      const stamp = join(p, '.trust', 'trust-layer-version');
       try {
         stamps.push({ project: p, version: readFileSync(stamp, 'utf8').trim() });
       } catch {
@@ -97,7 +97,7 @@ async function runCheck({ projectsRoot, upstreamUrl }) {
 }
 
 function notifyWindows(report) {
-  const title = 'trust-no-agent update tersedia';
+  const title = 'trust-layer update tersedia';
   const body = report.lines.filter((l) => l.kind === 'stale').map((l) => l.text).join('; ');
   const ps = `[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; ` +
     `$t = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02); ` +
@@ -114,8 +114,8 @@ function notifyWindows(report) {
 function notifyNative(report) {
   const body = report.lines.filter((l) => l.kind === 'stale').map((l) => l.text).join('; ').replace(/"/g, '');
   try {
-    if (process.platform === 'darwin') execFileSync('osascript', ['-e', `display notification "${body}" with title "trust-no-agent update"`], { timeout: 15000 });
-    else execFileSync('notify-send', ['trust-no-agent update', body], { timeout: 15000 });
+    if (process.platform === 'darwin') execFileSync('osascript', ['-e', `display notification "${body}" with title "trust-layer update"`], { timeout: 15000 });
+    else execFileSync('notify-send', ['trust-layer update', body], { timeout: 15000 });
   } catch {
     // degrade to log-only (spec AC 10) — the log write already happened
   }

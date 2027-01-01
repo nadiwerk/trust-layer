@@ -89,7 +89,7 @@ const HARNESSES = [
       installClaudeFixture(fx.home, { pluginEnabled: opts.unwired ? null : true });
       if (opts.drift) {
         const version = JSON.parse(readFileSync(join(ROOT, 'plugin', 'plugin.json'), 'utf8')).version;
-        appendFileSync(join(fx.home, '.claude', 'plugins', 'cache', 'trust-no-agent', 'trust-no-agent', version, 'plugin.json'), '\n');
+        appendFileSync(join(fx.home, '.claude', 'plugins', 'cache', 'trust-layer', 'trust-layer', version, 'plugin.json'), '\n');
       }
     },
     unwired: missingFrom(ALL_ACTIVE), drifted: driftFrom(ALL_ACTIVE),
@@ -100,7 +100,7 @@ const HARNESSES = [
       installCodexFixture(fx.home, opts.unwired ? { pluginEnabled: null, trustedHashes: {} } : {});
       if (opts.drift) {
         const version = JSON.parse(readFileSync(join(ROOT, 'plugin', 'plugin.json'), 'utf8')).version;
-        appendFileSync(join(fx.home, '.codex', 'plugins', 'cache', 'trust-no-agent', 'trust-no-agent', version, 'plugin.json'), '\n');
+        appendFileSync(join(fx.home, '.codex', 'plugins', 'cache', 'trust-layer', 'trust-layer', version, 'plugin.json'), '\n');
       }
     },
     unwired: unverifiedFrom(CODEX_ACTIVE), drifted: driftFrom(CODEX_ACTIVE),
@@ -129,7 +129,7 @@ for (const spec of HARNESSES) {
     ['correct-install', {}, spec.active],
   ];
   for (const [stateName, opts, expected] of cases) {
-    const fx = baseFixture(`tna-matrix-${spec.harness}-${stateName}-`);
+    const fx = baseFixture(`trust-layer-matrix-${spec.harness}-${stateName}-`);
     if (opts) spec.install(fx, opts);
     const actual = statesFor(fx, spec.harness);
     expectStates(`${spec.harness} ${stateName}`, actual, expected);
@@ -139,7 +139,7 @@ for (const spec of HARNESSES) {
 
 // ---- output-trim is a required readiness layer ----
 {
-  const absent = baseFixture('tna-matrix-output-trim-absent-');
+  const absent = baseFixture('trust-layer-matrix-output-trim-absent-');
   const absentRow = withHome(absent.home, () => inspectLayerReadiness({ cwd: absent.dir, harness: 'claude' }))
     .find((row) => row.key === 'outputTrim');
   check('output-trim absent claude install is missing', absentRow?.label === 'output-trim' && absentRow?.state === 'missing',
@@ -147,7 +147,7 @@ for (const spec of HARNESSES) {
   rmSync(absent.dir, { recursive: true, force: true });
 }
 {
-  const fx = baseFixture('tna-matrix-output-trim-claude-');
+  const fx = baseFixture('trust-layer-matrix-output-trim-claude-');
   installClaudeFixture(fx.home, { pluginEnabled: true });
   const row = withHome(fx.home, () => inspectLayerReadiness({ cwd: fx.dir, harness: 'claude' }))
     .find((r) => r.key === 'outputTrim');
@@ -160,7 +160,7 @@ for (const spec of HARNESSES) {
   rmSync(fx.dir, { recursive: true, force: true });
 }
 {
-  const fx = baseFixture('tna-matrix-output-trim-opencode-');
+  const fx = baseFixture('trust-layer-matrix-output-trim-opencode-');
   installOpenCodeFixture(ROOT, fx, {});
   const row = withHome(fx.home, () => inspectLayerReadiness({ cwd: fx.dir, harness: 'opencode' }))
     .find((r) => r.key === 'outputTrim');
@@ -181,13 +181,13 @@ for (const spec of HARNESSES) {
     ['dsh', (fx, opts) => installDshFixture(ROOT, fx, opts)],
   ];
   for (const [harness, install] of adapters) {
-    const absent = baseFixture(`tna-matrix-output-trim-${harness}-absent-`);
+    const absent = baseFixture(`trust-layer-matrix-output-trim-${harness}-absent-`);
     const absentRow = withHome(absent.home, () => inspectLayerReadiness({ cwd: absent.dir, harness }))
       .find((r) => r.key === 'outputTrim');
     check(`output-trim ${harness} absent install is missing`, absentRow?.state === 'missing', JSON.stringify(absentRow));
     rmSync(absent.dir, { recursive: true, force: true });
 
-    const fx = baseFixture(`tna-matrix-output-trim-${harness}-wired-`);
+    const fx = baseFixture(`trust-layer-matrix-output-trim-${harness}-wired-`);
     install(fx, {});
     const row = withHome(fx.home, () => inspectLayerReadiness({ cwd: fx.dir, harness }))
       .find((r) => r.key === 'outputTrim');
@@ -203,7 +203,7 @@ for (const spec of HARNESSES) {
       JSON.stringify(verdict));
     rmSync(fx.dir, { recursive: true, force: true });
 
-    const drifted = baseFixture(`tna-matrix-output-trim-${harness}-drift-`);
+    const drifted = baseFixture(`trust-layer-matrix-output-trim-${harness}-drift-`);
     install(drifted, { drift: true });
     const driftRow = withHome(drifted.home, () => inspectLayerReadiness({ cwd: drifted.dir, harness }))
       .find((r) => r.key === 'outputTrim');
@@ -213,20 +213,20 @@ for (const spec of HARNESSES) {
 }
 // Devin's wrapper-at-source seam is wired through its user-level hook adapter.
 {
-  const absent = baseFixture('tna-matrix-output-trim-devin-absent-');
+  const absent = baseFixture('trust-layer-matrix-output-trim-devin-absent-');
   const absentRow = withHome(absent.home, () => inspectLayerReadiness({ cwd: absent.dir, harness: 'devin' }))
     .find((r) => r.key === 'outputTrim');
   check('output-trim devin absent install is missing', absentRow?.state === 'missing', JSON.stringify(absentRow));
   rmSync(absent.dir, { recursive: true, force: true });
 
-  const fx = baseFixture('tna-matrix-output-trim-devin-wired-');
+  const fx = baseFixture('trust-layer-matrix-output-trim-devin-wired-');
   installUserLevelFixture(fx, 'devin', {});
   const row = withHome(fx.home, () => inspectLayerReadiness({ cwd: fx.dir, harness: 'devin' }))
     .find((r) => r.key === 'outputTrim');
   check('output-trim devin wired install is active', row?.state === 'active', JSON.stringify(row));
   rmSync(fx.dir, { recursive: true, force: true });
 
-  const drifted = baseFixture('tna-matrix-output-trim-devin-drift-');
+  const drifted = baseFixture('trust-layer-matrix-output-trim-devin-drift-');
   installUserLevelFixture(drifted, 'devin', { drift: true });
   const driftRow = withHome(drifted.home, () => inspectLayerReadiness({ cwd: drifted.dir, harness: 'devin' }))
     .find((r) => r.key === 'outputTrim');
@@ -235,13 +235,13 @@ for (const spec of HARNESSES) {
 }
 // Codex and Droid wrapper-at-source seams are probe-proven on the installed CLIs.
 {
-  const absent = baseFixture('tna-matrix-output-trim-codex-absent-');
+  const absent = baseFixture('trust-layer-matrix-output-trim-codex-absent-');
   const absentRow = withHome(absent.home, () => inspectLayerReadiness({ cwd: absent.dir, harness: 'codex' }))
     .find((r) => r.key === 'outputTrim');
   check('output-trim codex absent install is missing', absentRow?.state === 'missing', JSON.stringify(absentRow));
   rmSync(absent.dir, { recursive: true, force: true });
 
-  const fx = baseFixture('tna-matrix-output-trim-codex-wired-', (dir, home) => installCodexFixture(home));
+  const fx = baseFixture('trust-layer-matrix-output-trim-codex-wired-', (dir, home) => installCodexFixture(home));
   const row = withHome(fx.home, () => inspectLayerReadiness({ cwd: fx.dir, harness: 'codex' }))
     .find((r) => r.key === 'outputTrim');
   check('output-trim codex wired install is active', row?.state === 'active', JSON.stringify(row));
@@ -252,7 +252,7 @@ for (const spec of HARNESSES) {
   check('output-trim codex kill switch turns the layer missing', offRow?.state === 'missing', JSON.stringify(offRow));
   rmSync(fx.dir, { recursive: true, force: true });
 
-  const stale = baseFixture('tna-matrix-output-trim-codex-stale-', (dir, home) => installCodexFixture(home, {
+  const stale = baseFixture('trust-layer-matrix-output-trim-codex-stale-', (dir, home) => installCodexFixture(home, {
     trustedHashes: { ...CODEX_VALID_TRUSTED_HASHES, 'pre_tool_use:1:0': 'sha256:0000000000000000000000000000000000000000000000000000000000000000' },
   }));
   const staleRow = withHome(stale.home, () => inspectLayerReadiness({ cwd: stale.dir, harness: 'codex' }))
@@ -261,20 +261,20 @@ for (const spec of HARNESSES) {
   rmSync(stale.dir, { recursive: true, force: true });
 }
 {
-  const absent = baseFixture('tna-matrix-output-trim-droid-absent-');
+  const absent = baseFixture('trust-layer-matrix-output-trim-droid-absent-');
   const absentRow = withHome(absent.home, () => inspectLayerReadiness({ cwd: absent.dir, harness: 'droid' }))
     .find((r) => r.key === 'outputTrim');
   check('output-trim droid absent install is missing', absentRow?.state === 'missing', JSON.stringify(absentRow));
   rmSync(absent.dir, { recursive: true, force: true });
 
-  const fx = baseFixture('tna-matrix-output-trim-droid-wired-', (dir, home) => installDroidFixture(home));
+  const fx = baseFixture('trust-layer-matrix-output-trim-droid-wired-', (dir, home) => installDroidFixture(home));
   const row = withHome(fx.home, () => inspectLayerReadiness({ cwd: fx.dir, harness: 'droid' }))
     .find((r) => r.key === 'outputTrim');
   check('output-trim droid wired install is active', row?.state === 'active', JSON.stringify(row));
   rmSync(fx.dir, { recursive: true, force: true });
 
   // Drifted cache bytes cannot claim active; the installed manifest is stale.
-  const drifted = baseFixture('tna-matrix-output-trim-droid-drift-', (dir, home) => installDroidFixture(home));
+  const drifted = baseFixture('trust-layer-matrix-output-trim-droid-drift-', (dir, home) => installDroidFixture(home));
   const { installPath } = installDroidFixture(drifted.home);
   writeFileSync(join(installPath, 'hooks', 'hooks.json'), JSON.stringify({ PreToolUse: [{ matcher: '', hooks: [{ type: 'command', command: 'node gate.mjs', timeout: 15 }] }] }));
   const driftRow = withHome(drifted.home, () => inspectLayerReadiness({ cwd: drifted.dir, harness: 'droid' }))
@@ -283,7 +283,7 @@ for (const spec of HARNESSES) {
   rmSync(drifted.dir, { recursive: true, force: true });
 
   // Current bytes with no output-trim handler in the manifest are missing wiring.
-  const unwired = baseFixture('tna-matrix-output-trim-droid-unwired-', (dir, home) => {
+  const unwired = baseFixture('trust-layer-matrix-output-trim-droid-unwired-', (dir, home) => {
     const { marketplace, installPath } = installDroidFixture(home);
     for (const root of [marketplace, installPath]) {
       const file = join(root, 'hooks', 'hooks.json');
@@ -299,7 +299,7 @@ for (const spec of HARNESSES) {
 }
 // Harnesses with no output-rewrite seam stay unsupported rather than missing.
 for (const harness of ['gemini', 'antigravity']) {
-  const fx = baseFixture(`tna-matrix-output-trim-${harness}-`);
+  const fx = baseFixture(`trust-layer-matrix-output-trim-${harness}-`);
   const row = withHome(fx.home, () => inspectLayerReadiness({ cwd: fx.dir, harness }))
     .find((r) => r.key === 'outputTrim');
   check(`output-trim ${harness} reports unsupported`, row?.state === 'unsupported', JSON.stringify(row));

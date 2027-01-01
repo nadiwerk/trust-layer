@@ -11,7 +11,7 @@ export function resolveConfig({ projectsRoot, upstreamUrl } = {}) {
   const home = process.env.HOME || process.env.USERPROFILE || '';
   return {
     projectsRoot: projectsRoot || `${home.replace(/[\\/]+$/, '')}/projects`,
-    upstreamUrl: upstreamUrl || 'https://raw.githubusercontent.com/nadiwerk/trust-no-agent/master/CHANGELOG.md',
+    upstreamUrl: upstreamUrl || 'https://raw.githubusercontent.com/nadiwerk/trust-layer/main/CHANGELOG.md',
   };
 }
 

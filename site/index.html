@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>trust-no-agent | proof before confidence</title>
+<title>trust-layer | proof before confidence</title>
 <meta name="description" content="A trust layer for coding agents: verification gates, guardrail evals, four-block receipts, and an append-only ledger. Bring your own workflow.">
 <link rel="icon" href="favicon.png" type="image/png">
 <style>
@@ -137,9 +137,9 @@ footer a { color: var(--grey); }
 <a class="skip" href="#main">skip to content</a>
 <header>
   <div class="wrap">
-    <a class="brand" href="#top">trust-no-agent</a>
+    <a class="brand" href="#top">trust-layer</a>
     <nav aria-label="Page sections">
-      <a href="https://github.com/nadiwerk/trust-no-agent">github</a>
+      <a href="https://github.com/nadiwerk/trust-layer">github</a>
     </nav>
   </div>
 </header>
@@ -147,10 +147,10 @@ footer a { color: var(--grey); }
   <div id="top" class="hero wrap">
     <p class="prompt">cat README.md | head -1</p>
     <h1>agent said <span class="quote">&quot;done&quot;</span> <em>it wasn't!</em></h1>
-    <p class="lead">Your agent says "done": but did you verify it? trust-no-agent answers both questions mechanically: whether the work is actually correct (receipts + commit gate) and what to do next (the chain + receipts). Bring your own workflow; the trust layer applies regardless.</p>
+    <p class="lead">Your agent says "done": but did you verify it? trust-layer answers both questions mechanically: whether the work is actually correct (receipts + commit gate) and what to do next (the chain + receipts). Bring your own workflow; the trust layer applies regardless.</p>
     <div class="cta">
       <a class="btn primary" href="#install">Install the router</a>
-      <a class="btn" href="https://github.com/nadiwerk/trust-no-agent">Read the source</a>
+      <a class="btn" href="https://github.com/nadiwerk/trust-layer">Read the source</a>
     </div>
     <p class="verdict">[ exit 0 ] the work is legible enough to trust</p>
   </div>
@@ -170,7 +170,7 @@ footer a { color: var(--grey); }
         <p><b>ledger</b> the record appends to .trust/progress.txt and survives compaction</p>
         <p><b>guardrail evals</b> tests prove the gates deny, allow, and catch tampered runtime</p>
       </div>
-      <p class="src">The design rationale and eval record live in <a href="https://github.com/nadiwerk/trust-no-agent/blob/master/docs/design.md">docs/design.md</a>.</p>
+      <p class="src">The design rationale and eval record live in <a href="https://github.com/nadiwerk/trust-layer/blob/main/docs/design.md">docs/design.md</a>.</p>
     </div>
   </section>
 
@@ -218,7 +218,7 @@ footer a { color: var(--grey); }
         <p><span class="n">03</span><b>No done claim without fresh evidence and a receipt.</b> Root cause comes before the fix, and the output is recorded.</p>
         <p><span class="n">04</span><b>No irreversible action without human sign-off.</b> Commit, push, publish, and delete stay yours to authorize.</p>
       </div>
-      <p class="src">Installed hooks enforce evidence/receipt gates and action vetoes; none proves shared understanding, red-before-green history, or sign-off. Canonical wording and rationale: <a href="https://github.com/nadiwerk/trust-no-agent/blob/master/docs/design.md">docs/design.md</a>.</p>
+      <p class="src">Installed hooks enforce evidence/receipt gates and action vetoes; none proves shared understanding, red-before-green history, or sign-off. Canonical wording and rationale: <a href="https://github.com/nadiwerk/trust-layer/blob/main/docs/design.md">docs/design.md</a>.</p>
     </div>
   </section>
 
@@ -243,7 +243,7 @@ footer a { color: var(--grey); }
           <p>The important move is promotion. When a review finding is accepted, it becomes a permanent router rule instead of a one-time correction. Memory is not a claim that the work is right. It is a record of what was checked, what was decided, and what still needs a human.</p>
         </div>
       </div>
-      <p class="src">Ledger design and memory tiers: <a href="https://github.com/nadiwerk/trust-no-agent/blob/master/README.md">README.md</a> and <a href="https://github.com/nadiwerk/trust-no-agent/blob/master/docs/design.md">docs/design.md</a>.</p>
+      <p class="src">Ledger design and memory tiers: <a href="https://github.com/nadiwerk/trust-layer/blob/main/README.md">README.md</a> and <a href="https://github.com/nadiwerk/trust-layer/blob/main/docs/design.md">docs/design.md</a>.</p>
     </div>
   </section>
 
@@ -254,7 +254,7 @@ footer a { color: var(--grey); }
       <p class="note">The framework is deliberately honest about what its gates can and cannot prove.</p>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>the moment</th><th>without a boundary</th><th>with trust-no-agent</th></tr></thead>
+          <thead><tr><th>the moment</th><th>without a boundary</th><th>with trust-layer</th></tr></thead>
           <tbody>
             <tr><td>“It is done”</td><td class="dim">a confident summary</td><td>a fresh receipt with output read</td></tr>
             <tr><td>the request is unclear</td><td class="dim">the agent guesses</td><td>shared understanding is confirmed first</td></tr>
@@ -286,7 +286,7 @@ footer a { color: var(--grey); }
         </div>
         <div class="prose">
           <p><strong>Zero bundled skills. The trust layer works with any workflow.</strong> The installer writes a marked router block, project git hooks, and a self-checking runtime under <code>.trust/trust-layer/</code>. Bring your own skills or add add-only overlays; the verification gates, guardrail evals, receipts, and ledger apply either way.</p>
-          <div class="cta"><a class="btn primary" href="https://github.com/nadiwerk/trust-no-agent">Read the source and rules</a></div>
+          <div class="cta"><a class="btn primary" href="https://github.com/nadiwerk/trust-layer">Read the source and rules</a></div>
         </div>
       </div>
     </div>
@@ -294,8 +294,8 @@ footer a { color: var(--grey); }
 </main>
 <footer>
   <div class="wrap">
-    <span>trust-no-agent. MIT. Markdown, zero-dependency Node gates, and receipts.</span>
-    <span><a href="https://github.com/nadiwerk/trust-no-agent/blob/master/CHANGELOG.md">changelog</a> · <a href="https://github.com/nadiwerk/trust-no-agent/blob/master/SECURITY.md">security</a></span>
+    <span>trust-layer. MIT. Markdown, zero-dependency Node gates, and receipts.</span>
+    <span><a href="https://github.com/nadiwerk/trust-layer/blob/main/CHANGELOG.md">changelog</a> · <a href="https://github.com/nadiwerk/trust-layer/blob/main/SECURITY.md">security</a></span>
   </div>
 </footer>
 <script>

@@ -1,4 +1,4 @@
-# DESIGN.md — trust-no-agent site
+# DESIGN.md — trust-layer site
 
 Design direction for the GitHub Pages site, per antislop R-37. Direction chosen
 by the owner (2026-09-09): **dark terminal-style developer-tool site**. This

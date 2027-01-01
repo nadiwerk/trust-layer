@@ -23,7 +23,7 @@ const {
 } = await import('./codex-readiness.mjs').catch(() => ({}));
 
 function makeFixture() {
-  const root = mkdtempSync(join(tmpdir(), 'tna-f6-fixture-'));
+  const root = mkdtempSync(join(tmpdir(), 'trust-layer-f6-fixture-'));
   mkdirSync(join(root, 'hooks'), { recursive: true });
   mkdirSync(join(root, 'scripts'), { recursive: true });
   mkdirSync(join(root, 'skills', 'x'), { recursive: true });
@@ -46,10 +46,10 @@ function makeFixture() {
 // ---- CT2. trust entries carry key, declaration hash, content hash ----
 {
   const root = makeFixture();
-  const entries = typeof codexTrustEntries === 'function' ? codexTrustEntries(root, 'trust-no-agent@trust-no-agent') : [];
+  const entries = typeof codexTrustEntries === 'function' ? codexTrustEntries(root, 'trust-layer@trust-layer') : [];
   check('CT2 one entry for the fixture hook', entries.length === 1, `got ${entries.length}`);
   const entry = entries[0] ?? {};
-  check('CT2 key format', entry.key === 'trust-no-agent@trust-no-agent:hooks/codex.hooks.json:session_start:0:0', entry.key);
+  check('CT2 key format', entry.key === 'trust-layer@trust-layer:hooks/codex.hooks.json:session_start:0:0', entry.key);
   check('CT2 declaration hash present', typeof entry.trustedHash === 'string' && entry.trustedHash.startsWith('sha256:'), entry.trustedHash);
   check('CT2 content hash matches vector', entry.trustedContentHash === 'sha256:a072268ffa4608b1629ffc1f01c10aa444d4b413c6a082bda471f0bc05481dbd', entry.trustedContentHash);
   rmSync(root, { recursive: true, force: true });
@@ -58,15 +58,15 @@ function makeFixture() {
 // ---- CT3. writer appends sections to a bare config ----
 {
   const root = makeFixture();
-  const configFile = join(mkdtempSync(join(tmpdir(), 'tna-f6-config-')), 'config.toml');
-  writeFileSync(configFile, 'model = "x"\n\n[plugins."trust-no-agent@trust-no-agent"]\nenabled = true\n');
-  const result = typeof writeCodexHookTrust === 'function' ? writeCodexHookTrust({ installPath: root, pluginId: 'trust-no-agent@trust-no-agent', configFile }) : null;
+  const configFile = join(mkdtempSync(join(tmpdir(), 'trust-layer-f6-config-')), 'config.toml');
+  writeFileSync(configFile, 'model = "x"\n\n[plugins."trust-layer@trust-layer"]\nenabled = true\n');
+  const result = typeof writeCodexHookTrust === 'function' ? writeCodexHookTrust({ installPath: root, pluginId: 'trust-layer@trust-layer', configFile }) : null;
   check('CT3 writer reports written', result?.written === 1, JSON.stringify(result));
   const text = readFileSync(configFile, 'utf8');
-  check('CT3 section header present', text.includes('[hooks.state."trust-no-agent@trust-no-agent:hooks/codex.hooks.json:session_start:0:0"]'));
+  check('CT3 section header present', text.includes('[hooks.state."trust-layer@trust-layer:hooks/codex.hooks.json:session_start:0:0"]'));
   check('CT3 trusted_hash line present', /trusted_hash = "sha256:[0-9a-f]{64}"/.test(text));
   check('CT3 trusted_content_hash line present', text.includes('trusted_content_hash = "sha256:a072268ffa4608b1629ffc1f01c10aa444d4b413c6a082bda471f0bc05481dbd"'));
-  check('CT3 foreign content preserved', text.startsWith('model = "x"\n\n[plugins."trust-no-agent@trust-no-agent"]\nenabled = true\n'));
+  check('CT3 foreign content preserved', text.startsWith('model = "x"\n\n[plugins."trust-layer@trust-layer"]\nenabled = true\n'));
   rmSync(root, { recursive: true, force: true });
   rmSync(join(configFile, '..'), { recursive: true, force: true });
 }
@@ -74,18 +74,18 @@ function makeFixture() {
 // ---- CT4. re-run is idempotent, preserves enabled override, no duplicates ----
 {
   const root = makeFixture();
-  const configFile = join(mkdtempSync(join(tmpdir(), 'tna-f6-config-')), 'config.toml');
+  const configFile = join(mkdtempSync(join(tmpdir(), 'trust-layer-f6-config-')), 'config.toml');
   writeFileSync(configFile, 'model = "x"\n');
-  writeCodexHookTrust({ installPath: root, pluginId: 'trust-no-agent@trust-no-agent', configFile });
+  writeCodexHookTrust({ installPath: root, pluginId: 'trust-layer@trust-layer', configFile });
   // operator adds an enabled override inside the section
-  const key = 'trust-no-agent@trust-no-agent:hooks/codex.hooks.json:session_start:0:0';
+  const key = 'trust-layer@trust-layer:hooks/codex.hooks.json:session_start:0:0';
   const withEnabled = readFileSync(configFile, 'utf8').replace(
     /(\[hooks\.state\.[`\w@:./"-]+\]\ntrusted_hash = "[^"]+"\n)/,
     '$1enabled = true\n',
   );
   writeFileSync(configFile, withEnabled);
   const before = readFileSync(configFile, 'utf8');
-  writeCodexHookTrust({ installPath: root, pluginId: 'trust-no-agent@trust-no-agent', configFile });
+  writeCodexHookTrust({ installPath: root, pluginId: 'trust-layer@trust-layer', configFile });
   const after = readFileSync(configFile, 'utf8');
   const sectionCount = (after.match(/\[hooks\.state\./g) ?? []).length;
   check('CT4 no duplicate sections after re-run', sectionCount === 1, `got ${sectionCount}`);
@@ -98,11 +98,11 @@ function makeFixture() {
 // ---- CT5. content change updates trusted_content_hash in place ----
 {
   const root = makeFixture();
-  const configFile = join(mkdtempSync(join(tmpdir(), 'tna-f6-config-')), 'config.toml');
+  const configFile = join(mkdtempSync(join(tmpdir(), 'trust-layer-f6-config-')), 'config.toml');
   writeFileSync(configFile, '');
-  writeCodexHookTrust({ installPath: root, pluginId: 'trust-no-agent@trust-no-agent', configFile });
+  writeCodexHookTrust({ installPath: root, pluginId: 'trust-layer@trust-layer', configFile });
   writeFileSync(join(root, 'skills', 'x', 'SKILL.md'), '# x changed\n');
-  writeCodexHookTrust({ installPath: root, pluginId: 'trust-no-agent@trust-no-agent', configFile });
+  writeCodexHookTrust({ installPath: root, pluginId: 'trust-layer@trust-layer', configFile });
   const text = readFileSync(configFile, 'utf8');
   check('CT5 stale content hash replaced', !text.includes('a072268ffa4608b1629ffc1f01c10aa444d4b413c6a082bda471f0bc05481dbd'));
   check('CT5 still exactly one section', (text.match(/\[hooks\.state\./g) ?? []).length === 1);
@@ -115,15 +115,15 @@ function makeFixture() {
 // ---- CT7. plugin id derivation from cache path layout ----
 {
   const { codexPluginIdFromCachePath } = await import('./codex-readiness.mjs');
-  check('CT7 live-layout id', typeof codexPluginIdFromCachePath === 'function' && codexPluginIdFromCachePath('/home/u/.codex/plugins/cache/trust-no-agent/trust-no-agent/1.1.3') === 'trust-no-agent@trust-no-agent');
-  check('CT7 installer-marketplace id', typeof codexPluginIdFromCachePath === 'function' && codexPluginIdFromCachePath('/home/u/.codex/plugins/cache/trust-no-agent-codex/trust-no-agent/1.1.4') === 'trust-no-agent@trust-no-agent-codex');
+  check('CT7 live-layout id', typeof codexPluginIdFromCachePath === 'function' && codexPluginIdFromCachePath('/home/u/.codex/plugins/cache/trust-layer/trust-layer/1.1.3') === 'trust-layer@trust-layer');
+  check('CT7 installer-marketplace id', typeof codexPluginIdFromCachePath === 'function' && codexPluginIdFromCachePath('/home/u/.codex/plugins/cache/trust-layer-codex/trust-layer/1.1.4') === 'trust-layer@trust-layer-codex');
   check('CT7 garbage path degrades to null', typeof codexPluginIdFromCachePath === 'function' && codexPluginIdFromCachePath('/tmp/x') === null);
 }
 
 // ---- CT6. declaration hashes agree with the readiness read side ----
 {
   const root = makeFixture();
-  const entries = typeof codexTrustEntries === 'function' ? codexTrustEntries(root, 'trust-no-agent@trust-no-agent') : [];
+  const entries = typeof codexTrustEntries === 'function' ? codexTrustEntries(root, 'trust-layer@trust-layer') : [];
   const { codexHookTrustRequirements } = await import('./codex-readiness.mjs');
   const reqs = codexHookTrustRequirements(root);
   check('CT6 declaration hash matches read-side currentHash', entries[0]?.trustedHash === reqs[0]?.currentHash, `${entries[0]?.trustedHash} vs ${reqs[0]?.currentHash}`);
@@ -135,14 +135,14 @@ function makeFixture() {
   const { codexHookStates, codexPluginEnablement } = await import('./codex-readiness.mjs');
   const { codexPluginCandidates } = await import('./plugin-readiness.mjs');
   const root = makeFixture();
-  const fakeHome = mkdtempSync(join(tmpdir(), 'tna-f6-home-'));
-  const codexHome = mkdtempSync(join(tmpdir(), 'tna-f6-codexhome-'));
+  const fakeHome = mkdtempSync(join(tmpdir(), 'trust-layer-f6-home-'));
+  const codexHome = mkdtempSync(join(tmpdir(), 'trust-layer-f6-codexhome-'));
   const oldHome = process.env.HOME;
   const oldCodexHome = process.env.CODEX_HOME;
   process.env.HOME = fakeHome;
   process.env.CODEX_HOME = codexHome;
   try {
-    const result = writeCodexHookTrust({ installPath: root, pluginId: 'trust-no-agent@trust-no-agent' });
+    const result = writeCodexHookTrust({ installPath: root, pluginId: 'trust-layer@trust-layer' });
     const expected = join(codexHome, 'config.toml');
     check('CT8 writer targets CODEX_HOME/config.toml', result.file === expected && existsSync(expected), result.file);
     check('CT8 writer leaves HOME/.codex untouched when CODEX_HOME is set', !existsSync(join(fakeHome, '.codex', 'config.toml')));
@@ -150,10 +150,10 @@ function makeFixture() {
     check('CT8 hook states read CODEX_HOME/config.toml', states.file === expected && states.states.size === 1, `${states.file} states=${states.states.size}`);
     const enable = codexPluginEnablement(process.cwd());
     check('CT8 plugin enablement reads CODEX_HOME/config.toml', enable.file === expected, enable.file);
-    const candidate = join(codexHome, 'plugins', 'cache', 'mkt', 'trust-no-agent', '1.0.0');
+    const candidate = join(codexHome, 'plugins', 'cache', 'mkt', 'trust-layer', '1.0.0');
     mkdirSync(join(candidate, '.codex-plugin'), { recursive: true });
     writeFileSync(join(candidate, '.codex-plugin', 'plugin.json'), '{}\n');
-    writeFileSync(join(candidate, 'plugin.json'), JSON.stringify({ name: 'trust-no-agent' }));
+    writeFileSync(join(candidate, 'plugin.json'), JSON.stringify({ name: 'trust-layer' }));
     check('CT8 plugin candidates discover cache under CODEX_HOME', codexPluginCandidates().includes(candidate), JSON.stringify(codexPluginCandidates()));
   } finally {
     if (oldHome === undefined) delete process.env.HOME; else process.env.HOME = oldHome;

@@ -1,4 +1,4 @@
-# Contributing to trust-no-agent
+# Contributing to trust-layer
 
 Thanks for considering a contribution. This repo is a trust layer for AI
 coding agents, so the contribution process itself follows the same discipline:
@@ -78,9 +78,9 @@ git config core.hooksPath scripts/hooks
 
 ## Pull requests
 
-- **Branch from `master`** — create a feature branch, do not commit directly to
-  `master`. Name it after the work, e.g. `feat/trust-layer-gate`.
-- **Open the PR against `master`.** One PR = one logical change range.
+- **Branch from `main`** — create a feature branch, do not commit directly to
+  `main`. Name it after the work, e.g. `feat/trust-layer-gate`.
+- **Open the PR against `main`.** One PR = one logical change range.
 - **Run the gates before pushing** — run the same checks CI runs
   (`.github/workflows/ci.yml` is the source of truth for the full list). A red
   CI blocks merge.
@@ -106,7 +106,7 @@ jobs:
   smoke subset only, the full gate set is Linux-only, and real Windows behavior
   is not yet fully verified.
 
-**If any fails**, fix the failure before pushing; `node scripts/tna-ci.mjs`
+**If any fails**, fix the failure before pushing; `node scripts/trust-layer-ci.mjs`
 replays the CI suite locally.
 
 ## Changing the router or the Iron Laws

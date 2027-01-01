@@ -6,13 +6,13 @@ Source: the user-supplied "12 Mental Models for AI Engineering & System Architec
 
 ## The requirement made smaller
 
-The source document translates ideas from games, interface design, and distributed systems into agent engineering. Literal adoption would duplicate invariants that trust-no-agent already has and would pull a harness-independent trust layer into interface decisions it does not control.
+The source document translates ideas from games, interface design, and distributed systems into agent engineering. Literal adoption would duplicate invariants that trust-layer already has and would pull a harness-independent trust layer into interface decisions it does not control.
 
 The useful core is smaller. A trust layer must make progress possible, must not call an empty validation run a success, must degrade deliberately, must make high-stakes refusals readable, and must keep trust state consistent. Those five ideas earn a place here. The rest either already exists or stays outside the trust layer.
 
 ## Adopted invariants
 
-| Source model | Decision | Meaning inside trust-no-agent |
+| Source model | Decision | Meaning inside trust-layer |
 |---|---|---|
 | Liveness | Adopt | A gate must allow progress with valid evidence, deliberately fail open or closed, or teach a working recovery door. A permanent wall is a defect, even when the refusal is secure. |
 | Vacuously true | Adopt mechanically | A validator, eval, or test harness that executes zero checks must not report success. "0 failures" is not evidence when nothing ran. |
@@ -31,7 +31,7 @@ The useful core is smaller. A trust layer must make progress possible, must not 
 
 ## Rejected for trust-critical state
 
-Optimistic UI is rejected for trust-critical state. trust-no-agent's core rule is the opposite: do not present success before verification. Optimistic updates may be acceptable in cosmetic interface state outside the trust layer, but they must never represent a receipt, a test result, a commit gate, a ledger write, or an irreversible action.
+Optimistic UI is rejected for trust-critical state. trust-layer's core rule is the opposite: do not present success before verification. Optimistic updates may be acceptable in cosmetic interface state outside the trust layer, but they must never represent a receipt, a test result, a commit gate, a ledger write, or an irreversible action.
 
 ## Operational consequences
 

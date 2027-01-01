@@ -92,7 +92,7 @@ function run(args, cwd, env = {}) {
 {
   const dir = fixtureProject();
   run(['--claim', 'implemented the clamp helper', '--run', 'node x.test.mjs'], dir);
-  const statePath = join(dir, '.trust', 'tna-gate-state.json');
+  const statePath = join(dir, '.trust', 'trust-layer-gate-state.json');
   check('B4 test evidence recorded for a test-shaped gate run',
     existsSync(statePath) && JSON.parse(readFileSync(statePath, 'utf8')).testPassFresh === true,
     existsSync(statePath) ? readFileSync(statePath, 'utf8').slice(0, 150) : 'no state file');

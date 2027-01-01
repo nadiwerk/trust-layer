@@ -79,7 +79,7 @@ const noise = JSON.stringify({ type: 'cost-state', foo: 1 });
 
 // C7 end-to-end through the hook binary: deny shape on stdout, exit 0
 {
-  const d = mkdtempSync(join(tmpdir(), 'tna-claude-'));
+  const d = mkdtempSync(join(tmpdir(), 'trust-layer-claude-'));
   const tp = join(d, 't.jsonl');
   writeFileSync(tp, [userLine('fix it'), asstLine([{ type: 'text', text: 'all done now' }])].join('\n'));
   const r = spawnSync(process.execPath, ['scripts/done-gate-claude.mjs'], {

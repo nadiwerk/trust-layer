@@ -5,7 +5,7 @@
  * The CLI wrapper (update-check-cli.mjs) executes the plan; this module only decides.
  */
 
-const TASK_NAME = 'trust-no-agent update-check';
+const TASK_NAME = 'trust-layer update-check';
 const UPDATE_CHECK_URL = import.meta.url; // …/scripts/update-install.mjs
 
 /** Plain filesystem path of the CLI — `node file:///…` breaks on Windows cmd/PS. */
@@ -40,7 +40,7 @@ function cliCommand(configArgs) {
  */
 export function installPlan({ platform, projectsRoot, upstreamUrl } = {}) {
   const root = validateConfigValue('projectsRoot', projectsRoot || defaultProjectsRoot());
-  const url = validateConfigValue('upstreamUrl', upstreamUrl || 'https://raw.githubusercontent.com/nadiwerk/trust-no-agent/master/CHANGELOG.md');
+  const url = validateConfigValue('upstreamUrl', upstreamUrl || 'https://raw.githubusercontent.com/nadiwerk/trust-layer/main/CHANGELOG.md');
   const configArgs = `--projects-root "${root}" --upstream-url "${url}"`;
   const command = cliCommand(configArgs);
 
@@ -69,13 +69,13 @@ export function installPlan({ platform, projectsRoot, upstreamUrl } = {}) {
         command,
         register: (cmd) => [
           'bash', '-c',
-          `mkdir -p ~/Library/LaunchAgents && cat > ~/Library/LaunchAgents/com.trust-no-agent.update-check.plist <<EOF\n` +
+          `mkdir -p ~/Library/LaunchAgents && cat > ~/Library/LaunchAgents/com.trust-layer.update-check.plist <<EOF\n` +
           `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n` +
-          `<plist version="1.0"><dict>\n  <key>Label</key><string>com.trust-no-agent.update-check</string>\n` +
+          `<plist version="1.0"><dict>\n  <key>Label</key><string>com.trust-layer.update-check</string>\n` +
           `  <key>ProgramArguments</key><array>\n    <string>node</string><string>${cliPath()}</string>\n` +
           `    <string>--projects-root</string><string>${root}</string>\n    <string>--upstream-url</string><string>${url}</string>\n  </array>\n` +
           `  <key>StartCalendarInterval</key><dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>0</integer></dict>\n` +
-          `</dict></plist>\nEOF\nlaunchctl load ~/Library/LaunchAgents/com.trust-no-agent.update-check.plist`,
+          `</dict></plist>\nEOF\nlaunchctl load ~/Library/LaunchAgents/com.trust-layer.update-check.plist`,
         ],
       };
     case 'linux':
@@ -86,7 +86,7 @@ export function installPlan({ platform, projectsRoot, upstreamUrl } = {}) {
         command,
         register: (cmd) => [
           'bash', '-c',
-          `(crontab -l 2>/dev/null | grep -v 'trust-no-agent update-check' ; echo "0 9 * * 1 ${cmd}") | crontab -`,
+          `(crontab -l 2>/dev/null | grep -v 'trust-layer update-check' ; echo "0 9 * * 1 ${cmd}") | crontab -`,
         ],
       };
     default:
@@ -105,14 +105,14 @@ export function uninstallPlan({ platform } = {}) {
     case 'darwin':
       return {
         taskName: TASK_NAME,
-        removal: `launchctl unload ~/Library/LaunchAgents/com.trust-no-agent.update-check.plist && rm -f ~/Library/LaunchAgents/com.trust-no-agent.update-check.plist`,
+        removal: `launchctl unload ~/Library/LaunchAgents/com.trust-layer.update-check.plist && rm -f ~/Library/LaunchAgents/com.trust-layer.update-check.plist`,
       };
     case 'linux':
       return {
         taskName: TASK_NAME,
         // Match the exact registered marker, not the script name, so unrelated
         // cron entries that merely mention the script are not deleted.
-        removal: `crontab -l 2>/dev/null | grep -v 'trust-no-agent update-check' | crontab -`,
+        removal: `crontab -l 2>/dev/null | grep -v 'trust-layer update-check' | crontab -`,
       };
     default:
       throw new Error(`no scheduler backend for platform: ${platform}`);

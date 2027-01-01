@@ -26,13 +26,13 @@ check('D2 active product surfaces carry zero stale skill-bundle decoupling hits'
   result.violations.length === 0,
   result.violations.slice(0, 12).map((v) => `${v.file}:${v.line} [${v.label}]`).join(' | '));
 check('D3 setup-tna slash command payload is removed', !existsSync(join(ROOT, '.opencode', 'command', 'setup-tna.md')));
-const opencodePlugin = join(ROOT, '.opencode', 'plugins', 'tna-gate', 'index.js');
+const opencodePlugin = join(ROOT, '.opencode', 'plugins', 'trust-layer-gate', 'index.js');
 check('D4 opencode gate no longer carries a skill restore snapshot path',
   existsSync(opencodePlugin) && !/ship-log\.SKILL\.md|\.claude\/skills\//.test(readFileSync(opencodePlugin, 'utf8')));
 
 // Counter-direction + fail-first: the scanner must reject a stale claim and pass clean prose.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-decoupling-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-decoupling-'));
   mkdirSync(join(dir, 'site'), { recursive: true });
   writeFileSync(join(dir, 'README.md'), '# trust layer\nNo bundled skills.\nOverlay: .trust/skills-overlay/demo/SKILL.md\n');
   writeFileSync(join(dir, 'site', 'index.html'), '<p>verification gates, receipts, ledger</p>\n');
@@ -60,7 +60,31 @@ check('D4 opencode gate no longer carries a skill restore snapshot path',
     tracked.violations.slice(0, 12).map((v) => `${v.file}:${v.line} [${v.label}]`).join(' | '));
 }
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-private-'));
+  const tracked = scanPrivateWork(ROOT).files;
+  const active = tracked.filter((f) => !f.startsWith('docs/archive/') && !f.startsWith('docs/specs/'));
+  const legacyPaths = active.filter((f) => /(?:^|\/)tna[-._]|\.tna(?:\/|$)/i.test(f));
+  check('D11 active tracked paths carry no legacy tna file or directory names',
+    legacyPaths.length === 0,
+    legacyPaths.slice(0, 20).join(', '));
+  const allowLegacyToken = new Set([
+    'scripts/trust-layer-decoupling.mjs',
+    'scripts/trust-layer-decoupling.test.mjs',
+  ]);
+  const legacyToken = /(?<![A-Za-z])tna(?![a-z])/i;
+  const legacyHits = [];
+  for (const rel of active) {
+    if (allowLegacyToken.has(rel) || /\.(?:png|jpe?g|gif|webp|ico)$/i.test(rel)) continue;
+    const text = readFileSync(join(ROOT, rel), 'utf8');
+    text.split('\n').forEach((line, index) => {
+      if (legacyToken.test(line)) legacyHits.push(`${rel}:${index + 1}`);
+    });
+  }
+  check('D12 active tracked files carry no legacy tna identifiers or state paths',
+    legacyHits.length === 0,
+    legacyHits.slice(0, 20).join(', '));
+}
+{
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-private-'));
   mkdirSync(join(dir, 'docs', 'archive'), { recursive: true });
   mkdirSync(join(dir, 'scripts'), { recursive: true });
   writeFileSync(join(dir, 'README.md'), '# clean\nC:\\\\Users\\\\<user>\\\\project\n/home/user/project\n');

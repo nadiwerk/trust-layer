@@ -95,12 +95,12 @@ const providerCredentials = (config) => {
 };
 
 const buildHarness = (providerConfig = '') => {
-  const root = mkdtempSync(join(tmpdir(), 'tna-codex-reprobe-'));
+  const root = mkdtempSync(join(tmpdir(), 'trust-layer-codex-reprobe-'));
   const home = join(root, 'home');
   const work = join(root, 'work');
   const mkt = join(root, 'marketplace');
   const payload = join(mkt, 'payload');
-  const pluginDir = join(home, 'plugins', 'cache', 'tna-reprobe', 'tna-reprobe', '0.0.0');
+  const pluginDir = join(home, 'plugins', 'cache', 'trust-layer-reprobe', 'trust-layer-reprobe', '0.0.0');
   mkdirSync(join(payload, '.codex-plugin'), { recursive: true });
   mkdirSync(join(mkt, '.claude-plugin'), { recursive: true });
   mkdirSync(join(pluginDir, '.codex-plugin'), { recursive: true });
@@ -119,14 +119,14 @@ const buildHarness = (providerConfig = '') => {
   };
   const hooksJson = `${JSON.stringify(hooks, null, 2)}\n`;
   const manifest = `${JSON.stringify({
-    name: 'tna-reprobe',
+    name: 'trust-layer-reprobe',
     version: '0.0.0',
     description: 'post-tool-use recorder probe (temp, deleted after the run)',
     hooks: ['./probe.hooks.json'],
     $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
   }, null, 2)}\n`;
   const portableManifest = `${JSON.stringify({
-    name: 'tna-reprobe',
+    name: 'trust-layer-reprobe',
     version: '0.0.0',
     description: 'post-tool-use recorder probe (temp, deleted after the run)',
   }, null, 2)}\n`;
@@ -136,18 +136,18 @@ const buildHarness = (providerConfig = '') => {
     writeFileSync(join(dir, 'plugin.json'), portableManifest);
   }
   writeFileSync(join(mkt, '.claude-plugin', 'marketplace.json'), `${JSON.stringify({
-    name: 'tna-reprobe',
-    owner: { name: 'tna-probe' },
-    plugins: [{ name: 'tna-reprobe', source: './payload', description: 'post-tool-use recorder probe' }],
+    name: 'trust-layer-reprobe',
+    owner: { name: 'trust-layer-probe' },
+    plugins: [{ name: 'trust-layer-reprobe', source: './payload', description: 'post-tool-use recorder probe' }],
   }, null, 2)}\n`);
   const pluginConfig = [
     providerConfig.trim(),
     '',
-    '[marketplaces.tna-reprobe]',
+    '[marketplaces.trust-layer-reprobe]',
     'source_type = "local"',
     `source = "${mkt.replace(/\\/g, '/')}"`,
     '',
-    '[plugins."tna-reprobe@tna-reprobe"]',
+    '[plugins."trust-layer-reprobe@trust-layer-reprobe"]',
     'enabled = true',
     '',
   ].filter((line, i) => i > 0 || line !== '').join('\n');
@@ -207,7 +207,7 @@ const main = () => {
 
   const run = spawnSync('codex', [
     'exec', '--skip-git-repo-check', '--dangerously-bypass-hook-trust',
-    'Run exactly this one shell command: echo tna-reprobe-marker',
+    'Run exactly this one shell command: echo trust-layer-reprobe-marker',
   ], {
     cwd: h.work,
     encoding: 'utf8',

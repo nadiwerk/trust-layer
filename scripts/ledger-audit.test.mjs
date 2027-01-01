@@ -1332,7 +1332,7 @@ const lesson = (rc, date = '2026-09-08') =>
     grandfatherThrough: '2026-12-26',
     reason: 'historical entries written before the 2026-12-27 plan',
   };
-  const dirT = fsT.mkdtempSync(pathT.join(osT.tmpdir(), 'tna-triage-'));
+  const dirT = fsT.mkdtempSync(pathT.join(osT.tmpdir(), 'trust-layer-triage-'));
   fsT.mkdirSync(pathT.join(dirT, '.trust'), { recursive: true });
   fsT.writeFileSync(pathT.join(dirT, '.trust', 'progress.txt'), ledgerT);
 

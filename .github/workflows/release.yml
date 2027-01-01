@@ -80,7 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "trust-no-agent $TAG" --notes-file release-notes.md
+            gh release edit "$TAG" --title "Trust Layer $TAG" --notes-file release-notes.md
           else
-            gh release create "$TAG" --verify-tag --title "trust-no-agent $TAG" --notes-file release-notes.md
+            gh release create "$TAG" --verify-tag --title "Trust Layer $TAG" --notes-file release-notes.md
           fi

@@ -18,7 +18,7 @@ const check = (label, cond, detail = '') => {
 
 // ---- K. OpenCode runs on the shared engine (no vendored compressor) ----
 {
-  const pluginDir = join(process.cwd(), '.opencode', 'plugins', 'tna-gate');
+  const pluginDir = join(process.cwd(), '.opencode', 'plugins', 'trust-layer-gate');
   check('K1 OpenCode plugin ships the shared engine and no vendored copy',
     existsSync(join(pluginDir, 'output-trim-hook.mjs')) &&
       existsSync(join(pluginDir, 'output-trim-runtime.mjs')) &&

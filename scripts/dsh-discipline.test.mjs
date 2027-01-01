@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Fail-first test for the dsh discipline plugin (veto-hooks/dsh/tna-discipline.mjs).
+ * Fail-first test for the dsh discipline plugin (veto-hooks/dsh/trust-layer-discipline.mjs).
  *
  * WHY THIS EXISTS
  * ---------------
@@ -32,7 +32,7 @@ const ROOT = join(HERE, '..');
 
 installTrustedHome();
 
-const ADAPTER = join(ROOT, 'veto-hooks', 'dsh', 'tna-discipline.mjs');
+const ADAPTER = join(ROOT, 'veto-hooks', 'dsh', 'trust-layer-discipline.mjs');
 
 let failures = 0;
 const check = (label, cond, detail = '') => {
@@ -71,7 +71,7 @@ function makeCtx(cwd) {
 }
 
 function makeRepo() {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-dsh-disc-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-dsh-disc-'));
   writeFileSync(join(dir, 'AGENTS.md'), [
     '# Test router',
     '',
@@ -169,7 +169,7 @@ check('X2 the plugin registers an agent/pre-step listener', (() => {
   }, async () => ({ kind: 'continue', messages: [] }));
   const text = JSON.stringify(withPrompt ?? {});
   check('Y5 branch/worktree prompt carries no registry recommendation',
-    !/<tna-skill-rec>|skill recommendations/i.test(text) && !/slice-it/.test(text), text.slice(-700));
+    !/<trust-layer-skill-rec>|skill recommendations/i.test(text) && !/slice-it/.test(text), text.slice(-700));
   const mandatory = await h.fire('agent/pre-step', {
     agent,
     messages: [{ role: 'user', content: [{ type: 'text', text: 'write a test for the parser bug' }] }],
@@ -188,7 +188,7 @@ check('X2 the plugin registers an agent/pre-step listener', (() => {
     step: 1, turn: 1,
   }, async () => ({ kind: 'continue', messages: [] }));
   check('Y7 dsh neutral prompt carries no recommendation or domain directive',
-    !/<tna-skill-rec>|MANDATORY DOMAIN DETECTED/i.test(JSON.stringify(neutral ?? {})), JSON.stringify(neutral ?? {}).slice(-300));
+    !/<trust-layer-skill-rec>|MANDATORY DOMAIN DETECTED/i.test(JSON.stringify(neutral ?? {})), JSON.stringify(neutral ?? {}).slice(-300));
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -289,7 +289,7 @@ check('X2 the plugin registers an agent/pre-step listener', (() => {
 // router in, but nothing carried the canonical floor: the four laws live in
 // WORKFLOW.md and the MANDATORY section in AGENTS.md. K2 failed on dsh.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-dsh-floor-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-dsh-floor-'));
   writeFileSync(join(dir, 'AGENTS.md'), readFileSync(join(ROOT, 'AGENTS.md'), 'utf8'));
   writeFileSync(join(dir, 'WORKFLOW.md'), readFileSync(join(ROOT, 'WORKFLOW.md'), 'utf8'));
   mkdirSync(join(dir, '.trust'), { recursive: true });

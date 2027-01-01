@@ -128,7 +128,7 @@ const GOOD = `| # | Ticket | Branch | Worktree | PR | Cleanup | Undo | Verify |
 // `.trust/` is gitignored, so a clean CI checkout has no plans: bare
 // `node scripts/plan-check.mjs` printed "OK: no plans — nothing to check"
 // (vacuous), while a developer checkout could fail on stale local plans.
-// Contract: CI runs a TRACKED fixture plan through the same checker; tna-ci
+// Contract: CI runs a TRACKED fixture plan through the same checker; trust-layer-ci
 // mirrors that step verbatim, so local .trust state cannot red it.
 {
   const FIXTURE_REL = 'scripts/fixtures/plan-check/plan.md';
@@ -150,12 +150,12 @@ const GOOD = `| # | Ticket | Branch | Worktree | PR | Cleanup | Undo | Verify |
     check('F4 the exact CI invocation exits 0 and reports a checked plan, never "no plans"',
       cli.status === 0 && /1 plan\(s\) hold/.test(cli.stdout) && !/no plans/.test(cli.stdout),
       `status=${cli.status} out=${cli.stdout.slice(0, 200)} err=${cli.stderr.slice(0, 200)}`);
-    const tna = spawnSync(process.execPath, [join(ROOT, 'scripts', 'tna-ci.mjs'), '--list'], {
+    const trustLayer = spawnSync(process.execPath, [join(ROOT, 'scripts', 'trust-layer-ci.mjs'), '--list'], {
       cwd: ROOT, encoding: 'utf8', timeout: 20000,
     });
-    check('F5 tna-ci mirrors the tracked-fixture plan-check step (local stale .trust cannot red it)',
-      tna.status === 0 && tna.stdout.includes(`node scripts/plan-check.mjs --plan ${FIXTURE_REL}`),
-      tna.stdout.split('\n').filter((l) => /plan-check/.test(l)).join(' | '));
+    check('F5 trust-layer-ci mirrors the tracked-fixture plan-check step (local stale .trust cannot red it)',
+      trustLayer.status === 0 && trustLayer.stdout.includes(`node scripts/plan-check.mjs --plan ${FIXTURE_REL}`),
+      trustLayer.stdout.split('\n').filter((l) => /plan-check/.test(l)).join(' | '));
   }
 }
 

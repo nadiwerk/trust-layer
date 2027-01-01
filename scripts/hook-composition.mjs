@@ -4,7 +4,7 @@
  * report 2026-12-13, P1).
  *
  * WHY (measured twice — upstream, and on the reference machine's own
- * ~/.config/devin/config.json): a canonical user-level TNA hook and a
+ * ~/.config/devin/config.json): a canonical user-level Trust Layer hook and a
  * compatibility/overlay adapter can both be wired for the same lifecycle
  * event. Competing gate hooks fire twice for one event, emitting duplicate
  * verdicts and log entries without one clear owner.
@@ -12,7 +12,7 @@
  * WHAT this module does — detection, classification, repair reporting:
  *   exact-duplicate        the identical command registered twice for one event
  *   canonical-overlay      two DIFFERENT gate-consuming registrations for one event
- *                          (canonical .tna plus a compatibility copy, or two
+ *                          (canonical .trust-layer plus a compatibility copy, or two
  *                          copies on disk the harness autoloads together)
  *   intentional-composition  PostToolUse/recording-surface overlap — composing
  *                          translation/evidence layers is supported, and the
@@ -33,16 +33,16 @@ const CONSUMING_EVENTS = new Set(['PreToolUse', 'UserPromptSubmit']);
 const COMPOSABLE_EVENTS = new Set(['PostToolUse', 'Stop', 'SessionStart', 'PostCompaction']);
 
 const GATE_VERB_RE = /\bgate-hook\b/;
-const TNA_PATH_RE = /(?:\.tna[\\/]veto-hooks|tna-veto|tna-discipline|veto-hooks[\\/][a-z]+[\\/]hook\.mjs)/i;
+const TRUST_LAYER_PATH_RE = /(?:\.trust-layer[\\/]veto-hooks|trust-layer-veto|trust-layer-discipline|veto-hooks[\\/][a-z]+[\\/]hook\.mjs)/i;
 
-function isTnaCommand(command) {
-  return GATE_VERB_RE.test(command) || TNA_PATH_RE.test(command);
+function isTrustLayerCommand(command) {
+  return GATE_VERB_RE.test(command) || TRUST_LAYER_PATH_RE.test(command);
 }
 function isConsuming(command, event) {
   return CONSUMING_EVENTS.has(event) && GATE_VERB_RE.test(command);
 }
 function isCanonicalPath(command) {
-  return /[\\/]\.tna[\\/]veto-hooks[\\/]/.test(command);
+  return /[\\/]\.trust-layer[\\/]veto-hooks[\\/]/.test(command);
 }
 
 function commandsFromConfig(config) {
@@ -84,11 +84,11 @@ function classifyEntries(entries) {
   const events = [...new Set(entries.map((e) => e.event))];
   for (const event of events) {
     const all = entries.filter((e) => e.event === event);
-    const tna = all.filter((e) => isTnaCommand(e.command));
+    const trustLayer = all.filter((e) => isTrustLayerCommand(e.command));
     if (CONSUMING_EVENTS.has(event)) {
       // Multiplicity matters: an EXACT duplicate is the same command string
       // registered twice — invisible after dedup, so count before collapsing.
-      const consumerEntries = tna.filter((e) => isConsuming(e.command, event));
+      const consumerEntries = trustLayer.filter((e) => isConsuming(e.command, event));
       const consumers = consumerEntries.map((e) => e.command);
       const distinct = [...new Set(consumers.map(duplicateKey))];
       const exact = distinct.length === 1 && consumers.length >= 2;
@@ -111,11 +111,11 @@ function classifyEntries(entries) {
           consumers: exact ? [distinct[0], distinct[0]] : distinct,
           files: [...new Set(consumerEntries.map((e) => e.file))],
           owner: canonical[0] ?? distinct[0],
-          repair: `keep exactly one gate-hook owner for ${event} — open ${fileText} and remove the ${exact ? 'duplicated' : 'compatibility'} registration (${exact ? distinct[0] : overlays.join(' or ')}); the canonical hook is ${canonical[0] ?? 'the .tna/veto-hooks entry'}${canonicalFileText}. Editing is yours: onboarding never rewrites or disables user wiring.`,
+          repair: `keep exactly one gate-hook owner for ${event} — open ${fileText} and remove the ${exact ? 'duplicated' : 'compatibility'} registration (${exact ? distinct[0] : overlays.join(' or ')}); the canonical hook is ${canonical[0] ?? 'the .trust-layer/veto-hooks entry'}${canonicalFileText}. Editing is yours: onboarding never rewrites or disables user wiring.`,
         });
       }
     } else if (COMPOSABLE_EVENTS.has(event)) {
-      const gateHooks = tna.filter((e) => GATE_VERB_RE.test(e.command)).map((e) => e.command);
+      const gateHooks = trustLayer.filter((e) => GATE_VERB_RE.test(e.command)).map((e) => e.command);
       const distinct = [...new Set(gateHooks)];
       if (distinct.length >= 2) {
         findings.push({
@@ -161,14 +161,14 @@ export function scanCopyHarnessComposition({ cwd, home = homedir() } = {}) {
   const pairs = [
     {
       harness: 'pi',
-      user: join(home, '.pi', 'agent', 'extensions', 'tna-veto.ts'),
-      project: join(cwd, '.pi', 'extensions', 'tna-veto.ts'),
+      user: join(home, '.pi', 'agent', 'extensions', 'trust-layer-veto.ts'),
+      project: join(cwd, '.pi', 'extensions', 'trust-layer-veto.ts'),
       event: 'PreToolUse',
     },
     {
       harness: 'pi',
-      user: join(home, '.pi', 'agent', 'extensions', 'tna-discipline.ts'),
-      project: join(cwd, '.pi', 'extensions', 'tna-discipline.ts'),
+      user: join(home, '.pi', 'agent', 'extensions', 'trust-layer-discipline.ts'),
+      project: join(cwd, '.pi', 'extensions', 'trust-layer-discipline.ts'),
       event: 'UserPromptSubmit',
     },
   ];
@@ -233,7 +233,7 @@ export function devinPluginCacheHookPaths(home = homedir()) {
 }
 
 /**
- * Detect coexisting stale trust-no-agent versions in Devin's versioned plugin
+ * Detect coexisting stale trust-layer versions in Devin's versioned plugin
  * cache. Detection only — the repair text names exact directories for the
  * operator; this scanner never deletes shared CLI state.
  */
@@ -270,7 +270,7 @@ export function scanStaleDevinPluginCaches(home = homedir()) {
   try { plugins = readdirSync(root, { withFileTypes: true }); } catch { return []; }
   const findings = [];
   for (const plugin of plugins) {
-    if (!plugin.isDirectory() || !plugin.name.toLowerCase().includes('trust-no-agent')) continue;
+    if (!plugin.isDirectory() || !plugin.name.toLowerCase().includes('trust-layer')) continue;
     const pluginDir = join(root, plugin.name);
     let versionDirs;
     try { versionDirs = readdirSync(pluginDir, { withFileTypes: true }); } catch { continue; }
@@ -288,7 +288,7 @@ export function scanStaleDevinPluginCaches(home = homedir()) {
       pluginDir,
       newest,
       stale,
-      repair: `remove these older trust-no-agent plugin-cache directories after confirming the newest cache works: ${stale.map((entry) => entry.dir).join(', ')} — keep ${newest.dir}. Cleanup is manual; doctor never deletes Devin plugins_cache entries.`,
+      repair: `remove these older trust-layer plugin-cache directories after confirming the newest cache works: ${stale.map((entry) => entry.dir).join(', ')} — keep ${newest.dir}. Cleanup is manual; doctor never deletes Devin plugins_cache entries.`,
     });
   }
   return findings;

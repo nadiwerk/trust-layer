@@ -14,9 +14,9 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FILES = [
   'scripts/mandatory-gate.mjs',
-  'veto-hooks/omp/tna-discipline.ts',
-  'veto-hooks/pi/tna-discipline.ts',
-  'veto-hooks/dsh/tna-discipline.mjs',
+  'veto-hooks/omp/trust-layer-discipline.ts',
+  'veto-hooks/pi/trust-layer-discipline.ts',
+  'veto-hooks/dsh/trust-layer-discipline.mjs',
 ];
 
 let failures = 0;

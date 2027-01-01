@@ -20,7 +20,7 @@ assert.match(html, /\.hero\s*\{[^}]*text-align:\s*center/i, 'hero content is cen
 assert.match(html, /\.hero \.lead\s*\{[^}]*max-width:\s*72ch/i, 'desktop subtitle uses a two-line measure');
 
 assert.match(html, /\.hero\s*\{[^}]*width:\s*min\(100%\s*-\s*3\.6rem/i, 'hero uses a narrower centered measure');
-assert.match(html, /Your agent says "done": but did you verify it\? trust-no-agent answers both questions mechanically: whether the work is actually correct \(receipts \+ commit gate\) and what to do next \(the chain \+ receipts\)\. Bring your own workflow; the trust layer applies regardless\./, 'hero subtitle uses the trust-first copy');
+assert.match(html, /Your agent says "done": but did you verify it\? trust-layer answers both questions mechanically: whether the work is actually correct \(receipts \+ commit gate\) and what to do next \(the chain \+ receipts\)\. Bring your own workflow; the trust layer applies regardless\./, 'hero subtitle uses the trust-first copy');
 
 
 
@@ -47,7 +47,10 @@ assert.doesNotMatch(html, /nav a\s*\{[^}]*min-height:\s*44px/i, 'GitHub link doe
 
 const nav = html.match(/<nav\b[\s\S]*?<\/nav>/i)?.[0] ?? '';
 const navLinks = [...nav.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>/gi)].map((match) => match[1]);
-assert.deepEqual(navLinks, ['https://github.com/nadiwerk/trust-no-agent'], 'navigation keeps only GitHub');
+assert.deepEqual(navLinks, ['https://github.com/nadiwerk/trust-layer'], 'navigation keeps only GitHub');
+
+const repoLinks = [...html.matchAll(/<a\b[^>]*href=["'](https:\/\/github\.com\/nadiwerk\/trust-layer[^"']*)["']/gi)].map((match) => match[1]);
+assert.ok(repoLinks.length > 0 && repoLinks.every((href) => !/\/blob\/master\//.test(href)), 'site repository links target the main branch');
 
 assert.match(html, /<a[^>]+href=["']#main["'][^>]*>skip to content<\/a>/i, 'site has a skip link');
 assert.match(html, /<main[^>]+id=["']main["']/i, 'main landmark has an id');

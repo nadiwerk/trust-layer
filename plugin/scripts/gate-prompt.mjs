@@ -54,7 +54,7 @@ export function writeEnforcementBeacon(cwd, event, payload) {
     const project = process.env.DEVIN_PROJECT_DIR || cwd || process.cwd();
     const dir = join(project, '.trust');
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'tna-enforcement-alive.json'), JSON.stringify({
+    writeFileSync(join(dir, 'trust-layer-enforcement-alive.json'), JSON.stringify({
       ts: new Date().toISOString(),
       event,
       source: typeof payload?.source === 'string' ? payload.source : undefined,
@@ -65,7 +65,7 @@ export function writeEnforcementBeacon(cwd, event, payload) {
 export function stampDoneObligation(cwd, domains) {
   try {
     const project = process.env.DEVIN_PROJECT_DIR || cwd || process.cwd();
-    const statePath = process.env.TNA_DONE_GATE_STATE || join(project, '.trust', 'done-gate-devin.json');
+    const statePath = process.env.TRUST_LAYER_DONE_GATE_STATE || join(project, '.trust', 'done-gate-devin.json');
     let s = {};
     try { s = JSON.parse(readFileSync(statePath, 'utf8')); } catch { /* blank or unreadable — merge over */ }
     if (!s || typeof s !== 'object') s = {};
@@ -105,7 +105,7 @@ function overlayContext(overlays) {
       ? `- ${meta}\n  ${excerpt.replace(/\r?\n/g, '\n  ')}`
       : `- ${meta}`;
   });
-  return 'trust-no-agent user workflow overlay(s) triggered (add-only; canonical gates still apply):\n\n' + lines.join('\n');
+  return 'trust-layer user workflow overlay(s) triggered (add-only; canonical gates still apply):\n\n' + lines.join('\n');
 }
 
 export function buildPromptContext(prompt, cwd = process.cwd(), hitsOut = null) {
@@ -134,8 +134,8 @@ export function buildPromptContext(prompt, cwd = process.cwd(), hitsOut = null) 
     const mandatoryOnly = hits.every((h) => mandatoryDomains.includes(h));
     text =
       (mandatoryOnly
-        ? 'trust-no-agent mandatory-gate flagged this request (keyword signal — verify, not proof):\n\n'
-        : 'trust-no-agent gate flagged this request (keyword signal — verify, not proof):\n\n') +
+        ? 'trust-layer mandatory-gate flagged this request (keyword signal — verify, not proof):\n\n'
+        : 'trust-layer gate flagged this request (keyword signal — verify, not proof):\n\n') +
       lines.join('\n') +
       (overlaySection ? `\n\n${overlaySection}` : '') +
       '\n\n' + INLINE_FOOTER;

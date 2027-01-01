@@ -28,7 +28,7 @@ import { serializeStamp } from './onboarding-stamp.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
 const ONB = join(HERE, 'onboarding.mjs');
-const SHIPPED = readFileSync(join(ROOT, 'veto-hooks', 'pi', 'tna-veto.ts'));
+const SHIPPED = readFileSync(join(ROOT, 'veto-hooks', 'pi', 'trust-layer-veto.ts'));
 const sha = (value) => createHash('sha256').update(value).digest('hex');
 const fileKey = (path) => `file:${resolve(path).replace(/\\/g, '/')}`;
 
@@ -54,11 +54,11 @@ function runOnboarding(dir, home, args) {
   return { status: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }
 
-/** A stamped pi-project fixture with .pi/extensions/tna-veto.ts under controlled bytes. */
+/** A stamped pi-project fixture with .pi/extensions/trust-layer-veto.ts under controlled bytes. */
 function fixtureProject(prefix, { owners = null, registryHash = null, bytes = null } = {}) {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   const home = join(dir, 'home');
-  const veto = join(dir, '.pi', 'extensions', 'tna-veto.ts');
+  const veto = join(dir, '.pi', 'extensions', 'trust-layer-veto.ts');
   mkdirSync(dirname(veto), { recursive: true });
   mkdirSync(home, { recursive: true });
   mkdirSync(join(dir, '.trust'), { recursive: true });
@@ -69,7 +69,7 @@ function fixtureProject(prefix, { owners = null, registryHash = null, bytes = nu
   const installedHash = sha(content);
   const ownerKey = resolve(dir).replace(/\\/g, '/');
   const key = fileKey(veto);
-  const registryPath = join(home, '.tna', 'ownership.json');
+  const registryPath = join(home, '.trust-layer', 'ownership.json');
   mkdirSync(dirname(registryPath), { recursive: true });
   writeFileSync(registryPath, JSON.stringify({
     schema: 1,
@@ -85,7 +85,7 @@ function fixtureProject(prefix, { owners = null, registryHash = null, bytes = nu
     consentedAt: '2026-12-10T00:00:00.000Z',
     did: { adapterHashes: { [veto]: registryHash ?? installedHash }, skillsCopied: [] },
   }));
-  writeFileSync(join(dir, '.trust', 'tna-version'), '1.1.1\n');
+  writeFileSync(join(dir, '.trust', 'trust-layer-version'), '1.1.1\n');
 
   const readRegistry = () => JSON.parse(readFileSync(registryPath, 'utf8'));
   return { dir, home, veto, key, ownerKey, registryPath, readRegistry, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
@@ -96,7 +96,7 @@ const shippedHash = sha(SHIPPED);
 // ---- Fixture B (the trap): live bytes == shipped, recorded hash is stale ----
 {
   const staleHash = sha('the previous release bytes — no longer on disk');
-  const fx = fixtureProject('tna-ownm-b-', { registryHash: staleHash });
+  const fx = fixtureProject('trust-layer-ownm-b-', { registryHash: staleHash });
   const r = runRefresh(fx.dir, fx.home);
   const registry = fx.readRegistry();
   const resource = registry.resources[fx.key];
@@ -118,7 +118,7 @@ const shippedHash = sha(SHIPPED);
 // ---- Fixture A (control): installed == recorded old bytes → replace + update ----
 {
   const oldBytes = '# v1.1.0 installer-owned adapter bytes\n';
-  const fx = fixtureProject('tna-ownm-a-', { bytes: oldBytes, registryHash: sha(oldBytes) });
+  const fx = fixtureProject('trust-layer-ownm-a-', { bytes: oldBytes, registryHash: sha(oldBytes) });
   const r = runRefresh(fx.dir, fx.home);
   const resource = fx.readRegistry().resources[fx.key];
 
@@ -133,7 +133,7 @@ const shippedHash = sha(SHIPPED);
 // ---- Fixture C (control): bytes differ from both → preserved as customized ----
 {
   const ownerBytes = '# OWNER deliberate adapter customization\n';
-  const fx = fixtureProject('tna-ownm-c-', { bytes: ownerBytes, registryHash: sha('some older installer hash') });
+  const fx = fixtureProject('trust-layer-ownm-c-', { bytes: ownerBytes, registryHash: sha('some older installer hash') });
   const r = runRefresh(fx.dir, fx.home);
   const resource = fx.readRegistry().resources[fx.key];
 
@@ -150,8 +150,8 @@ const shippedHash = sha(SHIPPED);
 // ---- Fixture D: multi-owner resources keep every live owner through repair ----
 {
   const staleHash = sha('stale shared record');
-  const fx = fixtureProject('tna-ownm-d-', { registryHash: staleHash });
-  const other = mkdtempSync(join(tmpdir(), 'tna-ownm-d-other-'));
+  const fx = fixtureProject('trust-layer-ownm-d-', { registryHash: staleHash });
+  const other = mkdtempSync(join(tmpdir(), 'trust-layer-ownm-d-other-'));
   const otherKey = resolve(other).replace(/\\/g, '/');
   const reg = fx.readRegistry();
   reg.resources[fx.key].owners = [fx.ownerKey, otherKey].sort();
@@ -172,7 +172,7 @@ const shippedHash = sha(SHIPPED);
 
 // ---- Fixture E: dead-owner pruning never deletes live-owner claims ----
 {
-  const fx = fixtureProject('tna-ownm-e-', {});
+  const fx = fixtureProject('trust-layer-ownm-e-', {});
   const deadOwner = join(fx.dir, 'ghost-project-never-existed');
   const reg = fx.readRegistry();
   reg.resources[fx.key].owners = [fx.ownerKey, deadOwner].sort();
@@ -191,7 +191,7 @@ const shippedHash = sha(SHIPPED);
 // ---- Audit visibility: drifted ownership state is named with its repair ----
 {
   const staleHash = sha('stale audit record');
-  const fx = fixtureProject('tna-ownm-audit-', { registryHash: staleHash });
+  const fx = fixtureProject('trust-layer-ownm-audit-', { registryHash: staleHash });
   const audit = runOnboarding(fx.dir, fx.home, ['--ownership-audit']);
 
   check('F1 ownership audit exits zero on a drifted registry', audit.status === 0, audit.out.slice(-500));

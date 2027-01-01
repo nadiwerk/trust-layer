@@ -87,7 +87,7 @@ check('A5 the hook writes its marker BEFORE answering (proof by side effect)',
 // the isolated CODEX_HOME it builds must keep the provider definition so the
 // child can actually reach the model.
 {
-  const root = mkdtempSync(join(tmpdir(), 'tna-codex-reprobe-test-'));
+  const root = mkdtempSync(join(tmpdir(), 'trust-layer-codex-reprobe-test-'));
   const bin = join(root, 'bin');
   const home = join(root, 'codex-home');
   mkdirSync(bin, { recursive: true });
@@ -115,7 +115,7 @@ const args = process.argv.slice(2);
 if (args.includes('--version')) { console.log('codex-cli 9.9.9'); process.exit(0); }
 if (args[0] === 'login' && args[1] === 'status') { console.log('Not logged in'); process.exit(0); }
 const home = process.env.CODEX_HOME || '';
-const manifest = JSON.parse(readFileSync(join(home, 'plugins', 'cache', 'tna-reprobe', 'tna-reprobe', '0.0.0', 'probe.hooks.json'), 'utf8'));
+const manifest = JSON.parse(readFileSync(join(home, 'plugins', 'cache', 'trust-layer-reprobe', 'trust-layer-reprobe', '0.0.0', 'probe.hooks.json'), 'utf8'));
 for (const [event, entries] of Object.entries(manifest.hooks)) {
   for (const entry of entries) {
     for (const hook of entry.hooks || []) {

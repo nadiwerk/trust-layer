@@ -253,7 +253,7 @@ const ledgerWithDate = (dateStr) =>
 // 24b. Absolute core.hooksPath (machine-wide harnesses wire it so) must be used
 // as-is — cwd-relative joining yields a garbage path, false hookless FAIL (2026-12-08).
 {
-  const abs = resolve(tmpdir(), 'tna-abs-hooks');
+  const abs = resolve(tmpdir(), 'trust-layer-abs-hooks');
   check('absolute hooksPath is used as-is', resolveHooksDir('X:/some/checkout', abs) === abs);
   check('relative hooksPath resolves against the checkout',
     resolveHooksDir('X:/some/checkout', 'scripts/hooks') === resolve('X:/some/checkout', 'scripts/hooks'));
@@ -466,7 +466,7 @@ const ledgerWithDate = (dateStr) =>
 // ---- L. Manifest version must agree with the install stamp (C9) ----
 // Origin: 2026-09-27 cross-harness audit. The Claude Code plugin — the actual
 // enforcement mechanism on the author's machine — carried version 0.1.16 in its
-// .claude-plugin/plugin.json while .trust/tna-version said 0.1.20. Doctor read
+// .claude-plugin/plugin.json while .trust/trust-layer-version said 0.1.20. Doctor read
 // only the stamp and reported "skills version current (v0.1.20)". plugin.json is
 // documented by docs/installation.md as part of the plugin shape and is written
 // by NO script, so nothing could ever bring the two into agreement: the same
@@ -678,7 +678,7 @@ const ledgerWithDate = (dateStr) =>
     // Adopter layout (no categorized skills/ tree, so repoMode stays false):
     // flattened project skills cover every canonical name; the router files
     // carry the four laws for C14; a project-owned git hook is the hooks signal.
-    for (const name of ['breakpoint', 'make-it-so', 'expect-fail', 'root-cause', 'roast-my-code', 'receipts', 'no-thanks', 'pr-flow', 'setup-tna', 'slice-it']) {
+    for (const name of ['breakpoint', 'make-it-so', 'expect-fail', 'root-cause', 'roast-my-code', 'receipts', 'no-thanks', 'pr-flow', 'setup-trust-layer', 'slice-it']) {
       mkdirSync(join(dir, '.agents', 'skills', name), { recursive: true });
       writeFileSync(join(dir, '.agents', 'skills', name, 'SKILL.md'), `# Skill: ${name}\n`);
     }
@@ -951,7 +951,7 @@ const ledgerWithDate = (dateStr) =>
   const av = adapterVerdict({
     harness: 'devin',
     adapters: [{
-      path: 'C:/fixture/home/.tna/veto-hooks/devin/hook.mjs',
+      path: 'C:/fixture/home/.trust-layer/veto-hooks/devin/hook.mjs',
       state: 'unregistered',
       missingRegistrations: ['PostToolUse:gate-hook'],
     }],
@@ -1015,7 +1015,7 @@ These important skills must be loaded when appropriate.
     delete env.CLAUDE_PLUGIN_ROOT;
     return { dir, env };
   };
-  const install = (fx, components) => spawnSync(process.execPath, [ONB_T05, '--from-chat', JSON.stringify({ components, workflowChoice: 'tna-chain', mapSkills: [] })], {
+  const install = (fx, components) => spawnSync(process.execPath, [ONB_T05, '--from-chat', JSON.stringify({ components, workflowChoice: 'trust-layer-chain', mapSkills: [] })], {
     cwd: fx.dir, input: '', encoding: 'utf8', timeout: 60000, env: fx.env,
   });
   const doctor = (fx) => spawnSync(process.execPath, [DOCTOR_T05], {
@@ -1046,7 +1046,7 @@ These important skills must be loaded when appropriate.
   {
     const fx = mkProject('doctor-t05-missing-runtime-');
     const ins = install(fx, { floor: true, hooks: true, overlays: false, evidenceGate: true });
-    rmSync(join(fx.dir, '.tna', 'plugin', 'scripts', 'gate-hook.mjs'), { force: true });
+    rmSync(join(fx.dir, '.trust-layer', 'plugin', 'scripts', 'gate-hook.mjs'), { force: true });
     const r = doctor(fx);
     const text = textOf(r);
     check('T05h a missing runtime file is named as a missing required layer, never healthy',
@@ -1091,7 +1091,7 @@ These important skills must be loaded when appropriate.
 name=$(basename "$0")`;
   const TRACKED = `#!/bin/sh
 # the repo pre-commit
-exec node scripts/tna-ci.mjs`;
+exec node scripts/trust-layer-ci.mjs`;
 
   // SH1 a shim whose delegation target matches the tracked copy is a pass, not a warn
   {
@@ -1150,7 +1150,7 @@ exec node scripts/tna-ci.mjs`;
 // behavior is unchanged (all earlier tests depend on that).
 {
   const { runLedgerChecks } = await import('./doctor-ledger-checks.mjs');
-  const dirRT = mkdtempSync(join(tmpdir(), 'tna-doctor-triage-'));
+  const dirRT = mkdtempSync(join(tmpdir(), 'trust-layer-doctor-triage-'));
   mkdirSync(join(dirRT, '.trust'), { recursive: true });
   writeFileSync(join(dirRT, '.trust', 'progress.txt'), [
     '## 2026-12-24 — old historical work',

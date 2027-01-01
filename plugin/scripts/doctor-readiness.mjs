@@ -4,7 +4,7 @@
  * Extracted from doctor.mjs in the lane-splitting refactor (whale paydown,
  * same F29 pattern as gate-hook.mjs -> gate-floor/gate-prompt/gate-fastpath/
  * gate-veto): per-harness adapter state, layered readiness matrix rendering,
- * installed setup-tna payload freshness, and the real Claude plugin install
+ * installed setup-trust-layer payload freshness, and the real Claude plugin install
  * check. Every logic line below is verbatim from the pre-split doctor.mjs;
  * exported run/check seams are the only mechanical additions. No behavior
  * change is intended or permitted here.
@@ -78,7 +78,7 @@ export function checkInstalledPluginFreshness({ ROOT, pass, warn }) {
   try {
     const parsed = JSON.parse(readFileSync(registry, 'utf8'));
     for (const [key, entries] of Object.entries(parsed?.plugins ?? {})) {
-      if (!key.startsWith('trust-no-agent@')) continue;
+      if (!key.startsWith('trust-layer@')) continue;
       for (const e of Array.isArray(entries) ? entries : []) {
         installed.push({ name: key.split('@')[0], version: String(e?.version ?? ''), installPath: String(e?.installPath ?? '') });
       }
@@ -105,7 +105,7 @@ export async function runLegacyDoctor({ cwd }) {
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
   const report = createDoctorReport(cwd);
   const { problems, notes, knownPinned, knownPins, pass, warn, fail } = report;
-  console.log(`trust-no-agent doctor — checking ${cwd}`);
+  console.log(`trust-layer doctor — checking ${cwd}`);
   console.log('skills are user-owned; no bundled skill catalog expected');
   const { repoMode, hooksWired } = runStructureChecks({ cwd, ROOT, pass, warn, fail });
   await runLedgerChecks({ cwd, ROOT, repoMode, pass, warn, fail });

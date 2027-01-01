@@ -31,7 +31,7 @@ check('always-on budget <= 3600 estimated tokens', standing.totalChars <= 14400,
 check('zero bundled skills contribute to the always-on surface',
   standing.skillChars === 0 && standing.skills.length === 0, JSON.stringify(standing.skills));
 
-const dir = mkdtempSync(join(tmpdir(), 'tna-context-'));
+const dir = mkdtempSync(join(tmpdir(), 'trust-layer-context-'));
 try {
   writeFileSync(join(dir, 'AGENTS.md'), '# Router\n\nrouter text here\n');
   writeFileSync(join(dir, 'WORKFLOW.md'), '# Workflow\n\nworkflow text here\n');
@@ -100,7 +100,7 @@ try {
 // ---- R. Missing or blank router files are errors, never a vacuous small budget ----
 const cliPath = fileURLToPath(new URL('./context-budget.mjs', import.meta.url));
 const routerFixture = ({ agents, workflow, writeAgents = true, writeWorkflow = true }) => {
-  const root = mkdtempSync(join(tmpdir(), 'tna-context-router-'));
+  const root = mkdtempSync(join(tmpdir(), 'trust-layer-context-router-'));
   if (writeAgents) writeFileSync(join(root, 'AGENTS.md'), agents);
   if (writeWorkflow) writeFileSync(join(root, 'WORKFLOW.md'), workflow);
   return root;

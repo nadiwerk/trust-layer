@@ -3,8 +3,8 @@ const __discCore = createDisciplineCore(__E, __node, {
   traceBeforeParts: false,
   settle: false,
   arming: true,
-  armMarker: 'Trust No Agent — delegated-execution contract',
-  noticeIntro: 'trust-no-agent mandatory-gate flagged this request against the MANDATORY domains (keyword signal — verify, it is not proof of a violation):',
+  armMarker: 'Trust Layer — delegated-execution contract',
+  noticeIntro: 'trust-layer mandatory-gate flagged this request against the MANDATORY domains (keyword signal — verify, it is not proof of a violation):',
   settlementMode: 'block',
 });
 

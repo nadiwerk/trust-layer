@@ -46,15 +46,15 @@ function checkCorrectInstall(label, fx, harness, expected, installOut = '') {
 // payload and add the harness's registration/trust evidence; adapter-style
 // fixtures are produced by onboarding itself in an isolated HOME.
 const correctFixtures = [
-  ['pi', () => baseFixture('tna-rv5-pi-', (dir) => mkdirSync(join(dir, '.pi'), { recursive: true })), 'pi', ALL_ACTIVE],
-  ['omp', () => baseFixture('tna-rv5-omp-', (dir) => mkdirSync(join(dir, '.omp'), { recursive: true })), 'omp', ALL_ACTIVE],
-  ['dsh', () => baseFixture('tna-rv5-dsh-', (dir) => mkdirSync(join(dir, '.dsh'), { recursive: true })), 'dsh', ALL_ACTIVE],
-  ['devin', () => baseFixture('tna-rv5-devin-', (dir) => mkdirSync(join(dir, '.devin'), { recursive: true })), 'devin', ALL_ACTIVE],
-  ['antigravity', () => baseFixture('tna-rv5-agy-', (dir, home) => mkdirSync(join(home, '.gemini', 'config'), { recursive: true })), 'antigravity', ACTIVE_BUT_OUTPUT_TRIM_UNSUPPORTED],
-  ['gemini', () => baseFixture('tna-rv5-gemini-', (dir, home) => { mkdirSync(join(home, '.gemini'), { recursive: true }); writeFileSync(join(home, '.gemini', 'settings.json'), '{}\n'); }), 'gemini', ACTIVE_BUT_NO_FLOOR_OR_DONE],
-  ['opencode', () => baseFixture('tna-rv5-opencode-', (dir) => mkdirSync(join(dir, '.opencode'), { recursive: true })), 'opencode', ALL_ACTIVE],
-  ['claude', () => baseFixture('tna-rv5-claude-', (dir, home) => installClaudeFixture(home)), 'claude', ALL_ACTIVE],
-  ['codex', () => baseFixture('tna-rv5-codex-', (dir, home) => installCodexFixture(home)), 'codex', { ...ALL_ACTIVE, doneGate: 'unsupported' }],
+  ['pi', () => baseFixture('trust-layer-rv5-pi-', (dir) => mkdirSync(join(dir, '.pi'), { recursive: true })), 'pi', ALL_ACTIVE],
+  ['omp', () => baseFixture('trust-layer-rv5-omp-', (dir) => mkdirSync(join(dir, '.omp'), { recursive: true })), 'omp', ALL_ACTIVE],
+  ['dsh', () => baseFixture('trust-layer-rv5-dsh-', (dir) => mkdirSync(join(dir, '.dsh'), { recursive: true })), 'dsh', ALL_ACTIVE],
+  ['devin', () => baseFixture('trust-layer-rv5-devin-', (dir) => mkdirSync(join(dir, '.devin'), { recursive: true })), 'devin', ALL_ACTIVE],
+  ['antigravity', () => baseFixture('trust-layer-rv5-agy-', (dir, home) => mkdirSync(join(home, '.gemini', 'config'), { recursive: true })), 'antigravity', ACTIVE_BUT_OUTPUT_TRIM_UNSUPPORTED],
+  ['gemini', () => baseFixture('trust-layer-rv5-gemini-', (dir, home) => { mkdirSync(join(home, '.gemini'), { recursive: true }); writeFileSync(join(home, '.gemini', 'settings.json'), '{}\n'); }), 'gemini', ACTIVE_BUT_NO_FLOOR_OR_DONE],
+  ['opencode', () => baseFixture('trust-layer-rv5-opencode-', (dir) => mkdirSync(join(dir, '.opencode'), { recursive: true })), 'opencode', ALL_ACTIVE],
+  ['claude', () => baseFixture('trust-layer-rv5-claude-', (dir, home) => installClaudeFixture(home)), 'claude', ALL_ACTIVE],
+  ['codex', () => baseFixture('trust-layer-rv5-codex-', (dir, home) => installCodexFixture(home)), 'codex', { ...ALL_ACTIVE, doneGate: 'unsupported' }],
 ];
 
 for (const [label, make, harness, expected] of correctFixtures) {
@@ -68,10 +68,10 @@ for (const [label, make, harness, expected] of correctFixtures) {
 
 // ---- RV7. A plugin-payload inspector recognizes its own canonical root ----
 {
-  const fx = baseFixture('tna-rv7-claude-payload-', (dir, home) => installClaudeFixture(home));
+  const fx = baseFixture('trust-layer-rv7-claude-payload-', (dir, home) => installClaudeFixture(home));
   const install = runOnboarding(fx);
   const version = JSON.parse(readFileSync(join(ROOT, 'plugin', 'plugin.json'), 'utf8')).version;
-  const installPath = join(fx.home, '.claude', 'plugins', 'cache', 'trust-no-agent', 'trust-no-agent', version);
+  const installPath = join(fx.home, '.claude', 'plugins', 'cache', 'trust-layer', 'trust-layer', version);
   check('RV7a fixture install for the payload-inspector case exits 0', install.status === 0, `${install.stdout ?? ''}${install.stderr ?? ''}`.slice(-400));
   const nested = await import(pathToFileURL(join(installPath, 'scripts', 'onboarding.mjs')).href + '?rv7=' + Date.now());
   const rows = withHome(fx.home, () => {
@@ -92,7 +92,7 @@ for (const [label, make, harness, expected] of correctFixtures) {
     && rows.find((r) => r.key === 'floor')?.reason?.includes('verified canonical at'),
     JSON.stringify(rows));
   const { rmSync: rm2, existsSync: ex2 } = await import('node:fs');
-  const storePath = join(fx.home, '.tna', 'byte-verification.json');
+  const storePath = join(fx.home, '.trust-layer', 'byte-verification.json');
   check('RV7c-setup the verification record exists before it is stripped', ex2(storePath));
   rm2(storePath, { force: true });
   const rowsStripped = withHome(fx.home, () => {

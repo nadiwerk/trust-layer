@@ -1,6 +1,6 @@
 # Vetting user-supplied skills and overlays
 
-trust-no-agent ships **zero bundled skills**. Any skill in your environment is
+trust-layer ships **zero bundled skills**. Any skill in your environment is
 user-supplied: your own, a team collection, or an external repository. The
 trust layer's inline contracts work without any skill, so installing a skill is
 always an optional addition rather than a requirement. This page is the audit

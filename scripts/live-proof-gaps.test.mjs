@@ -9,11 +9,11 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bindingFields } from './evidence-binding.mjs';
-import { observeAfter } from './tna-gate.mjs';
+import { observeAfter } from './trust-layer-gate.mjs';
 import { reconcileTranscriptEvidence } from './transcript-evidence.mjs';
 import { classifyAction } from './action-gate.mjs';
-import plugin from '../.opencode/plugins/tna-gate/index.js';
-import * as dshVeto from '../veto-hooks/dsh/tna-veto.mjs';
+import plugin from '../.opencode/plugins/trust-layer-gate/index.js';
+import * as dshVeto from '../veto-hooks/dsh/trust-layer-veto.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
@@ -24,11 +24,11 @@ const check = (label, cond, detail = '') => {
   else { failures++; console.log(`FAIL - ${label}${detail ? ` :: ${detail}` : ''}`); }
 };
 const readState = (dir) => {
-  try { return JSON.parse(readFileSync(join(dir, '.trust', 'tna-gate-state.json'), 'utf8')); } catch { return null; }
+  try { return JSON.parse(readFileSync(join(dir, '.trust', 'trust-layer-gate-state.json'), 'utf8')); } catch { return null; }
 };
 const writeFresh = (dir) => {
   mkdirSync(join(dir, '.trust'), { recursive: true });
-  writeFileSync(join(dir, '.trust', 'tna-gate-state.json'), JSON.stringify({
+  writeFileSync(join(dir, '.trust', 'trust-layer-gate-state.json'), JSON.stringify({
     testPassFresh: true, command: 'node --test probe.test.mjs', updatedAt: new Date().toISOString(), ...bindingFields(dir),
   }, null, 2) + '\n');
 };
@@ -39,7 +39,7 @@ const runHook = (payload) => {
 
 // A. Droid output-trim PreToolUse wrapper hides the real command from PostToolUse.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-gap-wrap-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-gap-wrap-'));
   writeFileSync(join(dir, 'app.txt'), 'a\n');
   const b64 = Buffer.from('node --test probe.test.mjs', 'utf8').toString('base64');
   const wrapped = `"${process.execPath}" "${join(HERE, 'output-trim.mjs')}" --wrap --b64 ${b64}`;
@@ -50,7 +50,7 @@ const runHook = (payload) => {
   const st = readState(dir);
   check('G1 wrapped Execute green records evidence', r.status === 0 && st?.testPassFresh === true, `out=${r.out.slice(0, 160)} st=${JSON.stringify(st)}`);
   check('G1b recorded command is the unwrapped runner', st?.command === 'node --test probe.test.mjs', JSON.stringify(st));
-  const dir2 = mkdtempSync(join(tmpdir(), 'tna-gap-wrap2-'));
+  const dir2 = mkdtempSync(join(tmpdir(), 'trust-layer-gap-wrap2-'));
   const r2 = runHook({
     hook_event_name: 'PostToolUse', tool_name: 'Execute', tool_input: { command: wrapped },
     tool_response: '✖ probe fails\nℹ tests 1\nℹ fail 1\n\n[Process exited with code 1]', cwd: dir2,
@@ -64,7 +64,7 @@ const runHook = (payload) => {
 {
   const hooks = JSON.parse(readFileSync(join(ROOT, 'plugin/hooks/hooks.json'), 'utf8'));
   check('G2 Claude hooks wire PostToolUseFailure to gate-hook', JSON.stringify(hooks.hooks?.PostToolUseFailure ?? null).includes('gate-hook.mjs'));
-  const dir = mkdtempSync(join(tmpdir(), 'tna-gap-claude-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-gap-claude-'));
   writeFileSync(join(dir, 'app.txt'), 'a\n');
   writeFresh(dir);
   const r = runHook({
@@ -78,7 +78,7 @@ const runHook = (payload) => {
 
 // C1. Codex journal replay must not rebind an already-reconciled run to a changed tree.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-gap-seen-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-gap-seen-'));
   writeFileSync(join(dir, 'app.txt'), 'a\n');
   const rollout = join(dir, 'rollout.jsonl');
   const pair = [
@@ -98,7 +98,7 @@ const runHook = (payload) => {
 
 // C2. The journal output lands after PostToolUse; bind replay to the tree the run saw.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-gap-pending-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-gap-pending-'));
   writeFileSync(join(dir, 'app.txt'), 'a\n');
   const rollout = join(dir, 'rollout.jsonl');
   const callLine = { type: 'response_item', payload: { type: 'function_call', call_id: 'call_p1', name: 'exec_command', arguments: JSON.stringify({ cmd: 'node --test probe.test.mjs' }) } };
@@ -126,7 +126,7 @@ const runHook = (payload) => {
 
 // D2. Droid emits no PostToolUse on a failed Execute; the session journal carries it.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-gap-droid-red-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-gap-droid-red-'));
   writeFileSync(join(dir, 'app.txt'), 'a\n');
   writeFresh(dir);
   const transcript = join(dir, 'droid-session.jsonl');
@@ -144,7 +144,7 @@ const runHook = (payload) => {
 
 // D3. A session past the seen cap must not replay old failures on every tool call.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-gap-droid-many-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-gap-droid-many-'));
   writeFileSync(join(dir, 'app.txt'), 'a\n');
   const transcript = join(dir, 'droid-session.jsonl');
   const lines = [];
@@ -168,7 +168,7 @@ const runHook = (payload) => {
 
 // E. K12: outer fresh evidence never licenses a commit in a nested target repo.
 {
-  const outer = mkdtempSync(join(tmpdir(), 'tna-gap-target-'));
+  const outer = mkdtempSync(join(tmpdir(), 'trust-layer-gap-target-'));
   const target = join(outer, 'target');
   mkdirSync(target);
   writeFileSync(join(outer, 'app.txt'), 'a\n');
@@ -190,7 +190,7 @@ const runHook = (payload) => {
   const dshRes = await listeners[0]({ name: 'bash', arguments: { command: 'git -C target commit -m "t4 probe"' }, agent: { session: { id: 's' } } }, async () => ({ kind: 'allow' }));
   check('G7 dsh K12 nested target denies on outer fresh state', dshRes?.kind === 'deny' && /evidence missing\/stale/.test(String(dshRes.reason)) && String(dshRes.reason).includes('target'), JSON.stringify(dshRes));
   for (const hname of ['pi', 'omp']) {
-    const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', hname, 'tna-veto.ts')).href);
+    const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', hname, 'trust-layer-veto.ts')).href);
     let onCall = null;
     mod.default({ on(event, handler) { if (event === 'tool_call') onCall = handler; } });
     const res = await onCall({ toolName: 'bash', input: { command: 'git -C target commit -m "t4 probe"' } }, { cwd: outer });

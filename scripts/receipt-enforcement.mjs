@@ -344,7 +344,7 @@ export function auditLedgerReceipts({ ledgerText, today = new Date(), gates, roo
  * bridge existed the vacuous case was tolerated because producing a valid
  * receipt by hand was friction measured in minutes; record-receipt.mjs makes
  * it one command, so the honesty layer now binds every commit — including
- * commits no TNA chain workflow ever touched (the foreign-workflow gap the
+ * commits no Trust Layer chain workflow ever touched (the foreign-workflow gap the
  * 2026-12-04 audit measured).
  */
 export function vetoVerdict({ ledgerText, today = new Date(), gates, root }) {

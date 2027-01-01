@@ -51,7 +51,7 @@ NO EXPENSIVE, IRREVERSIBLE, OR SHARED-SYSTEM ACTION WITHOUT EXPLICIT HUMAN SIGN-
 // Fixture: the shape of the repo's own AGENTS.md — the MANDATORY section with
 // the laws referenced only in passing ("Iron Law 4"), which is exactly what
 // the live install hands the extractor. Structural markers only.
-const AGENTS_SHAPED_NO_LAWS = `# trust-no-agent — AGENTS.md (the router)
+const AGENTS_SHAPED_NO_LAWS = `# trust-layer — AGENTS.md (the router)
 
 Rules every agent session follows.
 

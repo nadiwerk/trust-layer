@@ -71,12 +71,12 @@ function fixture(prefix) {
   mkdirSync(join(proj, '.trust'), { recursive: true });
   mkdirSync(join(proj, '.pi'), { recursive: true });
   writeFileSync(join(proj, 'AGENTS.md'), '# fixture\n');
-  writeFileSync(join(proj, '.trust', 'tna-version'), '1.1.1\n');
+  writeFileSync(join(proj, '.trust', 'trust-layer-version'), '1.1.1\n');
   return { dir, home, proj, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 {
   // D1: no live-host proof → doctor prints the exact harness-specific next step
-  const fx = fixture('tna-t07-noproof-');
+  const fx = fixture('trust-layer-t07-noproof-');
   const r = doctorIn(fx.proj, fx.home);
   check('D1a doctor output carries a next-steps runbook for the unattested harness',
     /next step|runbook|proof steps/i.test(r.out) || /--attest-live-host/.test(r.out),
@@ -90,7 +90,7 @@ function fixture(prefix) {
 }
 {
   // D2: superseded attestation (router mismatch) → unattested, never current
-  const fx = fixture('tna-t07-superseded-');
+  const fx = fixture('trust-layer-t07-superseded-');
   writeFileSync(join(fx.proj, '.trust', 'live-proof.md'), 'proof notes\n');
   writeFileSync(join(fx.proj, '.trust', 'live-host-proof.json'), JSON.stringify({
     schema: 1, type: 'operator-attestation', harness: 'pi', routerVersion: '1.0.0',
@@ -114,15 +114,15 @@ function fixture(prefix) {
 }
 {
   // D3: valid current attestation → operator-attested, labeled, no runbook needed
-  const fx = fixture('tna-t07-current-');
+  const fx = fixture('trust-layer-t07-current-');
   // The stamp's router version must match the installer's own derivation —
   // readRouterVersion() reasons from CHANGELOG/VERSION/plugin manifests, all
   // version-controlled. v1.1.3 T04 hermeticity fix: the pre-fix test read
-  // .trust/tna-version — install state that is gitignored and absent in every
+  // .trust/trust-layer-version — install state that is gitignored and absent in every
   // fresh clone, so the test crashed ENOENT before evaluating anything.
   const { readRouterVersion } = await import('./onboarding.mjs');
   const version = readRouterVersion();
-  writeFileSync(join(fx.proj, '.trust', 'tna-version'), `${version}\n`);
+  writeFileSync(join(fx.proj, '.trust', 'trust-layer-version'), `${version}\n`);
   writeFileSync(join(fx.proj, '.trust', 'live-proof.md'), 'proof notes\n');
   writeFileSync(join(fx.proj, '.trust', 'live-host-proof.json'), JSON.stringify({
     schema: 1, type: 'operator-attestation', harness: 'pi', routerVersion: version,
@@ -157,7 +157,7 @@ function fixture(prefix) {
 // the owner's machine regressed droid to unattested the moment claude was
 // attested. The artifact must carry every harness's attestation at once.
 {
-  const tmp = mkdtempSync(join(tmpdir(), 'tna-lhp-multi-'));
+  const tmp = mkdtempSync(join(tmpdir(), 'trust-layer-lhp-multi-'));
   const proj = join(tmp, 'proj');
   mkdirSync(join(proj, '.trust'), { recursive: true });
   writeFileSync(join(proj, '.trust', 'proof-a.md'), 'proof notes a\n');
@@ -176,7 +176,7 @@ function fixture(prefix) {
     absent.state === 'unattested', `state=${absent.state}`);
   // M4 backward compatibility: a legacy schema-1 artifact (the shape every
   // adopter machine carries today) still reads correctly.
-  const tmp2 = mkdtempSync(join(tmpdir(), 'tna-lhp-legacy-'));
+  const tmp2 = mkdtempSync(join(tmpdir(), 'trust-layer-lhp-legacy-'));
   const proj2 = join(tmp2, 'proj');
   mkdirSync(join(proj2, '.trust'), { recursive: true });
   writeFileSync(join(proj2, '.trust', 'proof.md'), 'notes\n');

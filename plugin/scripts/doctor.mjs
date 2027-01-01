@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * trust-no-agent doctor — installation self-check for adopters.
+ * trust-layer doctor — installation self-check for adopters.
  * Pure Node, zero dependencies. Run: node scripts/doctor.mjs
  *   (from inside the project whose installation you want to check; the script
- *   may live in a trust-no-agent clone and can doctor any project.)
+ *   may live in a trust-layer clone and can doctor any project.)
  * Exit 0 = installation healthy. Exit 1 = an enforcement gap found.
  *
  * Checks an adopter's installation against the documented install contract:
@@ -21,7 +21,7 @@
  *      warns during a 14-day grace period (measured from the oldest dated
  *      ledger entry, ship-log `## YYYY-MM-DD` headers), then FAILS — after
  *      grace, lesson capture is mandatory, not optional. Test override:
- *      TNA_DOCTOR_GRACE_DAYS. Decision logic lives in corrective-tier.mjs.
+ *      TRUST_LAYER_DOCTOR_GRACE_DAYS. Decision logic lives in corrective-tier.mjs.
  *  C14. Discipline floor resolvable from the project's own router files —
  *      the mechanical form of installation.md §Verify step 5 ("the Iron Laws
  *      must be recitable from the project's own files"). A merged adoption

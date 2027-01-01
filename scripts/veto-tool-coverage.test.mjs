@@ -87,14 +87,14 @@ function makeDshCtx(cwd) {
   };
 }
 
-const STATE_REL = join('.trust', 'tna-gate-state.json');
+const STATE_REL = join('.trust', 'trust-layer-gate-state.json');
 
 // ---- C1. omp `eval`: a cell that runs an irreversible shell command is gated ----
 {
-  const adapter = (await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-veto.ts')).href)).default;
+  const adapter = (await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-veto.ts')).href)).default;
   const h = makePiHarness();
   adapter(h.pi);
-  const dir = mkdtempSync(join(tmpdir(), 'tna-eval-omp-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-eval-omp-'));
 
   const commit = await h.call('tool_call', {
     toolName: 'eval',
@@ -130,10 +130,10 @@ const STATE_REL = join('.trust', 'tna-gate-state.json');
 
 // ---- C2. omp `eval` recorder: a green test run inside a cell is evidence ----
 {
-  const adapter = (await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'tna-veto.ts')).href)).default;
+  const adapter = (await import(pathToFileURL(join(ROOT, 'veto-hooks', 'omp', 'trust-layer-veto.ts')).href)).default;
   const h = makePiHarness();
   adapter(h.pi);
-  const dir = mkdtempSync(join(tmpdir(), 'tna-eval-rec-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-eval-rec-'));
   await h.call('tool_result', {
     toolName: 'eval',
     input: { language: 'js', code: 'await Bun.$`node x.test.mjs`;' },
@@ -148,8 +148,8 @@ const STATE_REL = join('.trust', 'tna-gate-state.json');
 // cwd through `workingDirectory.ensure(exec.agent, signal)`); a fixture without
 // it would silently fall back to process.cwd() and read THIS repo's evidence.
 {
-  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'dsh', 'tna-veto.mjs')).href);
-  const dir = mkdtempSync(join(tmpdir(), 'tna-dsh-orch-'));
+  const mod = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'dsh', 'trust-layer-veto.mjs')).href);
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-dsh-orch-'));
   const h = makeDshCtx(dir);
   mod.apply(h.ctx);
   const agent = { id: 'fixture-agent' };

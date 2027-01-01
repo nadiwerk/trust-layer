@@ -30,7 +30,7 @@ const check = (label, cond, detail = '') => {
 
 // ---- RV11. Plugin enablement and current Codex hook trust are part of correctness ----
 {
-  const fx = baseFixture('tna-rv11-codex-implicit-', (dir, home) => installCodexFixture(home, { pluginEnabled: null }));
+  const fx = baseFixture('trust-layer-rv11-codex-implicit-', (dir, home) => installCodexFixture(home, { pluginEnabled: null }));
   const install = runOnboarding(fx);
   check('RV11a fixture install for implicit Codex enablement exits 0', install.status === 0, `${install.stdout ?? ''}${install.stderr ?? ''}`.slice(-300));
   const rows = rowsFor(fx, 'codex');
@@ -42,7 +42,7 @@ const check = (label, cond, detail = '') => {
 }
 {
   const staleHashes = Object.fromEntries(Object.entries(CODEX_VALID_TRUSTED_HASHES).map(([key]) => [key, 'sha256:0000000000000000000000000000000000000000000000000000000000000000']));
-  const fx = baseFixture('tna-rv11-codex-stale-trust-', (dir, home) => installCodexFixture(home, { trustedHashes: staleHashes }));
+  const fx = baseFixture('trust-layer-rv11-codex-stale-trust-', (dir, home) => installCodexFixture(home, { trustedHashes: staleHashes }));
   // Read-side doctrine first: before any installer run, a stale trusted_hash
   // must grade as not-active — the doctor path never converges anything.
   const preRows = preRowsFor(fx, 'codex');
@@ -70,7 +70,7 @@ const check = (label, cond, detail = '') => {
 // leaving enforcement stale.
 if (process.platform !== 'win32') {
   const staleHashes = Object.fromEntries(Object.entries(CODEX_VALID_TRUSTED_HASHES).map(([key]) => [key, 'sha256:0000000000000000000000000000000000000000000000000000000000000000']));
-  const fx = baseFixture('tna-rv11-codex-no-cli-', (dir, home) => installCodexFixture(home, { trustedHashes: staleHashes }));
+  const fx = baseFixture('trust-layer-rv11-codex-no-cli-', (dir, home) => installCodexFixture(home, { trustedHashes: staleHashes }));
   const install = runOnboarding(fx, { env: { PATH: `${dirname(process.execPath)}:/usr/bin:/bin` } });
   const rows = rowsFor(fx, 'codex');
   const states = Object.fromEntries(rows.map((r) => [r.key, r.state]));
@@ -84,7 +84,7 @@ if (process.platform !== 'win32') {
 
 // ---- RV12. Claude payload presence is not enablement ----
 {
-  const fx = baseFixture('tna-rv12-claude-not-enabled-', (dir, home) => installClaudeFixture(home, { pluginEnabled: null }));
+  const fx = baseFixture('trust-layer-rv12-claude-not-enabled-', (dir, home) => installClaudeFixture(home, { pluginEnabled: null }));
   const install = runOnboarding(fx);
   check('RV12a fixture install for Claude without enablement exits 0', install.status === 0, `${install.stdout ?? ''}${install.stderr ?? ''}`.slice(-300));
   const rows = rowsFor(fx, 'claude');
@@ -98,10 +98,10 @@ if (process.platform !== 'win32') {
 
 // ---- RV13. Claude effective enablement follows user → project → local precedence ----
 {
-  const fx = baseFixture('tna-rv13-claude-project-enable-', (dir, home) => {
+  const fx = baseFixture('trust-layer-rv13-claude-project-enable-', (dir, home) => {
     installClaudeFixture(home, { pluginEnabled: false });
     mkdirSync(join(dir, '.claude'), { recursive: true });
-    writeFileSync(join(dir, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'trust-no-agent@trust-no-agent': true } }, null, 2) + '\n');
+    writeFileSync(join(dir, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'trust-layer@trust-layer': true } }, null, 2) + '\n');
   });
   const install = runOnboarding(fx);
   check('RV13a fixture install for project-enabled Claude plugin exits 0', install.status === 0, `${install.stdout ?? ''}${install.stderr ?? ''}`.slice(-300));
@@ -112,10 +112,10 @@ if (process.platform !== 'win32') {
   rmSync(fx.dir, { recursive: true, force: true });
 }
 {
-  const fx = baseFixture('tna-rv13-claude-local-disable-', (dir, home) => {
+  const fx = baseFixture('trust-layer-rv13-claude-local-disable-', (dir, home) => {
     installClaudeFixture(home, { pluginEnabled: true });
     mkdirSync(join(dir, '.claude'), { recursive: true });
-    writeFileSync(join(dir, '.claude', 'settings.local.json'), JSON.stringify({ enabledPlugins: { 'trust-no-agent@trust-no-agent': false } }, null, 2) + '\n');
+    writeFileSync(join(dir, '.claude', 'settings.local.json'), JSON.stringify({ enabledPlugins: { 'trust-layer@trust-layer': false } }, null, 2) + '\n');
   });
   const install = runOnboarding(fx);
   check('RV13c fixture install for locally disabled Claude plugin exits 0', install.status === 0, `${install.stdout ?? ''}${install.stderr ?? ''}`.slice(-300));
@@ -134,7 +134,7 @@ if (process.platform !== 'win32') {
     ...CODEX_VALID_TRUSTED_HASHES,
     'pre_tool_use:0:0': 'sha256:0000000000000000000000000000000000000000000000000000000000000000',
   };
-  const fx = baseFixture('tna-rv14-codex-per-handler-', (dir, home) => installCodexFixture(home, { trustedHashes: mixedHashes }));
+  const fx = baseFixture('trust-layer-rv14-codex-per-handler-', (dir, home) => installCodexFixture(home, { trustedHashes: mixedHashes }));
   // Read-side doctrine first: trust grading is per handler before any installer
   // run — one valid key must not launder a stale sibling.
   const preRows = preRowsFor(fx, 'codex');
@@ -171,14 +171,14 @@ check('RV15a Codex normalized hook hashing matches a real currentHash vector',
 // File-based managed settings are static state and force-enable or block the
 // plugin above every writable user/project scope.
 {
-  const fx = baseFixture('tna-rv16-managed-block-', (dir) => {
+  const fx = baseFixture('trust-layer-rv16-managed-block-', (dir) => {
     mkdirSync(join(dir, '.claude'), { recursive: true });
-    writeFileSync(join(dir, '.claude', 'settings.local.json'), JSON.stringify({ enabledPlugins: { 'trust-no-agent@trust-no-agent': true } }) + '\n');
+    writeFileSync(join(dir, '.claude', 'settings.local.json'), JSON.stringify({ enabledPlugins: { 'trust-layer@trust-layer': true } }) + '\n');
   });
   mkdirSync(join(fx.home, '.claude'), { recursive: true });
-  writeFileSync(join(fx.home, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'trust-no-agent@trust-no-agent': true } }) + '\n');
+  writeFileSync(join(fx.home, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'trust-layer@trust-layer': true } }) + '\n');
   const managed = join(fx.dir, 'managed-settings.json');
-  writeFileSync(managed, JSON.stringify({ enabledPlugins: { 'trust-no-agent@trust-no-agent': false } }) + '\n');
+  writeFileSync(managed, JSON.stringify({ enabledPlugins: { 'trust-layer@trust-layer': false } }) + '\n');
   const verdict = typeof claudePluginEnablement === 'function'
     ? withHome(fx.home, () => claudePluginEnablement(fx.dir, { managedFile: managed }))
     : null;
@@ -187,12 +187,12 @@ check('RV15a Codex normalized hook hashing matches a real currentHash vector',
   rmSync(fx.dir, { recursive: true, force: true });
 }
 {
-  const fx = baseFixture('tna-rv16-managed-force-', (dir) => {
+  const fx = baseFixture('trust-layer-rv16-managed-force-', (dir) => {
     mkdirSync(join(dir, '.claude'), { recursive: true });
-    writeFileSync(join(dir, '.claude', 'settings.local.json'), JSON.stringify({ enabledPlugins: { 'trust-no-agent@trust-no-agent': false } }) + '\n');
+    writeFileSync(join(dir, '.claude', 'settings.local.json'), JSON.stringify({ enabledPlugins: { 'trust-layer@trust-layer': false } }) + '\n');
   });
   const managed = join(fx.dir, 'managed-settings.json');
-  writeFileSync(managed, JSON.stringify({ enabledPlugins: { 'trust-no-agent@trust-no-agent': true } }) + '\n');
+  writeFileSync(managed, JSON.stringify({ enabledPlugins: { 'trust-layer@trust-layer': true } }) + '\n');
   const verdict = typeof claudePluginEnablement === 'function'
     ? withHome(fx.home, () => claudePluginEnablement(fx.dir, { managedFile: managed }))
     : null;
@@ -210,10 +210,10 @@ function trustProject(fx) {
 }
 function writeCodexProjectConfig(fx, enabled) {
   mkdirSync(join(fx.dir, '.codex'), { recursive: true });
-  writeFileSync(join(fx.dir, '.codex', 'config.toml'), `[plugins."trust-no-agent@trust-no-agent"]\nenabled = ${enabled ? 'true' : 'false'}\n`);
+  writeFileSync(join(fx.dir, '.codex', 'config.toml'), `[plugins."trust-layer@trust-layer"]\nenabled = ${enabled ? 'true' : 'false'}\n`);
 }
 {
-  const fx = baseFixture('tna-rv17-project-disable-', (dir, home) => installCodexFixture(home));
+  const fx = baseFixture('trust-layer-rv17-project-disable-', (dir, home) => installCodexFixture(home));
   trustProject(fx);
   writeCodexProjectConfig(fx, false);
   const floor = codexRows(fx).find((row) => row.key === 'floor');
@@ -222,7 +222,7 @@ function writeCodexProjectConfig(fx, enabled) {
   rmSync(fx.dir, { recursive: true, force: true });
 }
 {
-  const fx = baseFixture('tna-rv17-project-enable-', (dir, home) => installCodexFixture(home, { pluginEnabled: false }));
+  const fx = baseFixture('trust-layer-rv17-project-enable-', (dir, home) => installCodexFixture(home, { pluginEnabled: false }));
   trustProject(fx);
   writeCodexProjectConfig(fx, true);
   const floor = codexRows(fx).find((row) => row.key === 'floor');
@@ -231,7 +231,7 @@ function writeCodexProjectConfig(fx, enabled) {
   rmSync(fx.dir, { recursive: true, force: true });
 }
 {
-  const fx = baseFixture('tna-rv17-untrusted-', (dir, home) => installCodexFixture(home));
+  const fx = baseFixture('trust-layer-rv17-untrusted-', (dir, home) => installCodexFixture(home));
   writeCodexProjectConfig(fx, false);
   const floor = codexRows(fx).find((row) => row.key === 'floor');
   check('RV17c an untrusted project config cannot override user-level enablement',
@@ -240,7 +240,7 @@ function writeCodexProjectConfig(fx, enabled) {
 }
 
 {
-  const fx = baseFixture('tna-rv17-feature-gate-', (dir, home) => installCodexFixture(home, { pluginEnabled: false }));
+  const fx = baseFixture('trust-layer-rv17-feature-gate-', (dir, home) => installCodexFixture(home, { pluginEnabled: false }));
   const userConfig = join(fx.home, '.codex', 'config.toml');
   writeFileSync(userConfig, readFileSync(userConfig, 'utf8').replace('hooks = true', 'hooks = false'));
   trustProject(fx);
@@ -254,7 +254,7 @@ function writeCodexProjectConfig(fx, enabled) {
 // ---- RV18. Explicit harness-level disablement is a visible choice, not an installation defect ----
 for (const harness of ['claude', 'codex']) {
   const installFixture = harness === 'claude' ? installClaudeFixture : installCodexFixture;
-  const fx = baseFixture(`tna-rv18-${harness}-disabled-`, (dir, home) => installFixture(home, { pluginEnabled: false }));
+  const fx = baseFixture(`trust-layer-rv18-${harness}-disabled-`, (dir, home) => installFixture(home, { pluginEnabled: false }));
   const floor = withHome(fx.home, () => inspectLayerReadiness({ cwd: fx.dir, harness })).find((row) => row.key === 'floor');
   check(`RV18 ${harness} explicit enabled=false is classified declined, not missing`,
     floor?.state === 'declined' && /disabled/i.test(floor?.reason ?? ''), JSON.stringify(floor));

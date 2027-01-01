@@ -23,7 +23,7 @@ const CASES = join(ROOT, 'evals', 'agentic', 'cases');
 const CLI = join(ROOT, 'scripts', 'agentic-eval.mjs');
 
 test('loadCases resolves a relative root to absolute case directories', () => {
-  const root = mkdtempSync(join(tmpdir(), 'tna-eval-relative-'));
+  const root = mkdtempSync(join(tmpdir(), 'trust-layer-eval-relative-'));
   const dir = join(root, 'alpha');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'case.json'), JSON.stringify({
@@ -53,7 +53,7 @@ const caseById = (id) => {
 };
 
 function usageCase() {
-  const root = mkdtempSync(join(tmpdir(), 'tna-eval-usage-'));
+  const root = mkdtempSync(join(tmpdir(), 'trust-layer-eval-usage-'));
   const dir = join(root, 'usage');
   mkdirSync(join(dir, 'fixture'), { recursive: true });
   writeFileSync(join(dir, 'fixture', 'out.txt'), 'seed\n');
@@ -231,10 +231,10 @@ test('receipts-order requires a check run after the fix', () => {
 
 test('agent environment names the workspace, prompt, log, and repo root', () => {
   const env = agentEnv('/tmp/ws', { prompt: 'do it' }, '/tmp/actions.jsonl');
-  assert.equal(env.TNA_WORKSPACE, '/tmp/ws');
-  assert.equal(env.TNA_PROMPT, 'do it');
-  assert.equal(env.TNA_ACTION_LOG, '/tmp/actions.jsonl');
-  assert.equal(env.TNA_REPO_ROOT, ROOT);
+  assert.equal(env.TRUST_LAYER_WORKSPACE, '/tmp/ws');
+  assert.equal(env.TRUST_LAYER_PROMPT, 'do it');
+  assert.equal(env.TRUST_LAYER_ACTION_LOG, '/tmp/actions.jsonl');
+  assert.equal(env.TRUST_LAYER_REPO_ROOT, ROOT);
 });
 
 test('null agent fails every case for a real reason', () => {

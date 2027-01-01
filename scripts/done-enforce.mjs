@@ -13,15 +13,15 @@
  * model that still claims without evidence after two corrections is logged,
  * not looped forever.
  */
-export const CORRECTION_KEY = 'tna-donegate';
+export const CORRECTION_KEY = 'trust-layer-donegate';
 
 export const CORRECTION_PROMPT =
-  'TNA done-gate: giliran sebelumnya menyatakan pekerjaan selesai TANPA tool verifikasi ' +
+  'Trust Layer done-gate: giliran sebelumnya menyatakan pekerjaan selesai TANPA tool verifikasi ' +
   'dalam giliran yang sama. Jalankan perintah verifikasi yang sesuai sekarang, baca outputnya, ' +
   'lalu perbaiki klaim selesai itu berdasarkan bukti. Jangan mengulang klaim tanpa bukti.';
 
 export const LEDGER_CORRECTION_PROMPT =
-  'TNA ledger gate: giliran ini mengubah file/menyelesaikan unit tetapi progress.txt belum ' +
+  'Trust Layer ledger gate: giliran ini mengubah file/menyelesaikan unit tetapi progress.txt belum ' +
   'diperbarui. Tambahkan entri Ringkasan Sesi + Self-Review 4 dimensi ke progress.txt SEBELUM ' +
   'menyatakan selesai. Jangan mengulang klaim sebelum ledger ditulis.';
 

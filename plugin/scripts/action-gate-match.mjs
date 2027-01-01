@@ -97,15 +97,15 @@ function gitDestructiveAt(words) {
 }
 
 /**
- * TNA installer entrypoints that write shared user-level state (spec §4).
+ * Trust Layer installer entrypoints that write shared user-level state (spec §4).
  * The install/refresh/undo/chat-install modes and `--prune-owner … --apply`
- * all write `~/.tna`, the shared skill dirs, or harness configs; the audit,
+ * all write `~/.trust-layer`, the shared skill dirs, or harness configs; the audit,
  * dry-run prune, attest, and map-only modes do not. Unknown flags fail
  * CLOSED here on purpose: a future write mode must not sail through because
  * the gate did not know its name yet — the cost is a false positive on a
  * future read-only flag, which evidence opens the same way as today.
  */
-function tnaInstallerAt(prog, words, start) {
+function trustLayerInstallerAt(prog, words, start) {
   if (prog !== 'node' && prog !== 'nodejs') return false;
   const rest = words.slice(start + 1);
   const scriptIdx = rest.findIndex((w) => {
@@ -247,7 +247,7 @@ function matchAtExecution(command, depth = 0, cwd = '', only = null) {
     }
     // Installer entrypoints that write shared user-level state, and
     // copy/move/rsync destinations inside a shared root (spec §4).
-    if (tnaInstallerAt(prog, words, i) && acceptable('tna installer')) return 'tna installer';
+    if (trustLayerInstallerAt(prog, words, i) && acceptable('trust-layer installer')) return 'trust-layer installer';
     if (copyMoveSharedDestAt(prog, words, i, dir) && acceptable('shared-root write')) return 'shared-root write';
     if (shellWriteTargetAt(prog, words, i, segment, dir) && acceptable('shared-root write')) return 'shared-root write';
     if (INTERPRETERS.has(prog)) {

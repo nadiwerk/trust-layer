@@ -43,7 +43,7 @@ import {
   devinConfigFile,
   agyConfigFile,
   geminiConfigFile,
-  tnaRuntimeDir,
+  trustLayerRuntimeDir,
   planDevinConfig,
   planAgyConfig,
   planGeminiConfig,
@@ -59,7 +59,7 @@ export {
   devinConfigFile,
   agyConfigFile,
   geminiConfigFile,
-  tnaRuntimeDir,
+  trustLayerRuntimeDir,
   planDevinConfig,
   planAgyConfig,
   planGeminiConfig,
@@ -155,7 +155,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // The packaged plugin-cache layout is NOT the source-checkout layout: the
 // cache root carries flat runtime skills (skills/<skill>/SKILL.md) and no
 // top-level veto-hooks — the complete install payload sits nested at
-// .agents/skills/setup-tna (and byte-identical mirrors). Measured on the
+// .agents/skills/setup-trust-layer (and byte-identical mirrors). Measured on the
 // v1.1.1 devin plugin cache (ed26de6): the visible root entrypoint hard-failed
 // with misleading "missing required source" errors for bytes that were present
 // in the nested payload, never named the canonical entrypoint, and doctor run
@@ -188,7 +188,7 @@ function hasFlatRuntimeSkillsShape(root) {
 /**
  * @returns {{kind: 'self'} | {kind: 'nested', nested: string} | {kind: 'incomplete'} | {kind: 'unresolved'}}
  *   self       — root carries the canonical payload shape (source checkout, or
- *                the nested setup-tna payload itself);
+ *                the nested setup-trust-layer payload itself);
  *   nested     — root is a packaged-layout root and a shape-complete nested
  *                payload exists at the returned absolute path;
  *   incomplete — root carries the flat runtime shape of a packaged cache but
@@ -238,15 +238,15 @@ function canonicalSkillNames() {
 // runtime dependency joins these consumers, it joins this list — a missing
 // file makes the gate fail-open on every installed harness, silently.
 // Pinned by onboarding-layers AC6o.
-const GATE_RUNTIME = ['gate-hook', 'gate-floor', 'gate-prompt', 'gate-fastpath', 'gate-veto', 'runtime-doors', 'transcript-evidence', 'gate-meter', 'hook-composition', 'done-gate', 'done-gate-devin', 'done-gate-antigravity', 'reinject', 'overlay-registry', 'floor-composer', 'tna-gate', 'test-runners', 'onboarding', 'onboarding-harness', 'onboarding-stamp', 'ownership-registry', 'byte-verification', 'live-host-proof', 'plugin-readiness', 'codex-readiness', 'codex-hook-trust', 'opencode-wiring', 'upgrade-migration', 'receipt-enforcement', 'receipt-contract', 'evidence-binding', 'action-gate', 'action-gate-taxonomy', 'action-gate-shell', 'action-gate-write', 'action-gate-match', 'action-gate-indirect', 'settlement', 'settlement-cli', 't4-matrix', 'work-board', 'ledger-append', 'denial-template', 'mandatory-gate', 'orchestrator-brief', 'orchestrator-brief-core', 'orchestrator-brief-plan', 'orchestrator-brief-verdict', 'roast-first', 'output-trim', 'output-trim-core', 'output-trim-runtime', 'record-receipt', 'record-test-evidence', 'automation-auth', 'automation-lint', 'autonomy-ladder', 'goals', 'doctor', 'doctor-trust-layer', 'trust-layer-integrity', 'trust-layer-hooks', 'doctor-report', 'doctor-structure-checks', 'doctor-ledger-checks', 'doctor-runtime-checks', 'doctor-readiness', 'doctor-checks', 'harness-readiness-matrix', 'known-failures', 'corrective-tier', 'ledger-audit', 'resume-brief'];
+const GATE_RUNTIME = ['gate-hook', 'gate-floor', 'gate-prompt', 'gate-fastpath', 'gate-veto', 'runtime-doors', 'transcript-evidence', 'gate-meter', 'hook-composition', 'done-gate', 'done-gate-devin', 'done-gate-antigravity', 'reinject', 'overlay-registry', 'floor-composer', 'trust-layer-gate', 'test-runners', 'onboarding', 'onboarding-harness', 'onboarding-stamp', 'ownership-registry', 'byte-verification', 'live-host-proof', 'plugin-readiness', 'codex-readiness', 'codex-hook-trust', 'opencode-wiring', 'upgrade-migration', 'receipt-enforcement', 'receipt-contract', 'evidence-binding', 'action-gate', 'action-gate-taxonomy', 'action-gate-shell', 'action-gate-write', 'action-gate-match', 'action-gate-indirect', 'settlement', 'settlement-cli', 't4-matrix', 'work-board', 'ledger-append', 'denial-template', 'mandatory-gate', 'orchestrator-brief', 'orchestrator-brief-core', 'orchestrator-brief-plan', 'orchestrator-brief-verdict', 'roast-first', 'output-trim', 'output-trim-core', 'output-trim-runtime', 'record-receipt', 'record-test-evidence', 'automation-auth', 'automation-lint', 'autonomy-ladder', 'goals', 'doctor', 'doctor-trust-layer', 'trust-layer-integrity', 'trust-layer-hooks', 'doctor-report', 'doctor-structure-checks', 'doctor-ledger-checks', 'doctor-runtime-checks', 'doctor-readiness', 'doctor-checks', 'harness-readiness-matrix', 'known-failures', 'corrective-tier', 'ledger-audit', 'resume-brief'];
 
-function tnaAdapterPairs(harness) {
-  const tna = tnaRuntimeDir();
-  const pairs = [{ src: join(ROOT, 'veto-hooks', harness, 'hook.mjs'), dest: join(tna, 'veto-hooks', harness, 'hook.mjs'), label: `${harness} adapter` }];
+function trustLayerAdapterPairs(harness) {
+  const trustLayer = trustLayerRuntimeDir();
+  const pairs = [{ src: join(ROOT, 'veto-hooks', harness, 'hook.mjs'), dest: join(trustLayer, 'veto-hooks', harness, 'hook.mjs'), label: `${harness} adapter` }];
   for (const f of GATE_RUNTIME) {
-    pairs.push({ src: join(ROOT, 'plugin', 'scripts', `${f}.mjs`), dest: join(tna, 'plugin', 'scripts', `${f}.mjs`), label: `gate runtime (${f})` });
+    pairs.push({ src: join(ROOT, 'plugin', 'scripts', `${f}.mjs`), dest: join(trustLayer, 'plugin', 'scripts', `${f}.mjs`), label: `gate runtime (${f})` });
   }
-  pairs.push({ src: join(ROOT, 'scripts', 'reinject.mjs'), dest: join(tna, 'scripts', 'reinject.mjs'), label: 'gate runtime (scripts/reinject)' });
+  pairs.push({ src: join(ROOT, 'scripts', 'reinject.mjs'), dest: join(trustLayer, 'scripts', 'reinject.mjs'), label: 'gate runtime (scripts/reinject)' });
   return pairs;
 }
 
@@ -254,7 +254,7 @@ function tnaAdapterPairs(harness) {
  * The adapters each harness needs, as [sourceInRepo, targetRelativeTo] pairs.
  *
  * WHY A TABLE (origin 2026-10-25): the install path used to copy ONE adapter
- * (tna-veto) while the framework had grown a second one (tna-discipline: floor +
+ * (trust-layer-veto) while the framework had grown a second one (trust-layer-discipline: floor +
  * mandatory-gate + done-gate). A fresh install therefore shipped one of four
  * layers while the receipt said the hooks were on — the exact "looks installed,
  * is a quarter enforced" failure the full-function matrix exists to catch.
@@ -270,9 +270,9 @@ export function adaptersFor(harness, cwd, { createFallback = true } = {}) {
   const home = homedir();
   if (harness === 'omp') {
     return [
-      { src: join(ROOT, 'veto-hooks', 'omp', 'tna-veto.ts'), dest: join(home, '.omp', 'agent', 'hooks', 'pre', 'tna-veto.ts'), label: 'omp veto' },
-      { src: join(ROOT, 'veto-hooks', 'omp', 'tna-discipline.ts'), dest: join(home, '.omp', 'agent', 'hooks', 'pre', 'tna-discipline.ts'), label: 'omp discipline (floor + mandatory + done)' },
-      { src: join(ROOT, 'veto-hooks', 'omp', 'tna-receipts-gate.ts'), dest: join(home, '.omp', 'agent', 'extensions', 'tna-receipts-gate.ts'), label: 'omp stop-gate' },
+      { src: join(ROOT, 'veto-hooks', 'omp', 'trust-layer-veto.ts'), dest: join(home, '.omp', 'agent', 'hooks', 'pre', 'trust-layer-veto.ts'), label: 'omp veto' },
+      { src: join(ROOT, 'veto-hooks', 'omp', 'trust-layer-discipline.ts'), dest: join(home, '.omp', 'agent', 'hooks', 'pre', 'trust-layer-discipline.ts'), label: 'omp discipline (floor + mandatory + done)' },
+      { src: join(ROOT, 'veto-hooks', 'omp', 'trust-layer-receipts-gate.ts'), dest: join(home, '.omp', 'agent', 'extensions', 'trust-layer-receipts-gate.ts'), label: 'omp stop-gate' },
     ];
   }
   if (harness === 'pi') {
@@ -282,13 +282,13 @@ export function adaptersFor(harness, cwd, { createFallback = true } = {}) {
     const homeExt = join(home, '.pi', 'agent', 'extensions');
     if (existsSync(homeExt)) {
       return [
-        { src: join(ROOT, 'veto-hooks', 'pi', 'tna-veto.ts'), dest: join(homeExt, 'tna-veto.ts'), label: 'pi veto (user-wide)' },
-        { src: join(ROOT, 'veto-hooks', 'pi', 'tna-discipline.ts'), dest: join(homeExt, 'tna-discipline.ts'), label: 'pi discipline (user-wide)' },
+        { src: join(ROOT, 'veto-hooks', 'pi', 'trust-layer-veto.ts'), dest: join(homeExt, 'trust-layer-veto.ts'), label: 'pi veto (user-wide)' },
+        { src: join(ROOT, 'veto-hooks', 'pi', 'trust-layer-discipline.ts'), dest: join(homeExt, 'trust-layer-discipline.ts'), label: 'pi discipline (user-wide)' },
       ];
     }
     return [
-      { src: join(ROOT, 'veto-hooks', 'pi', 'tna-veto.ts'), dest: join(cwd, '.pi', 'extensions', 'tna-veto.ts'), label: 'pi veto' },
-      { src: join(ROOT, 'veto-hooks', 'pi', 'tna-discipline.ts'), dest: join(cwd, '.pi', 'extensions', 'tna-discipline.ts'), label: 'pi discipline (floor + mandatory + done)' },
+      { src: join(ROOT, 'veto-hooks', 'pi', 'trust-layer-veto.ts'), dest: join(cwd, '.pi', 'extensions', 'trust-layer-veto.ts'), label: 'pi veto' },
+      { src: join(ROOT, 'veto-hooks', 'pi', 'trust-layer-discipline.ts'), dest: join(cwd, '.pi', 'extensions', 'trust-layer-discipline.ts'), label: 'pi discipline (floor + mandatory + done)' },
     ];
   }
   if (harness === 'dsh') {
@@ -297,13 +297,13 @@ export function adaptersFor(harness, cwd, { createFallback = true } = {}) {
     const profiles = dshProfileDirs(cwd, { createFallback });
     const out = [];
     for (const dir of profiles) {
-      out.push({ src: join(ROOT, 'veto-hooks', 'dsh', 'tna-veto.mjs'), dest: join(dir, 'plugins', 'tna-veto.mjs'), label: `dsh veto (${basename(dir)})` });
-      out.push({ src: join(ROOT, 'veto-hooks', 'dsh', 'tna-discipline.mjs'), dest: join(dir, 'plugins', 'tna-discipline.mjs'), label: `dsh discipline (${basename(dir)})` });
+      out.push({ src: join(ROOT, 'veto-hooks', 'dsh', 'trust-layer-veto.mjs'), dest: join(dir, 'plugins', 'trust-layer-veto.mjs'), label: `dsh veto (${basename(dir)})` });
+      out.push({ src: join(ROOT, 'veto-hooks', 'dsh', 'trust-layer-discipline.mjs'), dest: join(dir, 'plugins', 'trust-layer-discipline.mjs'), label: `dsh discipline (${basename(dir)})` });
     }
     return out;
   }
   if (USER_LEVEL_HARNESSES.has(harness)) {
-    return tnaAdapterPairs(harness);
+    return trustLayerAdapterPairs(harness);
   }
   return [];
 }
@@ -319,7 +319,7 @@ export function adaptersFor(harness, cwd, { createFallback = true } = {}) {
  *                     `.agents/skills` sources).
  *
  * WHY THIS TABLE EXISTS (origin 2026-10-25): onboarding copied ZERO skills, so
- * "one command installs TNA" was true for the hooks only — the floor quotes
+ * "one command installs Trust Layer" was true for the hooks only — the floor quotes
  * MANDATORY skills that were never installed. Quoting a skill nobody installed
  * is the inert half-install the full-function matrix exists to catch.
  */
@@ -372,7 +372,7 @@ function skillsNoteFor(harness) {
  * its referenced files absent).
  *
  * Origin 2026-10-25 (dsh fix-list #10, measured): when the CLI runs from the
- * setup-tna SKILL PAYLOAD (`~/.dsh/skills/setup-tna/`), `ROOT` is that skill
+ * setup-trust-layer SKILL PAYLOAD (`~/.dsh/skills/setup-trust-layer/`), `ROOT` is that skill
  * folder — it carries `veto-hooks/` but no `skills/`. `installSkills` found no
  * source and returned `{copied: [], skipped: []}`, so the install reported
  * success having copied ZERO skills. A silent no-op is the worst possible
@@ -458,21 +458,21 @@ function installSkills(dir, { onlyMissing = true, tx = null, refresh = false, ad
     }
   }
   // Packaged self-resolution (v1.1.3 T01, upstream P0): the payload cannot
-  // carry a recursive copy of itself at skills/meta/setup-tna, so category
+  // carry a recursive copy of itself at skills/meta/setup-trust-layer, so category
   // enumeration never sees the installer's own skill — in every deployed
   // layout (packaged nested payload, flat cache copy, installed adopter copy
-  // used as the installer source) setup-tna was silently absent from install
+  // used as the installer source) setup-trust-layer was silently absent from install
   // AND refresh accounting. Yet the payload root IS byte-identical to
-  // skills/meta/setup-tna in the source tree (measured: diff -rq empty), so
+  // skills/meta/setup-trust-layer in the source tree (measured: diff -rq empty), so
   // the canonical self payload is always present — resolve it explicitly.
   // Exactly-once: self-resolution only fires when enumeration did not yield
-  // setup-tna. Safe against self-overwrite: when the destination IS the
+  // setup-trust-layer. Safe against self-overwrite: when the destination IS the
   // running payload, installed == shipped trivially, so the destructive
   // refresh branch is unreachable and the copy heals/reports in place.
-  if (!enumerated.has('setup-tna')) {
-    const selfRoot = setupTnaSelfPayload();
+  if (!enumerated.has('setup-trust-layer')) {
+    const selfRoot = setupTrustLayerSelfPayload();
     if (selfRoot) {
-      installOne('setup-tna', selfRoot);
+      installOne('setup-trust-layer', selfRoot);
     } else {
       results.selfPayloadUnaccounted = ROOT;
     }
@@ -480,28 +480,28 @@ function installSkills(dir, { onlyMissing = true, tx = null, refresh = false, ad
   return results;
 }
 
-/** ROOT is the canonical setup-tna self payload when it carries the skill
- * markers itself — SKILL.md naming setup-tna, VERSION, and the installer.
- * Deployed payloads are byte-identical to skills/meta/setup-tna (measured);
+/** ROOT is the canonical setup-trust-layer self payload when it carries the skill
+ * markers itself — SKILL.md naming setup-trust-layer, VERSION, and the installer.
+ * Deployed payloads are byte-identical to skills/meta/setup-trust-layer (measured);
  * a source-checkout root has none of these markers, so detection never fires
  * where category enumeration already covers the skill. Returns null when the
  * markers are absent OR INCOMPLETE — a partial payload is damage, not layout. */
-function setupTnaSelfPayload() {
+function setupTrustLayerSelfPayload() {
   const skillMd = join(ROOT, 'SKILL.md');
   const version = join(ROOT, 'VERSION');
   const installer = join(ROOT, 'scripts', 'onboarding.mjs');
   if (!existsSync(skillMd) || !existsSync(version) || !existsSync(installer)) return null;
   try {
-    if (readFileSync(skillMd, 'utf8').slice(0, 2000).includes('setup-tna')) return ROOT;
+    if (readFileSync(skillMd, 'utf8').slice(0, 2000).includes('setup-trust-layer')) return ROOT;
   } catch { /* an unreadable SKILL.md is not a valid self payload */ }
   return null;
 }
 
 /** True when the payload carries some but not all self markers — distinguishable
  * damage from a source checkout, which carries none of them at all. */
-function setupTnaSelfPayloadDamaged() {
+function setupTrustLayerSelfPayloadDamaged() {
   const present = [join(ROOT, 'SKILL.md'), join(ROOT, 'VERSION'), join(ROOT, 'scripts', 'onboarding.mjs')].map((p) => existsSync(p));
-  return present.some(Boolean) && !setupTnaSelfPayload();
+  return present.some(Boolean) && !setupTrustLayerSelfPayload();
 }
 
 /** OpenCode veto-plugin install/migration, shared by the first-install and
@@ -511,7 +511,7 @@ function setupTnaSelfPayloadDamaged() {
  * requires the opencode family. Returns the migration record for ownership
  * registration, or null when nothing canonical was verified or written. */
 function installVetoPlugin({ cwd, refresh, tx, allowCreate }) {
-  const destination = join(cwd, '.opencode', 'plugins', 'tna-gate');
+  const destination = join(cwd, '.opencode', 'plugins', 'trust-layer-gate');
   if (!existsSync(destination) && !allowCreate) return { migration: null, copied: false };
   // P1-1 (2026-12-22): older installs copied the veto plugin into the GLOBAL
   // OpenCode auto-discovery dirs. OpenCode loads user AND project dirs, so the
@@ -536,8 +536,8 @@ function installVetoPlugin({ cwd, refresh, tx, allowCreate }) {
   // loads. The shim is installer-owned like the tree: overwrite only when
   // absent or byte-identical-or-ours; never clobber a foreign edit silently.
   if (plan.action === 'copy' || plan.action === 'refresh') {
-    const shimSrc = join(ROOT, '.opencode', 'plugins', 'tna-gate.js');
-    const shimDst = join(cwd, '.opencode', 'plugins', 'tna-gate.js');
+    const shimSrc = join(ROOT, '.opencode', 'plugins', 'trust-layer-gate.js');
+    const shimDst = join(cwd, '.opencode', 'plugins', 'trust-layer-gate.js');
     if (existsSync(shimSrc)) {
       const srcBytes = readFileSync(shimSrc);
       if (!existsSync(shimDst) || !readFileSync(shimDst).equals(srcBytes)) {
@@ -558,15 +558,15 @@ export function migrateLegacyOpenCodeGlobalPlugins({ date = new Date().toISOStri
   const looksOurs = (target, isDir) => {
     try {
       if (isDir) {
-        return ['index.js', 'tna-gate.mjs'].some((rel) => {
+        return ['index.js', 'trust-layer-gate.mjs'].some((rel) => {
           const f = join(target, rel);
           if (!existsSync(f)) return false;
           const text = readFileSync(f, 'utf8').slice(0, 4096);
-          return text.includes('tna-gate') && text.includes('trust-no-agent');
+          return text.includes('trust-layer-gate') && text.includes('trust-layer');
         });
       }
       const text = readFileSync(target, 'utf8').slice(0, 8192);
-      return text.includes('tna-gate') && text.includes('trust-no-agent');
+      return text.includes('trust-layer-gate') && text.includes('trust-layer');
     } catch { return false; }
   };
   for (const base of [join(home, '.config', 'opencode'), join(home, '.opencode')]) {
@@ -575,11 +575,11 @@ export function migrateLegacyOpenCodeGlobalPlugins({ date = new Date().toISOStri
       if (!existsSync(dir)) continue;
       let entries = [];
       try { entries = readdirSync(dir, { withFileTypes: true }); } catch { continue; }
-      const candidates = entries.filter((e) => (e.name === 'tna-gate' && e.isDirectory()) || (/^tna-gate\.(js|ts)$/.test(e.name) && e.isFile()));
+      const candidates = entries.filter((e) => (e.name === 'trust-layer-gate' && e.isDirectory()) || (/^trust-layer-gate\.(js|ts)$/.test(e.name) && e.isFile()));
       for (const entry of candidates) {
         const src = join(dir, entry.name);
         if (!looksOurs(src, entry.isDirectory())) continue;
-        const backupRoot = join(base, `plugins-tna-backup-${date}`);
+        const backupRoot = join(base, `plugins-trust-layer-backup-${date}`);
         mkdirInstall(null, backupRoot);
         let dst = join(backupRoot, entry.name);
         for (let i = 2; existsSync(dst); i++) dst = join(backupRoot, `${entry.name}-${i}`);
@@ -594,10 +594,10 @@ export function migrateLegacyOpenCodeGlobalPlugins({ date = new Date().toISOStri
 
 /**
  * Prune stale version dirs from the Claude plugin cache and Devin's
- * plugins_cache for trust-no-agent (P1-1 2026-12-22). Both CLIs keep every
+ * plugins_cache for trust-layer (P1-1 2026-12-22). Both CLIs keep every
  * version directory they ever installed; only the recorded/active one is
  * loaded. Claude: keep whatever installed_plugins.json references. Devin:
- * keep the newest semver dir, remove the older trust-no-agent caches.
+ * keep the newest semver dir, remove the older trust-layer caches.
  */
 export function pruneStalePluginCaches({ home = homedir() } = {}) {
   try {
@@ -606,14 +606,14 @@ export function pruneStalePluginCaches({ home = homedir() } = {}) {
     try {
       const reg = JSON.parse(readFileSync(join(home, '.claude', 'plugins', 'installed_plugins.json'), 'utf8'));
       for (const [key, entries] of Object.entries(reg?.plugins ?? {})) {
-        if (!key.startsWith('trust-no-agent@')) continue;
+        if (!key.startsWith('trust-layer@')) continue;
         for (const e of Array.isArray(entries) ? entries : []) if (e?.installPath) active.add(resolve(String(e.installPath)));
       }
     } catch { /* no registry — nothing to compare */ }
     if (existsSync(cacheRoot) && active.size > 0) {
       for (const mkt of readdirSync(cacheRoot, { withFileTypes: true })) {
         if (!mkt.isDirectory()) continue;
-        const pluginDir = join(cacheRoot, mkt.name, 'trust-no-agent');
+        const pluginDir = join(cacheRoot, mkt.name, 'trust-layer');
         if (!existsSync(pluginDir)) continue;
         for (const ver of readdirSync(pluginDir, { withFileTypes: true })) {
           if (!ver.isDirectory()) continue;
@@ -638,7 +638,7 @@ export function pruneStalePluginCaches({ home = homedir() } = {}) {
       return '0.0.0';
     };
     for (const plugin of readdirSync(cacheRoot, { withFileTypes: true })) {
-      if (!plugin.isDirectory() || !plugin.name.toLowerCase().includes('trust-no-agent')) continue;
+      if (!plugin.isDirectory() || !plugin.name.toLowerCase().includes('trust-layer')) continue;
       const pluginDir = join(cacheRoot, plugin.name);
       const versions = readdirSync(pluginDir, { withFileTypes: true }).filter((e) => e.isDirectory())
         .map((e) => { const dir = join(pluginDir, e.name); return { dir, version: versionOf(dir) }; });
@@ -847,7 +847,7 @@ function registerSharedOwnership({ cwd, families, components, layers, tx }) {
  */
 // ---- Factory droid adapter install (v1.1.4 T-B)
 // Unlike claude/codex — whose plugins adopters install themselves from a
-// published marketplace — no public droid marketplace carries trust-no-agent,
+// published marketplace — no public droid marketplace carries trust-layer,
 // so the installer drives the machine's own `droid plugin` CLI: synthesize a
 // local marketplace whose payload is a byte copy of the canonical plugin tree,
 // then uninstall/remove/add/install in a fixed order. The fixed order is
@@ -858,7 +858,7 @@ function registerSharedOwnership({ cwd, families, components, layers, tx }) {
 // the marketplace root are rejected — the payload copy is unavoidable).
 // The canonical plugin tree resolution must see every installer position
 // adopters actually run from. In the packaged layout the nested payload at
-// <cache>/.agents/skills/setup-tna carries only its own scripts — the
+// <cache>/.agents/skills/setup-trust-layer carries only its own scripts — the
 // COMPLETE plugin tree (manifests, hooks, skills) is the cache root itself,
 // three levels up (measured 2026-12-15: canonicalPluginRoot(ROOT) null there,
 // so claude/codex verification moments were never recorded while opencode's
@@ -917,7 +917,7 @@ function installDroidPlugin({ cwd, version }) {
   }
   result.attempted = true;
   const home = homedir();
-  const mktRoot = join(home, '.tna', 'marketplaces', 'trust-no-agent');
+  const mktRoot = join(home, '.trust-layer', 'marketplaces', 'trust-layer');
   const payloadDest = join(mktRoot, 'payload');
   // Re-synthesize from scratch: the payload copy must equal the canonical
   // bytes exactly, and a stale tree patched in place is unverifiable drift.
@@ -925,9 +925,9 @@ function installDroidPlugin({ cwd, version }) {
   mkdirSync(join(mktRoot, '.claude-plugin'), { recursive: true });
   cpSync(canonical, payloadDest, { recursive: true });
   writeFileSync(join(mktRoot, '.claude-plugin', 'marketplace.json'), JSON.stringify({
-    name: 'trust-no-agent',
-    owner: { name: 'trust-no-agent installer' },
-    plugins: [{ name: 'trust-no-agent', source: './payload', description: 'trust-no-agent discipline enforcement — installed by the TNA onboarding machinery' }],
+    name: 'trust-layer',
+    owner: { name: 'trust-layer installer' },
+    plugins: [{ name: 'trust-layer', source: './payload', description: 'trust-layer discipline enforcement — installed by the Trust Layer onboarding machinery' }],
   }, null, 2) + '\n');
   // The droid hooks manifest must be the payload's hooks.json — droid rejects
   // the claude-shape wrapper. The plugin payload ships the variant beside it;
@@ -938,10 +938,10 @@ function installDroidPlugin({ cwd, version }) {
     return result;
   }
   cpSync(droidManifest, join(payloadDest, 'hooks', 'hooks.json'));
-  const pluginId = 'trust-no-agent@trust-no-agent';
+  const pluginId = 'trust-layer@trust-layer';
   // Fixed-order deterministic sequence — every step tolerates absence.
   if (droidInstallEntries().length) runDroidCli(['plugin', 'uninstall', pluginId, '-s', 'user']);
-  runDroidCli(['plugin', 'marketplace', 'remove', 'trust-no-agent']);
+  runDroidCli(['plugin', 'marketplace', 'remove', 'trust-layer']);
   let add = runDroidCli(['plugin', 'marketplace', 'add', mktRoot]);
   if (add.code !== 0 && /already exists/i.test(add.out)) {
     // Measured on the real binary 2026-12-24: a leftover
@@ -951,14 +951,14 @@ function installDroidPlugin({ cwd, version }) {
     // authority; a file the list does not know is residue, so delete it and
     // retry once instead of leaving the adopter with a partial install.
     const listed = runDroidCli(['plugin', 'marketplace', 'list']);
-    const stillRegistered = listed.code === 0 && listed.out.split('\n').some((l) => l.trim() === 'trust-no-agent');
+    const stillRegistered = listed.code === 0 && listed.out.split('\n').some((l) => l.trim() === 'trust-layer');
     if (!stillRegistered) {
       const dir = join(home, '.factory', 'plugins', 'known_marketplaces');
       let names = [];
       try { names = readdirSync(dir); } catch { names = []; }
       let dropped = 0;
       for (const name of names) {
-        if (!name.startsWith('trust-no-agent-') || !name.endsWith('.json')) continue;
+        if (!name.startsWith('trust-layer-') || !name.endsWith('.json')) continue;
         try { rmSync(join(dir, name), { force: true }); dropped++; } catch { /* best effort */ }
       }
       if (dropped) {
@@ -979,7 +979,7 @@ function installDroidPlugin({ cwd, version }) {
   const entries = droidInstallEntries();
   const entry = entries.find((e) => e?.entry?.installPath);
   if (!entry) {
-    result.reason = 'install reported success but no trust-no-agent registration with an installPath exists — the registration contract drifted';
+    result.reason = 'install reported success but no trust-layer registration with an installPath exists — the registration contract drifted';
     return result;
   }
   result.installed = true;
@@ -1008,11 +1008,11 @@ function installDroidPlugin({ cwd, version }) {
 //     replaced pointlessly. The dance only fires on stale or absent bytes.
 //   - DOWNGRADE GUARD: an installed version semver-newer than canonical is
 //     never replaced by older bytes — the marketplace update channel wins.
-// The local marketplace carries the distinct name trust-no-agent-local
-// (owner-visible Ruling): the public `trust-no-agent` marketplace registration
+// The local marketplace carries the distinct name trust-layer-local
+// (owner-visible Ruling): the public `trust-layer` marketplace registration
 // is the adopter's own config and is never removed — only plugin installations
 // are converged, and the single-installation invariant (exactly one enabled
-// trust-no-agent@*) is enforced because two enabled registrations fire every
+// trust-layer@*) is enforced because two enabled registrations fire every
 // hook twice.
 function claudeBinary() {
   const r = spawnSync('claude', ['--version'], { encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'] });
@@ -1030,7 +1030,7 @@ function claudeRegistryEntries() {
   try { parsed = JSON.parse(readFileSync(registryFile, 'utf8')); } catch { /* no registry */ }
   const entries = [];
   for (const [id, value] of Object.entries(parsed?.plugins ?? {})) {
-    if (!id.startsWith('trust-no-agent@')) continue;
+    if (!id.startsWith('trust-layer@')) continue;
     for (const entry of Array.isArray(value) ? value : []) entries.push({ id, ...entry });
   }
   return entries;
@@ -1102,7 +1102,7 @@ function installClaudePlugin({ cwd, version }) {
   }
   result.attempted = true;
   const home = homedir();
-  const mktRoot = join(home, '.tna', 'marketplaces', 'trust-no-agent-local');
+  const mktRoot = join(home, '.trust-layer', 'marketplaces', 'trust-layer-local');
   const payloadDest = join(mktRoot, 'payload');
   // Re-synthesize from scratch — a stale tree patched in place is unverifiable
   // drift. Verbatim copy: claude consumes the canonical hooks.json shape
@@ -1111,17 +1111,17 @@ function installClaudePlugin({ cwd, version }) {
   mkdirSync(join(mktRoot, '.claude-plugin'), { recursive: true });
   cpSync(canonical, payloadDest, { recursive: true });
   writeFileSync(join(mktRoot, '.claude-plugin', 'marketplace.json'), JSON.stringify({
-    name: 'trust-no-agent-local',
-    owner: { name: 'trust-no-agent installer' },
-    plugins: [{ name: 'trust-no-agent', source: './payload', description: 'trust-no-agent discipline enforcement — installed by the TNA onboarding machinery' }],
+    name: 'trust-layer-local',
+    owner: { name: 'trust-layer installer' },
+    plugins: [{ name: 'trust-layer', source: './payload', description: 'trust-layer discipline enforcement — installed by the Trust Layer onboarding machinery' }],
   }, null, 2) + '\n');
-  const pluginId = 'trust-no-agent@trust-no-agent-local';
+  const pluginId = 'trust-layer@trust-layer-local';
   // Fixed-order deterministic sequence: uninstall every existing registration
   // (stale AND duplicate alike — the single-installation invariant), clear any
   // prior local marketplace registration, then add + install. Every step
   // tolerates absence.
   for (const entry of entries) runClaudeCli(['plugin', 'uninstall', entry.id]);
-  runClaudeCli(['plugin', 'marketplace', 'remove', 'trust-no-agent-local']);
+  runClaudeCli(['plugin', 'marketplace', 'remove', 'trust-layer-local']);
   const add = runClaudeCli(['plugin', 'marketplace', 'add', mktRoot]);
   if (add.code !== 0) {
     result.reason = `claude plugin marketplace add failed: ${add.out.trim().slice(0, 200)}`;
@@ -1134,7 +1134,7 @@ function installClaudePlugin({ cwd, version }) {
   }
   const after = claudeRegistryEntries().find((e) => e.id === pluginId && e.installPath);
   if (!after) {
-    result.reason = 'install reported success but no trust-no-agent@trust-no-agent-local registration with an installPath exists — the registration contract drifted';
+    result.reason = 'install reported success but no trust-layer@trust-layer-local registration with an installPath exists — the registration contract drifted';
     return result;
   }
   result.installed = true;
@@ -1146,10 +1146,10 @@ function installClaudePlugin({ cwd, version }) {
 // ---- Codex adapter install (v1.1.4 F4, measured 2026-12-15)
 // Codex consumes the same claude-shape marketplace manifest — the owner's
 // machine registers the REPO ITSELF as a local marketplace ([marketplaces.
-// trust-no-agent] source_type="local" in config.toml). Measured CLI semantics:
+// trust-layer] source_type="local" in config.toml). Measured CLI semantics:
 //   - `codex plugin marketplace upgrade` refuses local marketplaces — it is a
 //     Git-only refresh path, so convergence is remove+add.
-//   - `codex plugin add trust-no-agent@trust-no-agent` re-copies the payload
+//   - `codex plugin add trust-layer@trust-layer` re-copies the payload
 //     even over an existing install (verified byte-identical re-convergence
 //     2026-12-15 — cache had drifted to the pre-F9 tree and re-copied clean).
 //   - Registration lives in config.toml as [plugins."name@marketplace"].
@@ -1234,21 +1234,21 @@ function installCodexPlugin({ cwd, version }) {
   }
   result.attempted = true;
   const home = homedir();
-  const mktRoot = join(home, '.tna', 'marketplaces', 'trust-no-agent-codex');
+  const mktRoot = join(home, '.trust-layer', 'marketplaces', 'trust-layer-codex');
   const payloadDest = join(mktRoot, 'payload');
   rmSync(mktRoot, { recursive: true, force: true });
   mkdirSync(join(mktRoot, '.claude-plugin'), { recursive: true });
   cpSync(canonical, payloadDest, { recursive: true });
   writeFileSync(join(mktRoot, '.claude-plugin', 'marketplace.json'), JSON.stringify({
-    name: 'trust-no-agent-codex',
-    owner: { name: 'trust-no-agent installer' },
-    plugins: [{ name: 'trust-no-agent', source: './payload', description: 'trust-no-agent discipline enforcement — installed by the TNA onboarding machinery' }],
+    name: 'trust-layer-codex',
+    owner: { name: 'trust-layer installer' },
+    plugins: [{ name: 'trust-layer', source: './payload', description: 'trust-layer discipline enforcement — installed by the Trust Layer onboarding machinery' }],
   }, null, 2) + '\n');
-  const pluginId = 'trust-no-agent@trust-no-agent-codex';
+  const pluginId = 'trust-layer@trust-layer-codex';
   // Fixed-order deterministic sequence — every step tolerates absence. Codex
   // uses add/remove (not install/uninstall).
   runCodexCli(['plugin', 'remove', pluginId]);
-  runCodexCli(['plugin', 'marketplace', 'remove', 'trust-no-agent-codex']);
+  runCodexCli(['plugin', 'marketplace', 'remove', 'trust-layer-codex']);
   const add = runCodexCli(['plugin', 'marketplace', 'add', mktRoot]);
   if (add.code !== 0) {
     result.reason = `codex plugin marketplace add failed: ${add.out.trim().slice(0, 200)}`;
@@ -1261,7 +1261,7 @@ function installCodexPlugin({ cwd, version }) {
   }
   const after = codexPluginCandidates().find((c) => comparePayloadToCanonical(canonical, c).match);
   if (!after) {
-    result.reason = 'install reported success but no byte-current trust-no-agent payload exists in the codex cache — the registration contract drifted';
+    result.reason = 'install reported success but no byte-current trust-layer payload exists in the codex cache — the registration contract drifted';
     return result;
   }
   result.installed = true;
@@ -1285,7 +1285,7 @@ function recordByteVerifications({ cwd, version }) {
     if (w.written) recorded.push(label);
   };
 
-  attempt('opencode', join(ROOT, '.opencode', 'plugins', 'tna-gate'), join(cwd, '.opencode', 'plugins', 'tna-gate'));
+  attempt('opencode', join(ROOT, '.opencode', 'plugins', 'trust-layer-gate'), join(cwd, '.opencode', 'plugins', 'trust-layer-gate'));
   const canonical = canonicalPluginRootNear(ROOT);
   if (canonical) {
     const claude = claudeInstallPath();
@@ -1302,7 +1302,7 @@ function recordByteVerifications({ cwd, version }) {
     // CLI-installed cache — with the comparison anchored at the bytes the
     // CLI actually consumed.
     const droid = droidInstallPath();
-    const droidReference = join(homedir(), '.tna', 'marketplaces', 'trust-no-agent', 'payload');
+    const droidReference = join(homedir(), '.trust-layer', 'marketplaces', 'trust-layer', 'payload');
     // The real CLI applies a second transformation when copying into its cache:
     // .claude-plugin/ becomes .factory-plugin/ with byte-identical contents
     // (measured on the owner machine 2026-12-15 — the first live install).
@@ -1316,7 +1316,7 @@ function recordByteVerifications({ cwd, version }) {
 
 // Shipped sources are addressed under ROOT, but this detector also runs from
 // nested payload copies (dev layout: repo/plugin/scripts) and from the
-// installed tree (~/.tna/plugin/scripts) — in both layouts the real source
+// installed tree (~/.trust-layer/plugin/scripts) — in both layouts the real source
 // tree sits at ROOT's parent. Try the direct path first, then the parent
 // rebased (TKT-195: without the fallback every adapter hashed against '' and
 // read as false drift). An empty result is a distinct state downstream —
@@ -1329,7 +1329,7 @@ function shippedHash(srcPath) {
   const rebased = fileHash(join(ROOT, '..', rel));
   if (rebased) return rebased;
   // Packaged-layout fallback (v1.1.2 T02): in a plugin cache the reference
-  // bytes live only inside the nested setup-tna payload — without this, doctor
+  // bytes live only inside the nested setup-trust-layer payload — without this, doctor
   // run from the cache root reported every correct install 'source-missing'.
   for (const candidate of NESTED_PAYLOAD_CANDIDATES) {
     const nested = fileHash(join(ROOT, candidate, rel));
@@ -1361,18 +1361,18 @@ export function detectInstalledAdapters(cwd) {
       harness: 'pi',
       pairs: [
         // pi autoloads user AND project extension dirs; both can exist.
-        [join(ROOT, 'veto-hooks', 'pi', 'tna-veto.ts'), join(cwd, '.pi', 'extensions', 'tna-veto.ts')],
-        [join(ROOT, 'veto-hooks', 'pi', 'tna-discipline.ts'), join(cwd, '.pi', 'extensions', 'tna-discipline.ts')],
-        [join(ROOT, 'veto-hooks', 'pi', 'tna-veto.ts'), join(home, '.pi', 'agent', 'extensions', 'tna-veto.ts')],
-        [join(ROOT, 'veto-hooks', 'pi', 'tna-discipline.ts'), join(home, '.pi', 'agent', 'extensions', 'tna-discipline.ts')],
+        [join(ROOT, 'veto-hooks', 'pi', 'trust-layer-veto.ts'), join(cwd, '.pi', 'extensions', 'trust-layer-veto.ts')],
+        [join(ROOT, 'veto-hooks', 'pi', 'trust-layer-discipline.ts'), join(cwd, '.pi', 'extensions', 'trust-layer-discipline.ts')],
+        [join(ROOT, 'veto-hooks', 'pi', 'trust-layer-veto.ts'), join(home, '.pi', 'agent', 'extensions', 'trust-layer-veto.ts')],
+        [join(ROOT, 'veto-hooks', 'pi', 'trust-layer-discipline.ts'), join(home, '.pi', 'agent', 'extensions', 'trust-layer-discipline.ts')],
       ],
     },
     {
       harness: 'omp',
       pairs: [
-        [join(ROOT, 'veto-hooks', 'omp', 'tna-veto.ts'), join(home, '.omp', 'agent', 'hooks', 'pre', 'tna-veto.ts')],
-        [join(ROOT, 'veto-hooks', 'omp', 'tna-discipline.ts'), join(home, '.omp', 'agent', 'hooks', 'pre', 'tna-discipline.ts')],
-        [join(ROOT, 'veto-hooks', 'omp', 'tna-receipts-gate.ts'), join(home, '.omp', 'agent', 'extensions', 'tna-receipts-gate.ts')],
+        [join(ROOT, 'veto-hooks', 'omp', 'trust-layer-veto.ts'), join(home, '.omp', 'agent', 'hooks', 'pre', 'trust-layer-veto.ts')],
+        [join(ROOT, 'veto-hooks', 'omp', 'trust-layer-discipline.ts'), join(home, '.omp', 'agent', 'hooks', 'pre', 'trust-layer-discipline.ts')],
+        [join(ROOT, 'veto-hooks', 'omp', 'trust-layer-receipts-gate.ts'), join(home, '.omp', 'agent', 'extensions', 'trust-layer-receipts-gate.ts')],
       ],
     },
   ];
@@ -1395,7 +1395,7 @@ export function detectInstalledAdapters(cwd) {
   for (const dir of dshProfileDirs(cwd, { createFallback: false })) {
     let body = '';
     try { body = readFileSync(join(dir, 'cordis.patch.yml'), 'utf8'); } catch { /* no patch */ }
-    for (const [file, id] of [['tna-veto.mjs', 'tna-veto'], ['tna-discipline.mjs', 'tna-discipline']]) {
+    for (const [file, id] of [['trust-layer-veto.mjs', 'trust-layer-veto'], ['trust-layer-discipline.mjs', 'trust-layer-discipline']]) {
       const dest = join(dir, 'plugins', file);
       if (!existsSync(dest)) continue;
       const shipped = shippedHash(join(ROOT, 'veto-hooks', 'dsh', file));
@@ -1411,14 +1411,14 @@ export function detectInstalledAdapters(cwd) {
   // entry is evidence of wiring, but it cannot certify the post-tool evidence
   // recorder; the scanner therefore reports each absent registration by name.
   const runtimePairs = [
-    ...GATE_RUNTIME.map((f) => [join(ROOT, 'plugin', 'scripts', `${f}.mjs`), join(home, '.tna', 'plugin', 'scripts', `${f}.mjs`)]),
-    [join(ROOT, 'scripts', 'reinject.mjs'), join(home, '.tna', 'scripts', 'reinject.mjs')],
+    ...GATE_RUNTIME.map((f) => [join(ROOT, 'plugin', 'scripts', `${f}.mjs`), join(home, '.trust-layer', 'plugin', 'scripts', `${f}.mjs`)]),
+    [join(ROOT, 'scripts', 'reinject.mjs'), join(home, '.trust-layer', 'scripts', 'reinject.mjs')],
   ];
   const registrations = {};
   let userInstallEvidence = runtimePairs.some(([, dest]) => existsSync(dest));
   for (const harness of USER_LEVEL_HARNESSES) {
     registrations[harness] = registrationStatus(harness);
-    const dest = join(home, '.tna', 'veto-hooks', harness, 'hook.mjs');
+    const dest = join(home, '.trust-layer', 'veto-hooks', harness, 'hook.mjs');
     if (existsSync(dest)) userInstallEvidence = true;
     if (registrations[harness].evidence) userInstallEvidence = true;
     if (!existsSync(dest)) continue;
@@ -1429,7 +1429,7 @@ export function detectInstalledAdapters(cwd) {
     groups.push({ harness, adapters: [{ path: dest, state, installed, shipped, missingRegistrations }] });
   }
   // The shared gate runtime the three adapters resolve at ../../plugin/scripts.
-  // Once any user-level TNA evidence exists (an adapter, one runtime file, or
+  // Once any user-level Trust Layer evidence exists (an adapter, one runtime file, or
   // wiring), absence is an installation defect and must remain visible by exact
   // path. With no evidence at all, the machine simply does not have this layer.
   if (userInstallEvidence) {
@@ -1444,7 +1444,7 @@ export function detectInstalledAdapters(cwd) {
       const state = !shipped ? 'source-missing' : installed === shipped ? 'current' : 'drift';
       runtimeAdapters.push({ path: dest, state, installed, shipped });
     }
-    groups.push({ harness: 'tna-runtime', adapters: runtimeAdapters });
+    groups.push({ harness: 'trust-layer-runtime', adapters: runtimeAdapters });
   }
   return { groups };
 }
@@ -1515,7 +1515,7 @@ function commandStrings(value) {
 /**
  * Every `command` field reachable under `config.hooks` — the evidence hint's
  * source. Raw-file text is not evidence: a comment or description containing
- * the adapter marker must not claim TNA-shaped wiring (roast r3 residual).
+ * the adapter marker must not claim Trust Layer-shaped wiring (roast r3 residual).
  */
 function hookCommands(config) {
   return commandStrings(config?.hooks);
@@ -1536,7 +1536,7 @@ function parseJsonFile(file) {
 /**
  * The per-event registration contract for the user-level harnesses.
  * Returns { missing, evidence }: missing is the exact event[/target] contract
- * absent from usable JSON; evidence means this config carries TNA-shaped wiring
+ * absent from usable JSON; evidence means this config carries Trust Layer-shaped wiring
  * even when the contract is incomplete. Devin accepts the existing user-level
  * dispatcher form (`.../hook.mjs <target>`), the same equivalence the installer
  * merge planner recognizes, so repair does not force duplicate entries.
@@ -1637,9 +1637,9 @@ function readinessComponentState(key, components) {
 }
 
 function userHarnessLayerState(key, harness, groups) {
-  const adapterPath = join(homedir(), '.tna', 'veto-hooks', harness, 'hook.mjs');
+  const adapterPath = join(homedir(), '.trust-layer', 'veto-hooks', harness, 'hook.mjs');
   if (!existsSync(adapterPath)) return 'missing';
-  const runtime = groups.find((g) => g.harness === 'tna-runtime');
+  const runtime = groups.find((g) => g.harness === 'trust-layer-runtime');
   if (!runtime || runtime.adapters.some((a) => a.state === 'missing')) return 'missing';
   const registrations = registrationStatus(harness);
   const event = READINESS_EVENTS[harness]?.[key];
@@ -1654,10 +1654,10 @@ function copiedHarnessLayerState(key, harness, groups) {
   const group = groups.find((g) => g.harness === harness);
   const stateFor = (fragment) => group?.adapters.find((a) => String(a.path).replace(/\\/g, '/').includes(fragment))?.state ?? 'missing';
   const needed = key === 'floor' || key === 'mandatoryGate'
-    ? 'tna-discipline'
+    ? 'trust-layer-discipline'
     : key === 'doneGate'
-      ? (harness === 'omp' ? 'tna-receipts-gate' : 'tna-discipline')
-      : 'tna-veto';
+      ? (harness === 'omp' ? 'trust-layer-receipts-gate' : 'trust-layer-discipline')
+      : 'trust-layer-veto';
   const state = stateFor(needed);
   if (state === 'current') return 'active';
   return state;
@@ -1764,33 +1764,33 @@ export function dshProfileDirs(cwd, { createFallback = true } = {}) {
 function dshPatchRows(profileDir) {
   const at = (file) => `file:///${join(profileDir, 'plugins', file).replace(/\\/g, '/')}`;
   return [
-    '# trust-no-agent: evidence-gated veto for irreversible shell actions.',
+    '# trust-layer: evidence-gated veto for irreversible shell actions.',
     '- insert:',
-    '    - id: tna-veto',
-    `      name: '${at('tna-veto.mjs')}'`,
-    '# trust-no-agent: MANDATORY classification + completion-claim gate.',
+    '    - id: trust-layer-veto',
+    `      name: '${at('trust-layer-veto.mjs')}'`,
+    '# trust-layer: MANDATORY classification + completion-claim gate.',
     '- insert:',
-    '    - id: tna-discipline',
-    `      name: '${at('tna-discipline.mjs')}'`,
+    '    - id: trust-layer-discipline',
+    `      name: '${at('trust-layer-discipline.mjs')}'`,
     '',
   ].join('\n');
 }
 
-function stripDshTnaRows(body, ids = null) {
+function stripDshTrustLayerRows(body, ids = null) {
   const on = (id) => !ids || ids.has(id);
-  const vetoOn = on('tna-veto');
-  const discOn = on('tna-discipline');
+  const vetoOn = on('trust-layer-veto');
+  const discOn = on('trust-layer-discipline');
   return String(body)
     .split('\n')
     .filter((line, i, all) => {
-      if (/tna-veto/.test(line) && vetoOn) return false;
-      if (/tna-discipline/.test(line) && discOn) return false;
-      if (line === '# trust-no-agent: evidence-gated veto for irreversible shell actions.' && vetoOn) return false;
-      if (line === '# trust-no-agent: MANDATORY classification + completion-claim gate.' && discOn) return false;
+      if (/trust-layer-veto/.test(line) && vetoOn) return false;
+      if (/trust-layer-discipline/.test(line) && discOn) return false;
+      if (line === '# trust-layer: evidence-gated veto for irreversible shell actions.' && vetoOn) return false;
+      if (line === '# trust-layer: MANDATORY classification + completion-claim gate.' && discOn) return false;
       if (line === '- insert:') {
         const next = all[i + 1] ?? '';
-        if (/tna-veto/.test(next) && vetoOn) return false;
-        if (/tna-discipline/.test(next) && discOn) return false;
+        if (/trust-layer-veto/.test(next) && vetoOn) return false;
+        if (/trust-layer-discipline/.test(next) && discOn) return false;
       }
       return true;
     })
@@ -1809,8 +1809,8 @@ function wireDshProfiles(cwd, tx = null) {
     const patch = join(dir, 'cordis.patch.yml');
     const existing = existsSync(patch) ? readFileSync(patch, 'utf8') : '# Your patch layer for this dsh profile.\n[]\n';
     const missing = [];
-    if (!existing.includes('tna-veto')) missing.push('tna-veto');
-    if (!existing.includes('tna-discipline')) missing.push('tna-discipline');
+    if (!existing.includes('trust-layer-veto')) missing.push('trust-layer-veto');
+    if (!existing.includes('trust-layer-discipline')) missing.push('trust-layer-discipline');
     if (missing.length === 0) { touched.push(`${basename(dir)} (already wired)`); continue; }
 
     // A profile whose layer is still the empty default `[]` must lose that line:
@@ -1818,18 +1818,18 @@ function wireDshProfiles(cwd, tx = null) {
     let body = existing.replace(/^\[\]\s*$/m, '').replace(/\s*$/, '');
     const rows = dshPatchRows(dir).split('\n');
     const keep = rows.filter((line, i) => {
-      if (line.includes('id: tna-veto')) return missing.includes('tna-veto');
-      if (line.includes('id: tna-discipline')) return missing.includes('tna-discipline');
+      if (line.includes('id: trust-layer-veto')) return missing.includes('trust-layer-veto');
+      if (line.includes('id: trust-layer-discipline')) return missing.includes('trust-layer-discipline');
       // A comment/insert pair belongs to the id that follows it; drop both halves.
-      if (line === '# trust-no-agent: evidence-gated veto for irreversible shell actions.') return missing.includes('tna-veto');
-      if (line === '# trust-no-agent: MANDATORY classification + completion-claim gate.') return missing.includes('tna-discipline');
+      if (line === '# trust-layer: evidence-gated veto for irreversible shell actions.') return missing.includes('trust-layer-veto');
+      if (line === '# trust-layer: MANDATORY classification + completion-claim gate.') return missing.includes('trust-layer-discipline');
       if (line === '- insert:') {
         const next = rows[i + 1] ?? '';
-        if (next.includes('tna-veto')) return missing.includes('tna-veto');
-        if (next.includes('tna-discipline')) return missing.includes('tna-discipline');
+        if (next.includes('trust-layer-veto')) return missing.includes('trust-layer-veto');
+        if (next.includes('trust-layer-discipline')) return missing.includes('trust-layer-discipline');
       }
-      if (line.trim() === '' && (rows[i - 1] ?? '').includes('tna-veto.mjs')) return missing.includes('tna-veto');
-      if (line.trim() === '' && (rows[i - 1] ?? '').includes('tna-discipline.mjs')) return missing.includes('tna-discipline');
+      if (line.trim() === '' && (rows[i - 1] ?? '').includes('trust-layer-veto.mjs')) return missing.includes('trust-layer-veto');
+      if (line.trim() === '' && (rows[i - 1] ?? '').includes('trust-layer-discipline.mjs')) return missing.includes('trust-layer-discipline');
       return true;
     });
     writeInstallFile(tx, patch, `${body}\n\n${keep.join('\n')}`);
@@ -1841,7 +1841,7 @@ function wireDshProfiles(cwd, tx = null) {
 /**
  * Read the router version from the source checkout CHANGELOG when present,
  * falling back to the payload's own machine-readable version carriers. A
- * packaged setup-tna tree has no CHANGELOG beside it; requiring one is what
+ * packaged setup-trust-layer tree has no CHANGELOG beside it; requiring one is what
  * stamped payload installs as routerVersion "".
  */
 export function readRouterVersion() {
@@ -1865,7 +1865,7 @@ export function readRouterVersion() {
 /** Write doctor C6's install-version marker only when a real version is known. */
 function writeVersionMarker(tx, cwd, routerVersion) {
   if (!/^\d+\.\d+\.\d+$/.test(String(routerVersion || ''))) return false;
-  writeInstallFile(tx, join(cwd, '.trust', 'tna-version'), routerVersion);
+  writeInstallFile(tx, join(cwd, '.trust', 'trust-layer-version'), routerVersion);
   return true;
 }
 
@@ -1933,7 +1933,7 @@ function wireRepositoryHookLayer({ cwd, components, tx }) {
 
 function printBriefing() {
   console.log([
-    'trust-no-agent onboarding — what changes in your sessions once you consent:',
+    'trust-layer onboarding — what changes in your sessions once you consent:',
     '',
     '  1. Session floor: four Iron Laws + MANDATORY section, quoted verbatim from your router.',
     '  2. A commit without fresh test evidence is vetoed by the evidence gate.',
@@ -1974,7 +1974,7 @@ function printExitAndUpdate() {
     '  - Leave cleanly: node scripts/onboarding.mjs --undo (removes the stamp and',
     '    the overlays onboarding created; pre-existing files stay untouched).',
     '  - Update: re-run the install, then node scripts/doctor.mjs — a stale',
-    '    .trust/tna-version stamp is detected and named (the update itself is',
+    '    .trust/trust-layer-version stamp is detected and named (the update itself is',
     '    your decision).',
     '',
   ].join('\n'));
@@ -2073,7 +2073,7 @@ function writeOverlay(cwd, proposal, tx = null) {
     '',
     `# ${proposal.name}`,
     '',
-    `This overlay registers the "${proposal.name}" skill into the trust-no-agent`,
+    `This overlay registers the "${proposal.name}" skill into the trust-layer`,
     `workflow. The skill itself lives at: ${proposal.dir}`,
     '',
     'This file is the registration (triggers + explicit invocation), not a copy —',
@@ -2145,7 +2145,7 @@ function printReceipt({ components, routerVersion, harness, stamped, mapResult, 
   console.log(repoHooks.state === 'active'
     ? '  Pending: none — repository git hooks wired (core.hooksPath=scripts/hooks).'
     : `  Pending: repository git-hook enforcement is ${repoHooks.state} (${repoHooks.reason}); harness adapters/skills are installed, repository git hooks stay as they were.`);
-  console.log('  Next: ask your agent to read AGENTS.md and recite the four Iron Laws; then run /setup-tna in your chat session (or node scripts/onboarding.mjs --map-only) when new skills appear.');
+  console.log('  Next: ask your agent to read AGENTS.md and recite the four Iron Laws; then run /setup-trust-layer in your chat session (or node scripts/onboarding.mjs --map-only) when new skills appear.');
 }
 
 /**
@@ -2312,17 +2312,17 @@ function installLayers({ cwd, harness, components, refresh, adoptLegacy = false,
         const after = readFileSync(file, 'utf8');
         if (after === before) {
           const reliedOn = [];
-          if (after.includes('tna-veto')) reliedOn.push('tna-veto');
-          if (after.includes('tna-discipline')) reliedOn.push('tna-discipline');
+          if (after.includes('trust-layer-veto')) reliedOn.push('trust-layer-veto');
+          if (after.includes('trust-layer-discipline')) reliedOn.push('trust-layer-discipline');
           if (reliedOn.length) wiredConfigs.push({ harness: 'dsh', file, entries: [], reliedOn });
           continue;
         }
         const entries = [];
-        if (!before.includes('tna-veto') && after.includes('tna-veto')) entries.push('tna-veto');
-        if (!before.includes('tna-discipline') && after.includes('tna-discipline')) entries.push('tna-discipline');
+        if (!before.includes('trust-layer-veto') && after.includes('trust-layer-veto')) entries.push('trust-layer-veto');
+        if (!before.includes('trust-layer-discipline') && after.includes('trust-layer-discipline')) entries.push('trust-layer-discipline');
         const reliedOn = [];
-        if (after.includes('tna-veto') && !entries.includes('tna-veto')) reliedOn.push('tna-veto');
-        if (after.includes('tna-discipline') && !entries.includes('tna-discipline')) reliedOn.push('tna-discipline');
+        if (after.includes('trust-layer-veto') && !entries.includes('trust-layer-veto')) reliedOn.push('trust-layer-veto');
+        if (after.includes('trust-layer-discipline') && !entries.includes('trust-layer-discipline')) reliedOn.push('trust-layer-discipline');
         if (entries.length || reliedOn.length) wiredConfigs.push({ harness: 'dsh', file, entries, reliedOn });
       }
     }
@@ -2333,7 +2333,7 @@ function installLayers({ cwd, harness, components, refresh, adoptLegacy = false,
     const wire = WIRING[harness];
     if (wire) {
       const file = wire.file();
-      const hookPath = join(homedir(), '.tna', 'veto-hooks', harness, 'hook.mjs');
+      const hookPath = join(homedir(), '.trust-layer', 'veto-hooks', harness, 'hook.mjs');
       let cfg = {};
       let unparseable = false;
       if (existsSync(file)) {
@@ -2390,23 +2390,23 @@ function installLayers({ cwd, harness, components, refresh, adoptLegacy = false,
       if (r.reRegistered?.length) console.log(`Skills: ${r.reRegistered.length} re-registered in ${dir} (bytes already canonical — ownership record healed): ${r.reRegistered.map((p) => basename(p)).sort().join(', ')}.`);
       for (const n of r.skipped) console.log(`Skills: skipped ${n.name} in ${dir} — ${n.reason}.`);
     }
-    // A payload install (running from ~/.dsh/skills/setup-tna/) has no skills/
+    // A payload install (running from ~/.dsh/skills/setup-trust-layer/) has no skills/
     // tree beside it. Reporting success with zero skills copied is the silent
     // no-op this check exists to prevent (dsh fix-list #10).
     if (skillsMissingSource.length) {
       throw new Error(`missing required skills source: ${skillsMissingSource[0]}`);
     }
-    // v1.1.3 T01 (upstream P0): setup-tna itself was never enumerated in any
+    // v1.1.3 T01 (upstream P0): setup-trust-layer itself was never enumerated in any
     // deployed layout, so installs and refreshes silently omitted the
     // installer's own skill. When neither category enumeration nor
     // self-resolution can account for it, the payload is incomplete or damaged
     // — fail loudly with the repair path instead of implying full coverage.
     if (skillsSelfUnaccounted.length) {
       const at = skillsSelfUnaccounted[0];
-      const detail = setupTnaSelfPayloadDamaged()
+      const detail = setupTrustLayerSelfPayloadDamaged()
         ? `the packaged self payload at ${at} is damaged — some of SKILL.md/VERSION/scripts/onboarding.mjs are missing or unreadable`
-        : `the payload at ${at} carries no enumerable setup-tna skill and is not a valid self payload`;
-      throw new Error(`setup-tna self payload unaccounted: ${detail}. Repair: reinstall the plugin or re-run from the canonical packaged entrypoint (<plugin-cache>/.agents/skills/setup-tna/scripts/onboarding.mjs) or a full source checkout.`);
+        : `the payload at ${at} carries no enumerable setup-trust-layer skill and is not a valid self payload`;
+      throw new Error(`setup-trust-layer self payload unaccounted: ${detail}. Repair: reinstall the plugin or re-run from the canonical packaged entrypoint (<plugin-cache>/.agents/skills/setup-trust-layer/scripts/onboarding.mjs) or a full source checkout.`);
     }
   }
   if (missingAdapters.length) {
@@ -2453,8 +2453,8 @@ function preflightFirstInstall({ cwd, components, mapSkills, families }) {
       }
     }
     for (const item of missing) errors.push(`missing required adapter source — ${item}`);
-    if (families.includes('opencode') && !existsSync(join(ROOT, '.opencode', 'plugins', 'tna-gate', 'index.js'))) {
-      errors.push(`missing required adapter source — opencode veto plugin: ${join(ROOT, '.opencode', 'plugins', 'tna-gate', 'index.js')}`);
+    if (families.includes('opencode') && !existsSync(join(ROOT, '.opencode', 'plugins', 'trust-layer-gate', 'index.js'))) {
+      errors.push(`missing required adapter source — opencode veto plugin: ${join(ROOT, '.opencode', 'plugins', 'trust-layer-gate', 'index.js')}`);
     }
   }
   // The trust-layer fork ships zero skills; no skill source is required.
@@ -2514,7 +2514,7 @@ async function runFirstInstall({ cwd, components, mapSkills, workflowChoice = ''
         tx,
       });
     }
-    // Consent is real (setup-tna unification): consenting hooks WIRES
+    // Consent is real (setup-trust-layer unification): consenting hooks WIRES
     // core.hooksPath when this tree carries repository hooks. An adopter
     // project usually has no scripts/hooks directory; that is not an install
     // failure because the harness adapters and skills are the mechanical layer
@@ -2570,7 +2570,7 @@ async function runFirstInstall({ cwd, components, mapSkills, workflowChoice = ''
     if (byteVerificationsRecorded.length) console.log(`  Byte currency: verification moment recorded for ${byteVerificationsRecorded.join(', ')} — byte currency is now provable from any inspector position.`);
     if (families.length > 1) console.log(`Harnesses detected in this tree: ${families.join(', ')} — adapters installed for each.`);
     const vetoHookCopiedOmp = copiedAdapters.some((p) => p.includes(`${basename(join(homedir(), '.omp'))}`));
-    const vetoHookCopiedPi = copiedAdapters.some((p) => p.endsWith(join('.pi', 'extensions', 'tna-veto.ts')));
+    const vetoHookCopiedPi = copiedAdapters.some((p) => p.endsWith(join('.pi', 'extensions', 'trust-layer-veto.ts')));
     const routerVersion = readRouterVersion();
     const versionMarkerWritten = writeVersionMarker(tx, cwd, routerVersion);
     const did = { vetoPluginCopied, vetoHookCopiedOmp, vetoHookCopiedPi, copiedAdapters, refreshedAdapters, driftedAdapters, adapterHashes, skillsCopied, skillsSkipped, wiredConfigs, dshProfilesWired: families.includes('dsh') && components.hooks, overlays: mapResult ? mapResult.written : [], hooksPathSet, repositoryHooks, versionMarkerWritten, gitignoreAction, gitignoreHadTrailingNewline };
@@ -2755,29 +2755,29 @@ async function main() {
 
   // Packaged-layout entrypoint honesty (v1.1.2 hardening T02). When this copy
   // sits at a packaged cache root — flat runtime skills, no top-level payload —
-  // it is not the canonical entrypoint. If the complete nested setup-tna
+  // it is not the canonical entrypoint. If the complete nested setup-trust-layer
   // payload is present, re-dispatch to it verbatim (same argv, same cwd — the
   // bytes are identical, so every verb behaves exactly as if invoked there);
   // if it is absent, fail loudly naming the layout problem rather than
   // mislabeling nested payload bytes as missing files. The recursion guard
   // keeps a corrupt nested copy from re-dispatching forever.
   const payloadResolution = resolvePackagedPayload(ROOT);
-  if (payloadResolution.kind === 'nested' && !process.env.TNA_ONBOARDING_REDISPATCHED) {
+  if (payloadResolution.kind === 'nested' && !process.env.TRUST_LAYER_ONBOARDING_REDISPATCHED) {
     const canonical = join(payloadResolution.nested, 'scripts', 'onboarding.mjs');
     console.error(`Packaged layout: this entrypoint does not carry the install payload at its own root.`);
     console.error(`Re-dispatching to the canonical packaged entrypoint: ${canonical}`);
     const child = spawnSync(process.execPath, [canonical, ...args], {
       cwd, stdio: 'inherit',
-      env: { ...process.env, TNA_ONBOARDING_REDISPATCHED: '1' },
+      env: { ...process.env, TRUST_LAYER_ONBOARDING_REDISPATCHED: '1' },
     });
     process.exit(child.status === null ? 1 : child.status);
   }
   const payloadIndependentVerbs = ['--undo', '--ownership-audit', '--prune-owner', '--attest-live-host', '--help', '--map-only'];
   if (payloadResolution.kind === 'incomplete' && !payloadIndependentVerbs.some((f) => args.includes(f))) {
-    console.error('Install impossible: this copy does not carry the canonical setup-tna payload —');
-    console.error(`  no category-shaped skills tree, no veto-hooks, and no complete nested payload at ${join(ROOT, '.agents', 'skills', 'setup-tna')} (or its mirrors).`);
-    console.error('  The package is incomplete — reinstall or update the plugin so the full setup-tna payload is present, then run the canonical entrypoint:');
-    console.error(`  node <plugin-cache>/.agents/skills/setup-tna/scripts/onboarding.mjs`);
+    console.error('Install impossible: this copy does not carry the canonical setup-trust-layer payload —');
+    console.error(`  no category-shaped skills tree, no veto-hooks, and no complete nested payload at ${join(ROOT, '.agents', 'skills', 'setup-trust-layer')} (or its mirrors).`);
+    console.error('  The package is incomplete — reinstall or update the plugin so the full setup-trust-layer payload is present, then run the canonical entrypoint:');
+    console.error(`  node <plugin-cache>/.agents/skills/setup-trust-layer/scripts/onboarding.mjs`);
     process.exit(1);
   }
 
@@ -2856,8 +2856,8 @@ async function main() {
       || normalized.includes('/.omp/agent/hooks/pre/')
       || normalized.includes('/.omp/agent/extensions/')
       || normalized.includes('/.dsh/profiles/')
-      || normalized.includes('/.tna/');
-    const sharedAdapterPath = (normalized) => normalized.includes('/.tna/')
+      || normalized.includes('/.trust-layer/');
+    const sharedAdapterPath = (normalized) => normalized.includes('/.trust-layer/')
       || normalized.includes('/.omp/')
       || normalized.includes('/.dsh/')
       || normalized.startsWith(`${normalizePathKey(homedir())}/.pi/`);
@@ -2904,9 +2904,9 @@ async function main() {
     // (did.vetoPluginCopied) — a pre-existing or user-created plugin copy
     // (vetoPluginCopied false/absent) is never touched.
     if (stamp.did.vetoPluginCopied === true) {
-      const vetoDir = join(cwd, '.opencode', 'plugins', 'tna-gate');
+      const vetoDir = join(cwd, '.opencode', 'plugins', 'trust-layer-gate');
       if (existsSync(vetoDir)) { rmSync(vetoDir, { recursive: true, force: true }); }
-      console.log('Veto plugin: removed .opencode/plugins/tna-gate (it was copied by onboarding).');
+      console.log('Veto plugin: removed .opencode/plugins/trust-layer-gate (it was copied by onboarding).');
     }
     const ownedFileKeys = Object.keys(ownership.resources)
       .filter((key) => key.startsWith('file:') && ownership.resources[key].owners.includes(ownerKey));
@@ -3002,8 +3002,8 @@ async function main() {
       console.log(`Skills: ${(stamp.did.skillsCopied || []).length} skill dir(s) recorded by this install (shared ones released through the ownership registry above).`);
     }
     if (stamp.did.vetoHookCopiedPi === true) {
-      const vetoPi = join(cwd, '.pi', 'extensions', 'tna-veto.ts');
-      if (existsSync(vetoPi)) { rmSync(vetoPi, { force: true }); console.log('Veto hook (pi): removed .pi/extensions/tna-veto.ts (it was copied by onboarding).'); }
+      const vetoPi = join(cwd, '.pi', 'extensions', 'trust-layer-veto.ts');
+      if (existsSync(vetoPi)) { rmSync(vetoPi, { force: true }); console.log('Veto hook (pi): removed .pi/extensions/trust-layer-veto.ts (it was copied by onboarding).'); }
     }
     const ownedConfigKeys = Object.keys(ownership.resources)
       .filter((key) => key.startsWith('config:') && ownership.resources[key].owners.includes(ownerKey));
@@ -3019,7 +3019,7 @@ async function main() {
     };
     const stripConfigEntries = (harness, file, ids) => {
       if (harness === 'dsh') {
-        writeFileSync(file, stripDshTnaRows(readFileSync(file, 'utf8'), new Set(ids)));
+        writeFileSync(file, stripDshTrustLayerRows(readFileSync(file, 'utf8'), new Set(ids)));
         return;
       }
       const cfg = JSON.parse(readFileSync(file, 'utf8'));
@@ -3113,7 +3113,7 @@ async function main() {
       try { execFileSync('git', ['config', '--unset', 'core.hooksPath'], { cwd, stdio: 'pipe' }); removed.hooksPath = true; } catch { /* not set / not a repo */ }
     }
     if (stamp.did.versionMarkerWritten) {
-      rmSync(join(cwd, '.trust', 'tna-version'), { force: true });
+      rmSync(join(cwd, '.trust', 'trust-layer-version'), { force: true });
       removed.versionMarker = true;
     }
     if (ownershipDirty) {
@@ -3126,7 +3126,7 @@ async function main() {
     rmSync(stampPath, { force: true });
     console.log('Receipt');
     console.log(`  Consented: none — consent withdrawn (stamp removed).`);
-    console.log(`  Mapped: ${removed.overlays.length ? `removed overlays: ${removed.overlays.join(', ')}` : 'no overlays were created'}${removed.hooksPath ? '; core.hooksPath unset' : ''}${removed.versionMarker ? '; .trust/tna-version removed' : ''}`);
+    console.log(`  Mapped: ${removed.overlays.length ? `removed overlays: ${removed.overlays.join(', ')}` : 'no overlays were created'}${removed.hooksPath ? '; core.hooksPath unset' : ''}${removed.versionMarker ? '; .trust/trust-layer-version removed' : ''}`);
     console.log('  Pending: none.');
     console.log('  Next: pre-existing files were left untouched; re-run node scripts/onboarding.mjs to onboard again.');
     process.exit(0);

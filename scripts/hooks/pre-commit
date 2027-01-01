@@ -1,5 +1,5 @@
 #!/bin/sh
-# trust-no-agent pre-commit hook — structural + invocation-axis + ticket-graph validation before every commit.
+# trust-layer pre-commit hook — structural + invocation-axis + ticket-graph validation before every commit.
 # Active via: git config core.hooksPath scripts/hooks
 root="$(git rev-parse --show-toplevel)"
 # git exports GIT_DIR/GIT_INDEX_FILE into a hook, and many test fixtures run

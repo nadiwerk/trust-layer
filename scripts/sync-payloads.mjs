@@ -2,18 +2,18 @@
 /**
  * sync-payloads.mjs — the payload generator (zero-drift contract).
  *
- * Origin: install-path audit 2026-10-19. Three of nine setup-tna payload
+ * Origin: install-path audit 2026-10-19. Three of nine setup-trust-layer payload
  * roots carried pre-0.1.39 veto adapters (a real user-reported bug) and
  * plugin/scripts/ shipped two pre-hardening modules — while every byte-sync
  * pin stayed green, because the pins enumerated a REMEMBERED list of mirrors
  * and the drifted roots were not on it. This generator replaces the lists:
  *
- *   DISCOVERY  every directory named `setup-tna` holding a SKILL.md, found by
+ *   DISCOVERY  every directory named `setup-trust-layer` holding a SKILL.md, found by
  *              walking the working directory (never .trust/ — that is user
  *              state, not distribution). A new payload location is covered by
  *              construction; no list to forget.
  *   CANONICAL  resolved from THIS script's own location (repo root):
- *              skills/meta/setup-tna/* for payload files, scripts/ for the
+ *              skills/meta/setup-trust-layer/* for payload files, scripts/ for the
  *              shared .mjs modules — mirrors never become canonical.
  *   CHECK      default mode: every mirror file must exist and be byte-identical
  *              to canonical. Any drift = exit 1 with the paths named.
@@ -23,7 +23,7 @@
  * Also enforced here (same zero-drift contract, same discovery rule — a file
  * that exists in both places must be the same file):
  *   plugin/scripts/*.mjs  <-> scripts/*.mjs (same-name comparison)
- *   .opencode/plugins/tna-gate/*.mjs <-> scripts/*.mjs
+ *   .opencode/plugins/trust-layer-gate/*.mjs <-> scripts/*.mjs
  *
  * Distribution-shape rationale (why mirrors exist at all): payloads are
  * self-contained installs per harness; deduplicating them is a distribution
@@ -37,7 +37,7 @@ import { moduleClosureNames } from './payload-closure.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
-const CANON_SKILL = join(ROOT, 'skills', 'meta', 'setup-tna');
+const CANON_SKILL = join(ROOT, 'skills', 'meta', 'setup-trust-layer');
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.trust', '.omx']);
 /** The canonical skill categories. Structure, mirroring skills/<cat>/<skill>/… . */
 const SKILL_CATEGORIES = ['discipline', 'engineering', 'meta'];
@@ -60,7 +60,7 @@ function walkFiles(dir, prefix = '') {
   return out;
 }
 
-// Relative path inside a setup-tna root -> canonical file (resolved from ROOT
+// Relative path inside a setup-trust-layer root -> canonical file (resolved from ROOT
 // or CANON_SKILL). These are the DISTRIBUTION CONTRACT, not a mirror list:
 // the paths a payload must carry; the ROOTS are discovered.
 const PAYLOAD_MAP = [
@@ -112,17 +112,17 @@ const PAYLOAD_MAP = [
   ['scripts/mandatory-gate.mjs', join(ROOT, 'scripts', 'mandatory-gate.mjs')],
   ['scripts/evidence-binding.mjs', join(ROOT, 'scripts', 'evidence-binding.mjs')],
   ['scripts/receipt-contract.mjs', join(ROOT, 'scripts', 'receipt-contract.mjs')],
-  ['.opencode/plugins/tna-gate/evidence-binding.mjs', join(ROOT, 'scripts', 'evidence-binding.mjs')],
-  ['.opencode/plugins/tna-gate/receipt-contract.mjs', join(ROOT, 'scripts', 'receipt-contract.mjs')],
-  ['.opencode/plugins/tna-gate/gate-fastpath.mjs', join(ROOT, 'scripts', 'gate-fastpath.mjs')],
-  ['veto-hooks/omp/tna-veto.ts', join(ROOT, 'veto-hooks', 'omp', 'tna-veto.ts')],
-  ['veto-hooks/omp/tna-discipline.ts', join(ROOT, 'veto-hooks', 'omp', 'tna-discipline.ts')],
-  ['veto-hooks/omp/tna-receipts-gate.ts', join(ROOT, 'veto-hooks', 'omp', 'tna-receipts-gate.ts')],
-  ['veto-hooks/pi/tna-veto.ts', join(ROOT, 'veto-hooks', 'pi', 'tna-veto.ts')],
-  ['veto-hooks/pi/tna-discipline.ts', join(ROOT, 'veto-hooks', 'pi', 'tna-discipline.ts')],
-  ['veto-hooks/dsh/tna-veto.mjs', join(ROOT, 'veto-hooks', 'dsh', 'tna-veto.mjs')],
-  ['veto-hooks/dsh/tna-discipline.mjs', join(ROOT, 'veto-hooks', 'dsh', 'tna-discipline.mjs')],
-  // The Devin adapter joined the contract late (2026-11-24): every setup-tna
+  ['.opencode/plugins/trust-layer-gate/evidence-binding.mjs', join(ROOT, 'scripts', 'evidence-binding.mjs')],
+  ['.opencode/plugins/trust-layer-gate/receipt-contract.mjs', join(ROOT, 'scripts', 'receipt-contract.mjs')],
+  ['.opencode/plugins/trust-layer-gate/gate-fastpath.mjs', join(ROOT, 'scripts', 'gate-fastpath.mjs')],
+  ['veto-hooks/omp/trust-layer-veto.ts', join(ROOT, 'veto-hooks', 'omp', 'trust-layer-veto.ts')],
+  ['veto-hooks/omp/trust-layer-discipline.ts', join(ROOT, 'veto-hooks', 'omp', 'trust-layer-discipline.ts')],
+  ['veto-hooks/omp/trust-layer-receipts-gate.ts', join(ROOT, 'veto-hooks', 'omp', 'trust-layer-receipts-gate.ts')],
+  ['veto-hooks/pi/trust-layer-veto.ts', join(ROOT, 'veto-hooks', 'pi', 'trust-layer-veto.ts')],
+  ['veto-hooks/pi/trust-layer-discipline.ts', join(ROOT, 'veto-hooks', 'pi', 'trust-layer-discipline.ts')],
+  ['veto-hooks/dsh/trust-layer-veto.mjs', join(ROOT, 'veto-hooks', 'dsh', 'trust-layer-veto.mjs')],
+  ['veto-hooks/dsh/trust-layer-discipline.mjs', join(ROOT, 'veto-hooks', 'dsh', 'trust-layer-discipline.mjs')],
+  // The Devin adapter joined the contract late (2026-11-24): every setup-trust-layer
   // payload shipped without it — the silent-omission class this file kills.
   ['veto-hooks/devin/hook.mjs', join(ROOT, 'veto-hooks', 'devin', 'hook.mjs')],
   ['veto-hooks/antigravity/hook.mjs', join(ROOT, 'veto-hooks', 'antigravity', 'hook.mjs')],
@@ -157,8 +157,8 @@ const PAYLOAD_MAP = [
   ['plugin/scripts/done-gate-devin.mjs', join(ROOT, 'scripts', 'done-gate-devin.mjs')],
   ['plugin/scripts/overlay-registry.mjs', join(ROOT, 'scripts', 'overlay-registry.mjs')],
   ['plugin/scripts/floor-composer.mjs', join(ROOT, 'scripts', 'floor-composer.mjs')],
-  ['plugin/scripts/tna-gate.mjs', join(ROOT, 'scripts', 'tna-gate.mjs')],
-  // test-runners.mjs is tna-gate's sibling import — missing here means every
+  ['plugin/scripts/trust-layer-gate.mjs', join(ROOT, 'scripts', 'trust-layer-gate.mjs')],
+  // test-runners.mjs is trust-layer-gate's sibling import — missing here means every
   // payload gate crashes on load while byte-drift stays green (the closure
   // hole measured live 2026-12-04 during xwf-02).
 ['plugin/scripts/roast-first.mjs', join(ROOT, 'scripts', 'roast-first.mjs')],
@@ -169,7 +169,7 @@ const PAYLOAD_MAP = [
   // xwf-04, measured 2026-12-04).
   ['plugin/scripts/record-receipt.mjs', join(ROOT, 'scripts', 'record-receipt.mjs')],
   ['plugin/scripts/record-test-evidence.mjs', join(ROOT, 'scripts', 'record-test-evidence.mjs')],
-  // automation-auth is tna-gate's sibling import since xwf-07 — missing here
+  // automation-auth is trust-layer-gate's sibling import since xwf-07 — missing here
   // means every payload gate crashes on load (the closure-hole class again).
   ['plugin/scripts/automation-auth.mjs', join(ROOT, 'scripts', 'automation-auth.mjs')],
   ['plugin/scripts/done-gate-claude.mjs', join(ROOT, 'scripts', 'done-gate-claude.mjs')],
@@ -199,7 +199,7 @@ const PAYLOAD_MAP = [
   ['plugin/scripts/trust-layer-meta.mjs', join(ROOT, 'scripts', 'trust-layer-meta.mjs')],
   ['plugin/scripts/trust-layer-integrity.mjs', join(ROOT, 'scripts', 'trust-layer-integrity.mjs')],
   ...['AGENTS.md', 'WORKFLOW.md'].map((f) => [`plugin/trust-layer/${f}`, join(ROOT, 'trust-layer', f)]),
-  ['.opencode/plugins/tna-gate/runtime-doors.mjs', join(ROOT, 'scripts', 'runtime-doors.mjs')],
+  ['.opencode/plugins/trust-layer-gate/runtime-doors.mjs', join(ROOT, 'scripts', 'runtime-doors.mjs')],
   // The action-gate lane split — same closure argument as the F29 and
   // orchestrator-brief lanes above: the byte-identical entrypoint imports
   // its lanes by sibling name, so a payload missing one ships an action
@@ -291,10 +291,10 @@ for (const rel of walkFiles(join(ROOT, 'scripts', 'adapter-hosts'))) {
 // ride in the payload as a tree, not as a remembered index.js: index.js has
 // static sibling imports (output-trim-hook → runtime → core), so a partial
 // copy is not the self-contained plugin the manual install path documents.
-for (const rel of walkFiles(join(ROOT, '.opencode', 'plugins', 'tna-gate'))) {
+for (const rel of walkFiles(join(ROOT, '.opencode', 'plugins', 'trust-layer-gate'))) {
   PAYLOAD_MAP.push([
-    `.opencode/plugins/tna-gate/${rel}`,
-    join(ROOT, '.opencode', 'plugins', 'tna-gate', ...rel.split('/')),
+    `.opencode/plugins/trust-layer-gate/${rel}`,
+    join(ROOT, '.opencode', 'plugins', 'trust-layer-gate', ...rel.split('/')),
   ]);
 }
 // The discovery shim is a sibling FILE, not a tree member (F9, 2026-12-15):
@@ -302,13 +302,13 @@ for (const rel of walkFiles(join(ROOT, '.opencode', 'plugins', 'tna-gate'))) {
 // .opencode/plugins/ — without this file in the payload, a copied install
 // carries enforcement logic nothing ever loads.
 PAYLOAD_MAP.push([
-  '.opencode/plugins/tna-gate.js',
-  join(ROOT, '.opencode', 'plugins', 'tna-gate.js'),
+  '.opencode/plugins/trust-layer-gate.js',
+  join(ROOT, '.opencode', 'plugins', 'trust-layer-gate.js'),
 ]);
 
 // The payload must be a self-sufficient installer: when onboarding runs from
-// a copied setup-tna directory, ROOT is that payload and `installSkills` looks
-// for `<payload>/skills`. Ship every canonical skill except setup-tna itself
+// a copied setup-trust-layer directory, ROOT is that payload and `installSkills` looks
+// for `<payload>/skills`. Ship every canonical skill except setup-trust-layer itself
 // (the installer is already present by definition). Dynamic enumeration keeps
 // a future skill in the distribution contract without a remembered-list edit.
 for (const category of SKILL_CATEGORIES) {
@@ -316,7 +316,7 @@ for (const category of SKILL_CATEGORIES) {
   let skillNames = [];
   try { skillNames = readdirSync(categoryDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { continue; }
   for (const skill of skillNames) {
-    if (category === 'meta' && skill === 'setup-tna') continue;
+    if (category === 'meta' && skill === 'setup-trust-layer') continue;
     const skillRoot = join(categoryDir, skill);
     if (!existsSync(join(skillRoot, 'SKILL.md'))) continue;
     for (const rel of walkFiles(skillRoot)) {
@@ -333,12 +333,12 @@ const walk = (dir, acc = []) => {
     const p = join(dir, name);
     let st;
     try { st = lstatSync(p); } catch { continue; }
-    // Junctions/symlinks are LOCAL INSTALL STATE (e.g. .claude/skills/setup-tna
+    // Junctions/symlinks are LOCAL INSTALL STATE (e.g. .claude/skills/setup-trust-layer
     // on this machine, from an onboarding run) — never distribution mirrors,
     // and following them risks cycles and broken Dirents. Skipped by structure.
     if (st.isSymbolicLink()) continue;
     if (!st.isDirectory()) continue;
-    if (name === 'setup-tna' && existsSync(join(p, 'SKILL.md'))) acc.push(p);
+    if (name === 'setup-trust-layer' && existsSync(join(p, 'SKILL.md'))) acc.push(p);
     else walk(p, acc);
   }
   return acc;
@@ -349,7 +349,7 @@ const discoverRoots = () => {
   // The canonical payload root IS a mirror of scripts/ and veto-hooks/ — it is
   // the copy a `cp -r` install ships from, so a stale file there is the most
   // damaging drift of all. Origin 2026-10-25: it was filtered out ("not a
-  // mirror"), which is why `skills/meta/setup-tna/veto-hooks/pi/tna-veto.ts`
+  // mirror"), which is why `skills/meta/setup-trust-layer/veto-hooks/pi/trust-layer-veto.ts`
   // sat 4 KB behind the adapter it was supposed to ship while every other pin
   // stayed green.
   return walk(cwd);
@@ -404,10 +404,10 @@ const discoverRouterMirrors = () => {
  * outside `skills/` itself is a mirror of the canonical skill tree.
  *
  * Origin 2026-11-03 (audit): discovery walked only directories named
- * `setup-tna`, so eleven of the twelve skills had NO mirror guard. Measured
+ * `setup-trust-layer`, so eleven of the twelve skills had NO mirror guard. Measured
  * drift: `expect-fail`, `fork-it` and `make-it-so` were content-different in
  * `.agents/skills`, `.claude/skills` and `plugin/copilot/.agents/skills` while
- * every setup-tna payload was clean — three copies of the skills an adopter
+ * every setup-trust-layer payload was clean — three copies of the skills an adopter
  * actually loads, silently older than canonical. Structure, not a list: any
  * `<cat>/<skill>/<file>` that exists canonically is checked, so a new skill or a
  * new payload root is covered the moment it exists.
@@ -490,7 +490,7 @@ const discoverSkillMirrors = () => {
  */
 const discoverScriptMirrors = () => {
   const out = [];
-  for (const dir of [join(ROOT, 'plugin', 'scripts'), join(ROOT, '.opencode', 'plugins', 'tna-gate')]) {
+  for (const dir of [join(ROOT, 'plugin', 'scripts'), join(ROOT, '.opencode', 'plugins', 'trust-layer-gate')]) {
     if (!existsSync(dir)) continue;
     for (const f of readdirSync(dir)) {
       if (!f.endsWith('.mjs')) continue;
@@ -500,7 +500,7 @@ const discoverScriptMirrors = () => {
   }
   const seen = new Set(out.map((m) => m.mirror));
   for (const [rel, canonical] of PAYLOAD_MAP) {
-    if (!rel.startsWith('plugin/scripts/') && !rel.startsWith('.opencode/plugins/tna-gate/')) continue;
+    if (!rel.startsWith('plugin/scripts/') && !rel.startsWith('.opencode/plugins/trust-layer-gate/')) continue;
     const mirror = join(ROOT, ...rel.split('/'));
     if (!seen.has(mirror)) { out.push({ mirror, canonical }); seen.add(mirror); }
   }
@@ -508,7 +508,7 @@ const discoverScriptMirrors = () => {
 };
 
 /**
- * Same-name adapter mirrors OUTSIDE a setup-tna payload: `plugin/<harness>/veto-hooks/`
+ * Same-name adapter mirrors OUTSIDE a setup-trust-layer payload: `plugin/<harness>/veto-hooks/`
  * copies. They are not referenced by any manifest (Copilot has no hook surface),
  * which is exactly why they rotted: measured 2026-10-25, both sat at the
  * pre-0.1.39 2319-byte shape while nine other copies were current, and the
@@ -528,11 +528,11 @@ const discoverAdapterMirrors = () => {
       try { st = lstatSync(p); } catch { continue; }
       if (st.isSymbolicLink()) continue;
       if (st.isDirectory()) { walkAdapters(p); continue; }
-      if (!/^tna-veto\.(ts|mjs)$/.test(name)) continue;
-      // Only the plugin/<harness>/veto-hooks/<harness>/ shape: the setup-tna
+      if (!/^trust-layer-veto\.(ts|mjs)$/.test(name)) continue;
+      // Only the plugin/<harness>/veto-hooks/<harness>/ shape: the setup-trust-layer
       // payloads are covered by PAYLOAD_MAP above.
       const norm = p.replace(/\\/g, '/');
-      if (norm.includes('/skills/setup-tna/')) continue;
+      if (norm.includes('/skills/setup-trust-layer/')) continue;
       const harness = norm.includes('/omp/') ? 'omp' : norm.includes('/pi/') ? 'pi' : null;
       if (!harness) continue;
       const canonical = join(ROOT, 'veto-hooks', harness, name);
@@ -565,7 +565,7 @@ if (list) {
 
 // One copy pass. MIRRORS FIRST, payloads second — the ordering is load-bearing:
 // repo-level mirror targets can themselves be canonical SOURCES for payload
-// copies (`.opencode/plugins/tna-gate/<name>.mjs` mirrors `scripts/<name>.mjs`
+// copies (`.opencode/plugins/trust-layer-gate/<name>.mjs` mirrors `scripts/<name>.mjs`
 // AND is the source every payload root copies from). Payload-first ordering
 // was the measured two-pass bug (2026-12-16): pass one copied pre-repair bytes
 // into every payload root, then fixed the source they came from.

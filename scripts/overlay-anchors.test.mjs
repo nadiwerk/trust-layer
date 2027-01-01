@@ -28,7 +28,7 @@ check('A2 a stable receipts anchor exists (the gate section)',
   [...catalog].some((a) => a === 'receipts/the-gate-function'), [...catalog].filter((a) => a.startsWith('receipts/')).slice(0, 4).join(',') || '(none)');
 check('A3 the Phase-N grammar still derives when present',
   (() => {
-    const d = mkdtempSync(join(tmpdir(), 'tna-anchors-'));
+    const d = mkdtempSync(join(tmpdir(), 'trust-layer-anchors-'));
     mkdirSync(join(d, 'toy'), { recursive: true });
     writeFileSync(join(d, 'toy', 'SKILL.md'), '# Toy\n\n### Phase 1 — do things\n');
     const c = deriveAnchorCatalog(d);

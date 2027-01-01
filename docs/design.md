@@ -1,4 +1,4 @@
-# Design decisions — why trust-no-agent is shaped this way
+# Design decisions — why trust-layer is shaped this way
 
 The durable design decisions behind the framework, written as the reasoning that
 produced them. This is the "why" that survives the work; the session-by-session

@@ -16,7 +16,7 @@ const check = (label, cond, detail = '') => {
   else { failures++; console.log(`FAIL - ${label}${detail ? ` :: ${detail}` : ''}`); }
 };
 
-const root = mkdtempSync(join(tmpdir(), 'tna-t4-matrix-'));
+const root = mkdtempSync(join(tmpdir(), 'trust-layer-t4-matrix-'));
 mkdirSync(join(root, '.trust'), { recursive: true });
 writeFileSync(join(root, '.trust', 'evidence.txt'), 'ALL PASS\n');
 
@@ -131,7 +131,7 @@ digestBroken.digest = '0'.repeat(64);
 check('M8 a rewritten digest is refused', verifyT4Matrix({ root, matrix: digestBroken }).errors.some((e) => /digest/.test(e)));
 
 const comment = join(root, 'comment-matrix.json');
-writeFileSync(comment, '<!-- TNA-T4-MATRIX all PASS -->\n');
+writeFileSync(comment, '<!-- TRUST-LAYER-T4-MATRIX all PASS -->\n');
 let commentRejected = false;
 try { JSON.parse(readFileSync(comment, 'utf8')); } catch { commentRejected = true; }
 check('M9 a self-authored HTML comment is not a matrix', commentRejected);

@@ -49,11 +49,11 @@ function deniesLedger(result) {
   } catch { return false; }
 }
 
-const fixture = mkdtempSync(join(tmpdir(), 'tna-ledger-routing-'));
+const fixture = mkdtempSync(join(tmpdir(), 'trust-layer-ledger-routing-'));
 try {
   mkdirSync(join(fixture, '.trust'));
   writeFileSync(join(fixture, '.trust', 'progress.txt'), 'existing history\n');
-  writeFileSync(join(fixture, '.trust', 'tna-gate-state.json'), JSON.stringify({
+  writeFileSync(join(fixture, '.trust', 'trust-layer-gate-state.json'), JSON.stringify({
     testPassFresh: true, command: 'node check.test.mjs', ...bindingFields(fixture), updatedAt: new Date().toISOString(),
   }));
   for (const name of ['hooks.json', 'codex.hooks.json']) {

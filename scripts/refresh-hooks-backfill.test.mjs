@@ -77,7 +77,7 @@ function fixture(prefix, { hooksShape = 'missing', hooksConsented = true, legacy
     consentedAt: '2026-12-10T00:00:00.000Z',
     did,
   }));
-  writeFileSync(join(dir, '.trust', 'tna-version'), '1.1.0\n');
+  writeFileSync(join(dir, '.trust', 'trust-layer-version'), '1.1.0\n');
   return { dir, home };
 }
 
@@ -87,7 +87,7 @@ function readStamp(dir) {
 
 // ---- H1: legacy stamp + complete executable hooks + git repo → active, wired ----
 {
-  const { dir, home } = fixture('tna-t04-h1-', { hooksShape: 'complete' });
+  const { dir, home } = fixture('trust-layer-t04-h1-', { hooksShape: 'complete' });
   const r = runRefresh(dir, home);
   const stamp = readStamp(dir);
   check('H1a refresh exits zero', r.status === 0, r.out.slice(-400));
@@ -110,7 +110,7 @@ function readStamp(dir) {
 
 // ---- H2: missing scripts/hooks → absent, precise reason ----
 {
-  const { dir, home } = fixture('tna-t04-h2-', { hooksShape: 'missing' });
+  const { dir, home } = fixture('trust-layer-t04-h2-', { hooksShape: 'missing' });
   const r = runRefresh(dir, home);
   const stamp = readStamp(dir);
   check('H2a refresh exits zero', r.status === 0, r.out.slice(-400));
@@ -121,7 +121,7 @@ function readStamp(dir) {
 
 // ---- H3: incomplete hooks → absent with the precise reason ----
 {
-  const { dir, home } = fixture('tna-t04-h3-', { hooksShape: 'incomplete' });
+  const { dir, home } = fixture('trust-layer-t04-h3-', { hooksShape: 'incomplete' });
   const r = runRefresh(dir, home);
   const stamp = readStamp(dir);
   check('H3a state is absent', stamp.did?.repositoryHooks?.state === 'absent', stamp.did?.repositoryHooks?.state);
@@ -137,7 +137,7 @@ function readStamp(dir) {
     check('H4a skipped on win32 (no POSIX executable bit)', true);
     check('H4b skipped on win32 (no POSIX executable bit)', true);
   } else {
-    const { dir, home } = fixture('tna-t04-h4-', { hooksShape: 'nonexec' });
+    const { dir, home } = fixture('trust-layer-t04-h4-', { hooksShape: 'nonexec' });
     const r = runRefresh(dir, home);
     const stamp = readStamp(dir);
     check('H4a state is absent', stamp.did?.repositoryHooks?.state === 'absent', stamp.did?.repositoryHooks?.state);
@@ -148,7 +148,7 @@ function readStamp(dir) {
 
 // ---- H5: hooks declined → declined ----
 {
-  const { dir, home } = fixture('tna-t04-h5-', { hooksShape: 'complete', hooksConsented: false });
+  const { dir, home } = fixture('trust-layer-t04-h5-', { hooksShape: 'complete', hooksConsented: false });
   const r = runRefresh(dir, home);
   const stamp = readStamp(dir);
   check('H5a state is declined', stamp.did?.repositoryHooks?.state === 'declined', stamp.did?.repositoryHooks?.state);
@@ -158,7 +158,7 @@ function readStamp(dir) {
 
 // ---- H6: not a git repository → unsupported ----
 {
-  const { dir, home } = fixture('tna-t04-h6-', { hooksShape: 'complete', gitRepo: false });
+  const { dir, home } = fixture('trust-layer-t04-h6-', { hooksShape: 'complete', gitRepo: false });
   const r = runRefresh(dir, home);
   const stamp = readStamp(dir);
   check('H6a state is unsupported', stamp.did?.repositoryHooks?.state === 'unsupported', stamp.did?.repositoryHooks?.state);
@@ -179,7 +179,7 @@ function readStamp(dir) {
 
 // ---- H8: a modern stamp is re-evaluated, not blindly carried ----
 {
-  const { dir, home } = fixture('tna-t04-h8-', { hooksShape: 'complete', legacy: false });
+  const { dir, home } = fixture('trust-layer-t04-h8-', { hooksShape: 'complete', legacy: false });
   // The stamp claims absent-but the tree NOW carries complete hooks — refresh
   // must re-evaluate to active rather than preserve the stale record.
   const r = runRefresh(dir, home);

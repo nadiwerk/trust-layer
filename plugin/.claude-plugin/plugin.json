@@ -1,11 +1,11 @@
 {
-  "name": "trust-no-agent",
+  "name": "trust-layer",
   "version": "1.2.4",
   "description": "Trust layer for coding agents: verification gates, guardrail evals, receipts, and an append-only ledger, with mechanical hooks.",
   "author": {
     "name": "nadiwerk"
   },
-  "homepage": "https://github.com/nadiwerk/trust-no-agent",
-  "repository": "https://github.com/nadiwerk/trust-no-agent",
+  "homepage": "https://github.com/nadiwerk/trust-layer",
+  "repository": "https://github.com/nadiwerk/trust-layer",
   "license": "MIT"
 }

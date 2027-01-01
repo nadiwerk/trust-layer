@@ -311,7 +311,7 @@ const check = (label, cond, detail = '') => {
   }
 }
 
-// ---- P. Prompt-time precision — referential suppression (lightweight-tna L1) ----
+// ---- P. Prompt-time precision — referential suppression (lightweight-trust-layer L1) ----
 // Evidence: 2026-12-05 session — the receipts domain false-fired on every
 // discussion mention of commit-family nouns ("7 commit ya?", "commit tadi",
 // "pada commit tadi"), training the user to ignore flags. Root cause: bare
@@ -338,7 +338,7 @@ const check = (label, cond, detail = '') => {
     const fpCases = [
       'oke jadi semua pekerjaan hari ini hanya dapat 7 commit ya? apa aja dampak dan manfaatnya buat kedepannya',
       'bagaimana dengan implementasi dari 12 point sebelumnya? apa aja yang kita terapkan pada commit tadi?',
-      'okok, tahan dulu 7 commit tadi. nah sekarang saya ingin membuat trust no agent ini jadi super ringan',
+      'okok, tahan dulu 7 commit tadi. nah sekarang saya ingin membuat trust layer ini jadi super ringan',
       'the commit history is clean',
       'apa isi commit kemarin?',
       'berapa commit yang masuk hari ini?',

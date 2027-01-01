@@ -78,7 +78,7 @@ const CHANGELOG = `# Changelog
 // AC 4 — all current: single line, no stale lines
 {
   const r = buildReport({
-    stamps: [{ project: 'trust-no-agent', version: '0.2.0' }],
+    stamps: [{ project: 'trust-layer', version: '0.2.0' }],
     upstreamVersion: '0.2.0',
     changelogText: CHANGELOG,
   });
@@ -105,7 +105,7 @@ const CHANGELOG = `# Changelog
 {
   const def = resolveConfig({});
   check('default projectsRoot is home/projects', /[\\/]projects$/.test(def.projectsRoot), def.projectsRoot);
-  check('default upstream is nadiwerk trust-no-agent changelog', def.upstreamUrl.includes('nadiwerk/trust-no-agent') && def.upstreamUrl.endsWith('CHANGELOG.md'), def.upstreamUrl);
+  check('default upstream is nadiwerk trust-layer changelog', def.upstreamUrl.includes('nadiwerk/trust-layer') && def.upstreamUrl.includes('/main/CHANGELOG.md'), def.upstreamUrl);
 
   const over = resolveConfig({ projectsRoot: 'D:/code', upstreamUrl: 'https://example.com/CHANGELOG.md' });
   check('projectsRoot override accepted', over.projectsRoot === 'D:/code', over.projectsRoot);

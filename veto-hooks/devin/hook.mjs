@@ -12,8 +12,8 @@
  * Contract: FAIL-OPEN. Unknown target, missing target script, unparsable
  * stdin, child crash or timeout all exit 0. Only a real gate verdict blocks.
  *
- * Wiring (project's .devin/hooks.v1.json, trust-no-agent as a sibling checkout):
- *   node "${DEVIN_PROJECT_DIR:-.}/../trust-no-agent/veto-hooks/devin/hook.mjs" <target>
+ * Wiring (project's .devin/hooks.v1.json, trust-layer as a sibling checkout):
+ *   node "${DEVIN_PROJECT_DIR:-.}/../trust-layer/veto-hooks/devin/hook.mjs" <target>
  *
  * The project is DEVIN_PROJECT_DIR, else cwd. gate-hook and reinject resolve
  * inside this repo; the other targets are project-owned scripts and are
@@ -24,7 +24,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const TNA = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const TRUST_LAYER_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PROJECT = resolve(process.env.DEVIN_PROJECT_DIR || process.cwd());
 const CHILD_TIMEOUT_MS = 20000;
 
@@ -139,18 +139,18 @@ export function translateChildOutput(stdout, code) {
 }
 
 export const TARGETS = Object.freeze({
-  'gate-hook': { argv: [process.execPath, join(TNA, 'plugin', 'scripts', 'gate-hook.mjs')], stdin: 'payload' },
-  'output-trim': { argv: [process.execPath, join(TNA, 'plugin', 'scripts', 'output-trim.mjs')], stdin: 'payload' },
+  'gate-hook': { argv: [process.execPath, join(TRUST_LAYER_ROOT, 'plugin', 'scripts', 'gate-hook.mjs')], stdin: 'payload' },
+  'output-trim': { argv: [process.execPath, join(TRUST_LAYER_ROOT, 'plugin', 'scripts', 'output-trim.mjs')], stdin: 'payload' },
   // done-gate ships devin-native payloads (no claude-name translation: the
   // script reads exec/write/edit shapes directly) and its block decision is
   // already devin's own contract, so no output rewrite applies either.
-  'done-gate': { argv: [process.execPath, join(TNA, 'plugin', 'scripts', 'done-gate-devin.mjs')], stdin: 'payload' },
-  'reinject': { argv: [process.execPath, join(TNA, 'scripts', 'reinject.mjs')], stdin: 'none', wrapContext: true, routerArgs: true },
+  'done-gate': { argv: [process.execPath, join(TRUST_LAYER_ROOT, 'plugin', 'scripts', 'done-gate-devin.mjs')], stdin: 'payload' },
+  'reinject': { argv: [process.execPath, join(TRUST_LAYER_ROOT, 'scripts', 'reinject.mjs')], stdin: 'none', wrapContext: true, routerArgs: true },
   'orchestrator-brief': {
-    argv: [process.execPath, firstExisting([join(TNA, 'plugin', 'scripts', 'orchestrator-brief.mjs'), join(PROJECT, 'scripts', 'orchestrator-brief.mjs')]), '--pretool'], stdin: 'payload',
+    argv: [process.execPath, firstExisting([join(TRUST_LAYER_ROOT, 'plugin', 'scripts', 'orchestrator-brief.mjs'), join(PROJECT, 'scripts', 'orchestrator-brief.mjs')]), '--pretool'], stdin: 'payload',
   },
   'roast-first': {
-    argv: [process.execPath, firstExisting([join(TNA, 'plugin', 'scripts', 'roast-first.mjs'), join(PROJECT, 'scripts', 'roast-first.mjs')])], stdin: 'payload',
+    argv: [process.execPath, firstExisting([join(TRUST_LAYER_ROOT, 'plugin', 'scripts', 'roast-first.mjs'), join(PROJECT, 'scripts', 'roast-first.mjs')])], stdin: 'payload',
   },
   'sentinel': { argv: [process.execPath, join(PROJECT, 'scripts', 'sentinel-guard.mjs'), '--hook'], stdin: 'none' },
   'impeccable': {
@@ -173,14 +173,14 @@ function runTarget(target, rawStdin) {
   const input = def.stdin === 'payload' ? JSON.stringify(transformPayload(target, payload).payload) : '';
 
   // reinject resolves router files next to ITSELF by default (repo-root —
-  // right for the framework's own use). Installed under ~/.tna that default
+  // right for the framework's own use). Installed under ~/.trust-layer that default
   // finds nothing, and even in-repo it would inject the FRAMEWORK's laws into
   // the adopter's session. Explicit path arguments win, so hand it the
   // PROJECT's router files — the floor must be the adopter's own rules.
   let argv = def.argv;
   if (def.routerArgs) {
     // Keep in sync with ROUTER_CANDIDATES in scripts/doctor-checks.mjs — this
-    // adapter is copied standalone into ~/.tna and cannot import repo modules.
+    // adapter is copied standalone into ~/.trust-layer and cannot import repo modules.
     const routers = ['AGENTS.md', 'WORKFLOW.md', 'CLAUDE.md', 'GEMINI.md']
       .map((f) => join(PROJECT, f)).filter((p) => existsSync(p));
     argv = routers.length ? [...def.argv, ...routers] : def.argv;

@@ -74,7 +74,7 @@ export function checkStale({ installedVersion, upstreamVersion }) {
   if (!installedVersion)
     return {
       level: 'unstamped',
-      message: `install carries no version stamp — detection cannot tell stale from current. Stamp it now: mkdir -p .trust && printf '<upstream-version>' > .trust/tna-version (see docs/installation.md "Updating")`,
+      message: `install carries no version stamp — detection cannot tell stale from current. Stamp it now: mkdir -p .trust && printf '<upstream-version>' > .trust/trust-layer-version (see docs/installation.md "Updating")`,
     };
   const cmp = compareSemver(installedVersion, upstreamVersion);
   if (cmp < 0)

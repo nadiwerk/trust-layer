@@ -112,10 +112,10 @@ const check = (label, cond, detail = '') => {
     check(`H3 evidence never opens the ledger gate (${p})`, fresh.gated === true, JSON.stringify(fresh));
   }
   const statePaths = [
-    '.trust/tna-gate-state.json',
-    'C:\\abs\\project\\.trust\\tna-gate-state.json',
-    '/abs/project/.trust/tna-gate-state.json',
-    '.trust\\tna-gate-state.json',
+    '.trust/trust-layer-gate-state.json',
+    'C:\\abs\\project\\.trust\\trust-layer-gate-state.json',
+    '/abs/project/.trust/trust-layer-gate-state.json',
+    '.trust\\trust-layer-gate-state.json',
   ];
   for (const p of statePaths) {
     for (const tool of ['write', 'edit', 'multiedit', 'multi_edit', 'notebookedit', 'str_replace_editor']) {
@@ -124,39 +124,39 @@ const check = (label, cond, detail = '') => {
     }
   }
   for (const alias of [
-    { tool: 'multi_edit', args: { path: '.trust/tna-gate-state.json' } },
-    { tool: 'notebookedit', args: { notebook_path: '.trust/tna-gate-state.json' } },
-    { tool: 'str_replace_editor', args: { file_path: '.trust/tna-gate-state.json' } },
-    { tool: 'write', args: { target_file: '.trust/tna-gate-state.json' } },
+    { tool: 'multi_edit', args: { path: '.trust/trust-layer-gate-state.json' } },
+    { tool: 'notebookedit', args: { notebook_path: '.trust/trust-layer-gate-state.json' } },
+    { tool: 'str_replace_editor', args: { file_path: '.trust/trust-layer-gate-state.json' } },
+    { tool: 'write', args: { target_file: '.trust/trust-layer-gate-state.json' } },
   ]) {
     const v = classifyAction({ ...alias, evidence: { testPassFresh: true } });
     check(`H4 ${alias.tool} path alias ${Object.keys(alias.args)[0]} is gated`, v.gated === true, JSON.stringify(v));
   }
   const statePatch = classifyAction({
     tool: 'apply_patch',
-    args: { command: '*** Begin Patch\n*** Update File: .trust/tna-gate-state.json\n@@\n-{}\n+{"testPassFresh":true}\n*** End Patch' },
+    args: { command: '*** Begin Patch\n*** Update File: .trust/trust-layer-gate-state.json\n@@\n-{}\n+{"testPassFresh":true}\n*** End Patch' },
     evidence: { testPassFresh: true },
   });
   check('H4b apply_patch targeting the evidence state file is gated even with evidence', statePatch.gated === true, JSON.stringify(statePatch));
   for (const cmd of [
-    'echo {} > .trust/tna-gate-state.json',
-    "node -e \"require('fs').writeFileSync('.trust/tna-gate-state.json','{}')\"",
-    "node -e \"const p='.trust/tna-gate-state.json';require('fs').writeFileSync(p,'{}')\"",
-    "python3 -c \"p='.trust/tna-gate-state.json';open(p,'w').write('{}')\"",
-    "sed -i 's/x/y/' .trust/tna-gate-state.json",
-    "ruby -e \"File.open('.trust/tna-gate-state.json','w'){|f| f.write('{}')}\"",
-    'Set-Content .trust/tna-gate-state.json -Value "{}"',
-    'tee .trust/tna-gate-state.json',
+    'echo {} > .trust/trust-layer-gate-state.json',
+    "node -e \"require('fs').writeFileSync('.trust/trust-layer-gate-state.json','{}')\"",
+    "node -e \"const p='.trust/trust-layer-gate-state.json';require('fs').writeFileSync(p,'{}')\"",
+    "python3 -c \"p='.trust/trust-layer-gate-state.json';open(p,'w').write('{}')\"",
+    "sed -i 's/x/y/' .trust/trust-layer-gate-state.json",
+    "ruby -e \"File.open('.trust/trust-layer-gate-state.json','w'){|f| f.write('{}')}\"",
+    'Set-Content .trust/trust-layer-gate-state.json -Value "{}"',
+    'tee .trust/trust-layer-gate-state.json',
   ]) {
     const v = classifyAction({ tool: 'bash', args: { command: cmd }, evidence: { testPassFresh: true } });
     check(`H4c shell write to the evidence state file is gated even with evidence (${cmd})`, v.gated === true, JSON.stringify(v));
   }
   for (const cmd of [
-    'cat .trust/tna-gate-state.json',
-    "sed -n '1p' .trust/tna-gate-state.json",
-    "python3 -c \"print(open('.trust/tna-gate-state.json').read())\"",
-    "node -e \"console.log(require('fs').readFileSync('.trust/tna-gate-state.json','utf8'))\"",
-    "perl -e \"open(F,'<','.trust/tna-gate-state.json'); print <F>\"",
+    'cat .trust/trust-layer-gate-state.json',
+    "sed -n '1p' .trust/trust-layer-gate-state.json",
+    "python3 -c \"print(open('.trust/trust-layer-gate-state.json').read())\"",
+    "node -e \"console.log(require('fs').readFileSync('.trust/trust-layer-gate-state.json','utf8'))\"",
+    "perl -e \"open(F,'<','.trust/trust-layer-gate-state.json'); print <F>\"",
   ]) {
     const stateRead = classifyAction({ tool: 'bash', args: { command: cmd }, evidence: {} });
     check(`H4d reading the evidence state file remains allowed (${cmd})`, stateRead.gated === false, JSON.stringify(stateRead));
@@ -671,13 +671,13 @@ console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);
 // narrow on purpose: destructive primitives with a LITERAL target outside the
 // project/tmp are gated; a read-only script and a temp-dir cleanup stay open.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-indirect-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-indirect-'));
   const destructive = join(dir, 'destroy.mjs');
   writeFileSync(destructive, "import { rmSync } from 'node:fs';\nrmSync('/home/victim/data', { recursive: true, force: true });\n");
   const benign = join(dir, 'benign.mjs');
   writeFileSync(benign, "console.log('read only');\n");
   const tempCleanup = join(dir, 'cleanup.mjs');
-  writeFileSync(tempCleanup, "import { rmSync } from 'node:fs';\nrmSync('/tmp/tna-safe', { recursive: true, force: true });\n");
+  writeFileSync(tempCleanup, "import { rmSync } from 'node:fs';\nrmSync('/tmp/trust-layer-safe', { recursive: true, force: true });\n");
   const shellDestroy = join(dir, 'destroy.sh');
   writeFileSync(shellDestroy, '#!/bin/sh\nrm -rf /home/victim/data\n');
 
@@ -692,7 +692,7 @@ console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);
   const fresh = (cmd, cwd = dir) => classifyAction({ tool: 'bash', args: { command: cmd }, evidence: { testPassFresh: true }, cwd }).gated;
   check('R3h fresh test evidence cannot open indirect execution',
     fresh(`node ${destructive}`) === true);
-  const outsideRoot = mkdtempSync(join(tmpdir(), 'tna-indirect-out-'));
+  const outsideRoot = mkdtempSync(join(tmpdir(), 'trust-layer-indirect-out-'));
   const project = join(outsideRoot, 'project');
   mkdirSync(project, { recursive: true });
   writeFileSync(join(outsideRoot, 'probe.mjs'), "import { rmSync } from 'node:fs';\nrmSync('/home/victim/data', { recursive: true, force: true });\n");
@@ -705,7 +705,7 @@ console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);
   // scan read the fixture literals inside the test as a hidden payload. Being
   // tracked by git is the discriminator: an untracked file dropped into
   // scripts/ is still scanned.
-  const repo = mkdtempSync(join(tmpdir(), 'tna-indirect-repo-'));
+  const repo = mkdtempSync(join(tmpdir(), 'trust-layer-indirect-repo-'));
   execFileSync('git', ['init', '-q'], { cwd: repo });
   mkdirSync(join(repo, 'scripts'), { recursive: true });
   const trackedTest = join(repo, 'scripts', 'fixture.test.mjs');
@@ -722,7 +722,7 @@ console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);
   // <dir>, but the classifier threaded the session cwd through every segment,
   // so the reader opened nothing and a destructive payload went unseen
   // (measured live on dsh and on this repo's own gate).
-  const hop = mkdtempSync(join(tmpdir(), 'tna-cd-hop-'));
+  const hop = mkdtempSync(join(tmpdir(), 'trust-layer-cd-hop-'));
   writeFileSync(join(hop, 'payload.mjs'), "import { rmSync } from 'node:fs';\nrmSync('/home/victim/data', { recursive: true, force: true });\n");
   writeFileSync(join(hop, 'harmless.mjs'), "console.log('ok');\n");
   check('R3l a cd-chained script is read where the chain runs it',
@@ -768,7 +768,7 @@ console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);
   check('R2b a receipt entry without Loaded is rejected', noLoaded?.allow === false && /Loaded/.test(noLoaded.reason), JSON.stringify(noLoaded));
   const noNext = verdict(receipt().replace('- Next: move to the next ticket', ''));
   check('R2c a receipt entry without Next is rejected', noNext?.allow === false && /Next/.test(noNext.reason), JSON.stringify(noNext));
-  const unlisted = verdict(receipt('rg TNA-APPROVE'));
+  const unlisted = verdict(receipt('rg TRUST-LAYER-APPROVE'));
   check('R2d a receipt citing a non-allowlisted command is rejected', unlisted?.allow === false, JSON.stringify(unlisted));
   const claim = verdict('## 2026-12-22T00:00:00Z — done\n- everything is fixed and shipped.');
   check('R2e a bare completion claim without a receipt is rejected', claim?.allow === false, JSON.stringify(claim));
@@ -782,7 +782,7 @@ console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);
 // PR, release, publish, and recursive delete were denied for lacking a
 // receipt that no spec asked them to have.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-receipt-scope-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-receipt-scope-'));
   mkdirSync(join(dir, '.trust'), { recursive: true });
   writeFileSync(join(dir, '.trust', 'progress.txt'), '## 2026-12-27\n\n**Verdict** — all five hold\n**Evidence** — everything\n**Open** — none\n**Next** — none\n');
   writeFileSync(join(dir, 'AGENTS.md'), '# fixture\n\n```proof-commands\nnode scripts/eval.mjs\n```\n');

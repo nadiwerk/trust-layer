@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { gitSpawn } from './hermetic-git.mjs';
 import { bindingFields } from '../evidence-binding.mjs';
 
-const STATE_REL = join('.trust', 'tna-gate-state.json');
+const STATE_REL = join('.trust', 'trust-layer-gate-state.json');
 
 /** A real git repo: the commit state hash needs HEAD + a staged diff. */
 export function makeGitRepo(dir) {

@@ -7,7 +7,7 @@ function createDisciplineCore(__E, __node, __cfg) {
   const { join } = __node.path;
   const { spawnSync } = __node.cp;
   const home = process.env.USERPROFILE || process.env.HOME || __node.os.homedir();
-  const TRACE_PATH = __cfg.tracePath ?? join(home, `.${__cfg.harness}`, 'agent', 'hooks', 'tna-trace.log');
+  const TRACE_PATH = __cfg.tracePath ?? join(home, `.${__cfg.harness}`, 'agent', 'hooks', 'trust-layer-trace.log');
   const ROUTER_SOURCE_FILES = ['AGENTS.md', 'WORKFLOW.md'];
   const EVIDENCE = new Set(__cfg.evidenceTools ?? ['bash', 'powershell', 'pwsh', 'shell', 'exec_command', 'read', 'grep', 'glob', 'eval']);
   const TOOL_BLOCK_TYPES = new Set(['tool-call', 'tool_use', 'toolCall']);
@@ -20,16 +20,16 @@ function createDisciplineCore(__E, __node, __cfg) {
   const ROUTER_FALLBACK_ROOTS = (__cfg.fallbackRoots ?? []).map((p) => p.replace(/^~/, home));
 
   function trace(event, detail) {
-    if (process.env.TNA_HOOK_TRACE !== '1') return;
+    if (process.env.TRUST_LAYER_HOOK_TRACE !== '1') return;
     try {
       mkdirSync(join(home, `.${__cfg.harness}`, 'agent', 'hooks'), { recursive: true });
-      appendFileSync(TRACE_PATH, JSON.stringify({ ts: new Date().toISOString(), hook: 'tna-discipline', event, detail }) + '\n');
+      appendFileSync(TRACE_PATH, JSON.stringify({ ts: new Date().toISOString(), hook: 'trust-layer-discipline', event, detail }) + '\n');
     } catch { /* tracing must never fail a session */ }
   }
 
   function stripHostInstructions(prompt) {
     const lines = String(prompt ?? '').split(/\r?\n/);
-    const ROUTER_HEADING = /^\s*#{1,3}\s*(\d+\.\s*)?(Klasifikasi sebelum|Trigger matrix|Aturan inti|Discipline floor|Trust No Agent)\b/i;
+    const ROUTER_HEADING = /^\s*#{1,3}\s*(\d+\.\s*)?(Klasifikasi sebelum|Trigger matrix|Aturan inti|Discipline floor|Trust Layer)\b/i;
     const ANY_HEADING = /^\s*#{1,3}\s+\S/;
     const kept = [];
     let inside = false;
@@ -138,7 +138,7 @@ function createDisciplineCore(__E, __node, __cfg) {
     return [
       join(cwd, '.trust', 'trust-layer', 'runtime', 'scripts', 'settlement-cli.mjs'),
       join(cwd, 'plugin', 'scripts', 'settlement-cli.mjs'),
-      join(home, '.tna', 'plugin', 'scripts', 'settlement-cli.mjs'),
+      join(home, '.trust-layer', 'plugin', 'scripts', 'settlement-cli.mjs'),
     ];
   }
 
@@ -200,7 +200,7 @@ function createDisciplineCore(__E, __node, __cfg) {
   function buildArm(routed) {
     const bullets = routed.map((s) => `- **${s}** — ${__E.DOMAIN_INSTRUCTION[s]}`).join('\n');
     return [
-      `## ${__cfg.armMarker ?? 'Trust No Agent — delegated-execution contract'} (injected by the omp discipline gate)`,
+      `## ${__cfg.armMarker ?? 'Trust Layer — delegated-execution contract'} (injected by the omp discipline gate)`,
       '',
       "You are a delegated worker. The parent router's rules apply to you; they were not",
       'otherwise present in your context. Obey these:',
@@ -226,7 +226,7 @@ function createDisciplineCore(__E, __node, __cfg) {
       const dir = join(process.env.DEVIN_PROJECT_DIR || cwd || process.cwd(), '.trust');
       mkdirSync(dir, { recursive: true });
       const b = { ts: new Date().toISOString(), event: 'SessionStart', source };
-      writeFileSync(join(dir, 'tna-enforcement-alive.json'), JSON.stringify(b) + '\n');
+      writeFileSync(join(dir, 'trust-layer-enforcement-alive.json'), JSON.stringify(b) + '\n');
     } catch { /* observability never breaks the session */ }
   }
 
@@ -257,7 +257,7 @@ function createDisciplineCore(__E, __node, __cfg) {
           const resolved = resolveFloor(cwd);
           if (resolved) {
             parts.push(
-              'trust-no-agent — the router is installed and active in this session. These rules are '
+              'trust-layer — the router is installed and active in this session. These rules are '
               + `quoted from the router at ${resolved.source}:\n\n${resolved.floor}\n\n`
               + 'No performative agreement or performative refusal: agreement is a technical claim + '
               + 'evidence (file:line, fresh output), dissent is a technical reason + alternative. A '
@@ -280,7 +280,7 @@ function createDisciplineCore(__E, __node, __cfg) {
         }
         return {
           message: {
-            customType: 'tna-floor',
+            customType: 'trust-layer-floor',
             content: parts.join('\n\n'),
             display: false,
             attribution: 'agent',
@@ -304,7 +304,7 @@ function createDisciplineCore(__E, __node, __cfg) {
           let mutated = 0;
           const next = items.map((item) => {
             if (!item || typeof item !== 'object' || typeof item.task !== 'string') return item;
-            if (item.task.includes(__cfg.armMarker ?? 'Trust No Agent — delegated-execution contract')) return item;
+            if (item.task.includes(__cfg.armMarker ?? 'Trust Layer — delegated-execution contract')) return item;
             const routingText = [
               item.task,
               typeof item.context === 'string' ? item.context : '',
@@ -365,9 +365,9 @@ function createDisciplineCore(__E, __node, __cfg) {
           if (!process.stdout?.isTTY) {
             try { process.stderr.write(`${notice}\n`); } catch { /* fail-open */ }
           }
-          return { entries: [{ type: 'custom_message', customType: 'tna-receipts-gate', content: notice, display: true }] };
+          return { entries: [{ type: 'custom_message', customType: 'trust-layer-receipts-gate', content: notice, display: true }] };
         }
-        return { continue: true, entries: [{ type: 'custom_message', customType: 'tna-receipts-gate', content: notice, display: true }] };
+        return { continue: true, entries: [{ type: 'custom_message', customType: 'trust-layer-receipts-gate', content: notice, display: true }] };
       } catch {
         return undefined;
       }

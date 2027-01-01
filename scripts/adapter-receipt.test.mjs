@@ -45,7 +45,7 @@ const RECEIPT = `${CLAIM}\n#### Receipt\n**Verdict** — the parser is fixed\n**
 
 const dirs = [];
 const makeRepo = (ledgerText) => {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-adapter-receipt-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-adapter-receipt-'));
   dirs.push(dir);
   mkdirSync(join(dir, '.trust'), { recursive: true });
   writeFileSync(join(dir, '.trust', 'progress.txt'), ledgerText, 'utf8');
@@ -60,15 +60,15 @@ const makeRepo = (ledgerText) => {
 const COMMIT = 'git commit -m "t4 probe"';
 
 async function loadPi() {
-  const mod = await import(new URL('../veto-hooks/pi/tna-veto.ts', import.meta.url).href);
+  const mod = await import(new URL('../veto-hooks/pi/trust-layer-veto.ts', import.meta.url).href);
   return mod.default ?? mod;
 }
 async function loadOmp() {
-  const mod = await import(new URL('../veto-hooks/omp/tna-veto.ts', import.meta.url).href);
+  const mod = await import(new URL('../veto-hooks/omp/trust-layer-veto.ts', import.meta.url).href);
   return mod.default ?? mod;
 }
 async function loadDsh() {
-  return import(new URL('../veto-hooks/dsh/tna-veto.mjs', import.meta.url).href);
+  return import(new URL('../veto-hooks/dsh/trust-layer-veto.mjs', import.meta.url).href);
 }
 
 function piHarness(factory) {

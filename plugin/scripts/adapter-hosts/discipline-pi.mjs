@@ -3,7 +3,7 @@ const __discCore = createDisciplineCore(__E, __node, {
   traceBeforeParts: true,
   settle: true,
   arming: false,
-  noticeIntro: 'MANDATORY DOMAIN DETECTED — trust-no-agent mandatory-gate flagged this request (keyword signal — verify, it is not proof of a violation):',
+  noticeIntro: 'MANDATORY DOMAIN DETECTED — trust-layer mandatory-gate flagged this request (keyword signal — verify, it is not proof of a violation):',
   evidenceTools: ['bash', 'powershell', 'pwsh', 'shell', 'exec_command', 'read', 'grep', 'glob', 'eval'],
   settlementMode: 'block',
 });

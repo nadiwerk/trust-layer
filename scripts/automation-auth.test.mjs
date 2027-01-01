@@ -5,7 +5,7 @@
 // The security invariants under test:
 //  - absent env proof → no authorization, ever (interactive sessions unchanged)
 //  - an invalid/unlintable config grants NOTHING (fail-closed)
-//  - a command that self-assigns TNA_AUTOMATION_RUN is never authorized
+//  - a command that self-assigns TRUST_LAYER_AUTOMATION_RUN is never authorized
 //    (the proof must be inherited from the launching harness, not the command)
 //  - escalate always wins over allowed
 //  - unmapped irreversibles (rm -rf) are never pre-authorizable
@@ -20,7 +20,7 @@ const check = (name, cond, detail = '') => {
 };
 
 const { automationAuthorization, actionVerb } = await import('./automation-auth.mjs');
-const { decideBefore } = await import('./tna-gate.mjs');
+const { decideBefore } = await import('./trust-layer-gate.mjs');
 const { bindingFields } = await import('./evidence-binding.mjs');
 
 const freshProof = new Date().toISOString().slice(0, 10);
@@ -36,12 +36,12 @@ const validCfg = (over = {}) => JSON.stringify({
 });
 
 const fixtureDir = (cfgText) => {
-  const d = mkdtempSync(join(tmpdir(), 'tna-auto-'));
+  const d = mkdtempSync(join(tmpdir(), 'trust-layer-auto-'));
   mkdirSync(join(d, '.trust'), { recursive: true });
   if (cfgText != null) writeFileSync(join(d, '.trust', 'automation.json'), cfgText);
   return d;
 };
-const env = { TNA_AUTOMATION_RUN: 'nightly-deps' };
+const env = { TRUST_LAYER_AUTOMATION_RUN: 'nightly-deps' };
 
 // ---- pure authorization surface ----
 {
@@ -71,7 +71,7 @@ const env = { TNA_AUTOMATION_RUN: 'nightly-deps' };
 {
   const d = fixtureDir(validCfg());
   check('U5 env naming a run id absent from the config → null',
-    automationAuthorization({ env: { TNA_AUTOMATION_RUN: 'other-run' }, root: d }) === null);
+    automationAuthorization({ env: { TRUST_LAYER_AUTOMATION_RUN: 'other-run' }, root: d }) === null);
   rmSync(d, { recursive: true, force: true });
 }
 
@@ -92,7 +92,7 @@ check('U6e rm -rf → null (never pre-authorizable)', actionVerb('rm -rf') === n
   // exact bypass automation-auth.mjs's own header disclaims.
   check('U7 automation without fresh evidence is DENIED (automation never bypasses evidence)',
     v.allow === false && /evidence/i.test(v.reason), JSON.stringify(v));
-  writeFileSync(join(d, '.trust', 'tna-gate-state.json'), JSON.stringify({
+  writeFileSync(join(d, '.trust', 'trust-layer-gate-state.json'), JSON.stringify({
     testPassFresh: true, command: 'node x.test.mjs', ...bindingFields(d), updatedAt: new Date().toISOString(),
   }));
   const v2 = decideBefore({ dir: d, tool: 'bash', args: { command: 'git push origin main' }, env });
@@ -115,7 +115,7 @@ check('U6e rm -rf → null (never pre-authorizable)', actionVerb('rm -rf') === n
 }
 {
   const d = fixtureDir(validCfg());
-  const v = decideBefore({ dir: d, tool: 'bash', args: { command: 'TNA_AUTOMATION_RUN=nightly-deps git push origin main' }, env });
+  const v = decideBefore({ dir: d, tool: 'bash', args: { command: 'TRUST_LAYER_AUTOMATION_RUN=nightly-deps git push origin main' }, env });
   check('U10 self-assigning the proof var in the command is never authorized',
     v.allow === false, JSON.stringify(v));
   rmSync(d, { recursive: true, force: true });

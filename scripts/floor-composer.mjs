@@ -15,7 +15,7 @@
  * never degrade the core discipline.
  *
  * composeFloor stays pure; the CLI below is only a driver over the runtime
- * seam — it exists because the global rules/tna-floor.md copy rotted for
+ * seam — it exists because the global rules/trust-layer-floor.md copy rotted for
  * weeks with no official regeneration path (upgrade-gaps item 4, 2026-12-08).
  */
 import { writeFileSync } from 'node:fs';

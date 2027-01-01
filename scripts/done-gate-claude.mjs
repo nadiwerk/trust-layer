@@ -38,7 +38,7 @@ function fingerprint(text) {
 }
 
 export const CLAUDE_CORRECTION =
-  'TNA done-gate: this turn claimed completion WITHOUT a verifying tool call in the same turn. ' +
+  'Trust Layer done-gate: this turn claimed completion WITHOUT a verifying tool call in the same turn. ' +
   'Run the appropriate verification command now (tests/typecheck/lint/build), read its output, ' +
   'then restate the completion claim based on that evidence. Do not repeat the claim without evidence.';
 
@@ -137,7 +137,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '
       if (!tp || !existsSync(tp)) process.exit(0); // fail-open
       const raw = readFileSync(tp, 'utf8');
       const messages = normalizeTranscript(raw);
-      const statePath = process.env.TNA_DONE_GATE_STATE || `${tp}.tna-done-gate.json`;
+      const statePath = process.env.TRUST_LAYER_DONE_GATE_STATE || `${tp}.trust-layer-done-gate.json`;
       let state = { corrected: [], corrections: 0 };
       try { if (existsSync(statePath)) state = { ...state, ...JSON.parse(readFileSync(statePath, 'utf8')) }; } catch { /* fail-open */ }
       const v = settleVerdict(messages, {

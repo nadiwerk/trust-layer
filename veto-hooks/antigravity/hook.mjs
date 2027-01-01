@@ -17,7 +17,7 @@
  * denies.
  *
  * Wiring (project's .agents/hooks.json or global ~/.gemini/config/hooks.json):
- *   "tna-veto": {
+ *   "trust-layer-veto": {
  *     "PreToolUse":  [{ "matcher": "*", "hooks": [{ "type": "command", "command": "node <abs>/veto-hooks/antigravity/hook.mjs", "timeout": 20 }] }],
  *     "PostToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "node <abs>/veto-hooks/antigravity/hook.mjs", "timeout": 20 }] }],
  *     "PreInvocation": [{ "type": "command", "command": "node <abs>/veto-hooks/antigravity/hook.mjs", "timeout": 20 }],
@@ -33,9 +33,9 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const TNA = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const GATE = join(TNA, 'plugin', 'scripts', 'gate-hook.mjs');
-const STOP_GATE = join(TNA, 'plugin', 'scripts', 'done-gate-antigravity.mjs');
+const TRUST_LAYER_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const GATE = join(TRUST_LAYER_ROOT, 'plugin', 'scripts', 'gate-hook.mjs');
+const STOP_GATE = join(TRUST_LAYER_ROOT, 'plugin', 'scripts', 'done-gate-antigravity.mjs');
 const CHILD_TIMEOUT_MS = 20000;
 
 function clonePayload(payload) {

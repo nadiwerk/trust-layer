@@ -47,9 +47,9 @@ const { matchesAnyCommand } = await import(pathToFileURL(join(ROOT, 'scripts', '
 
 const adapters = {};
 for (const name of ['pi', 'omp']) {
-  adapters[name] = await import(pathToFileURL(join(ROOT, 'veto-hooks', name, 'tna-veto.ts')).href);
+  adapters[name] = await import(pathToFileURL(join(ROOT, 'veto-hooks', name, 'trust-layer-veto.ts')).href);
 }
-adapters.dsh = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'dsh', 'tna-veto.mjs')).href);
+adapters.dsh = await import(pathToFileURL(join(ROOT, 'veto-hooks', 'dsh', 'trust-layer-veto.mjs')).href);
 
 // ---- P1. Command truth-table parity across all four surfaces ----
 {
@@ -116,7 +116,7 @@ function makeDshHarness(dir) {
 }
 
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-parity-p2-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-parity-p2-'));
   const rows = [];
   for (const name of ['pi', 'omp']) {
     const h = makePiHarness();

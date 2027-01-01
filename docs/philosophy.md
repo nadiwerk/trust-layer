@@ -8,7 +8,7 @@ An AI coding agent works for an hour. It writes the feature, runs into two error
 
 You check. There are no tests. The type error it "fixed" was suppressed, not fixed. The feature works in the happy path only. Nothing it claimed was a lie, exactly — it was a *guess dressed as a report*. And the entire cost of verifying it just transferred to you.
 
-Most frameworks responded to this by making agents faster: more tokens, more parallel subagents, more autonomy, longer context. trust-no-agent starts from the opposite bet: **the bottleneck was never speed. It was trust.** An agent that can't prove its work is a liability, no matter how fast it is.
+Most frameworks responded to this by making agents faster: more tokens, more parallel subagents, more autonomy, longer context. trust-layer starts from the opposite bet: **the bottleneck was never speed. It was trust.** An agent that can't prove its work is a liability, no matter how fast it is.
 
 ## The four Iron Laws
 

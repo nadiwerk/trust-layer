@@ -4,14 +4,14 @@
  * T05, upstream gap report 2026-12-13, P1).
  *
  * Measured upstream AND on the reference machine itself: a canonical
- * user-level TNA hook and a compatibility/overlay adapter are wired for the
+ * user-level Trust Layer hook and a compatibility/overlay adapter are wired for the
  * same lifecycle event (this machine's own ~/.config/devin/config.json wires
- * .tna/veto-hooks/devin/hook.mjs gate-hook AND .config/devin/scripts/hook.mjs
+ * .trust-layer/veto-hooks/devin/hook.mjs gate-hook AND .config/devin/scripts/hook.mjs
  * gate-hook on the same PreToolUse/UserPromptSubmit). Duplicate gate wiring
  * makes one event emit two verdicts and duplicate log entries.
  *
  * Required invariant:
- *   - doctor/setup detects duplicate TNA gate wiring per harness+event+target
+ *   - doctor/setup detects duplicate Trust Layer gate wiring per harness+event+target
  *   - findings classify exact-duplicate vs canonical+overlay vs intentional
  *   - gate-consuming surfaces (PreToolUse/UserPromptSubmit gate-hook)
  *     must have one clear owner — overlaps are reported with the safe repair
@@ -40,11 +40,11 @@ try {
   scan = await import('./hook-composition.mjs');
 } catch (e) { scanError = e; }
 
-const CANONICAL = '/home/user/.tna/veto-hooks/devin/hook.mjs';
+const CANONICAL = '/home/user/.trust-layer/veto-hooks/devin/hook.mjs';
 const COMPAT = '/home/user/.config/devin/scripts/hook.mjs';
 
 function devinConfig(entries) {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-t05-cfg-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-t05-cfg-'));
   const file = join(dir, 'config.json');
   writeFileSync(file, JSON.stringify({ version: 1, hooks: entries }, null, 2));
   return { dir, file, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
@@ -74,7 +74,7 @@ const gh = (path) => `node "${path}" gate-hook`;
   const ups = findings.filter((f) => f.event === 'UserPromptSubmit' && f.classification === 'canonical-overlay');
   check('D2a the canonical+overlay overlap is detected on PreToolUse', pre.length === 1, JSON.stringify(findings));
   check('D2b the canonical+overlay overlap is detected on UserPromptSubmit', ups.length === 1);
-  check('D2c both competing commands are named', pre[0]?.consumers?.length === 2 && pre[0].consumers.some((c) => c.includes('.tna')) && pre[0].consumers.some((c) => c.includes('.config')), JSON.stringify(pre[0]?.consumers));
+  check('D2c both competing commands are named', pre[0]?.consumers?.length === 2 && pre[0].consumers.some((c) => c.includes('.trust-layer')) && pre[0].consumers.some((c) => c.includes('.config')), JSON.stringify(pre[0]?.consumers));
   check('D2d non-consuming verbs (orchestrator-brief) never count as a competing owner',
     !findings.some((f) => JSON.stringify(f.consumers ?? []).includes('orchestrator-brief')));
   check('D2e the repair tells the operator to keep exactly one owner — never silently disable',
@@ -106,28 +106,28 @@ const gh = (path) => `node "${path}" gate-hook`;
   fx.cleanup();
 }
 {
-  // D5: a well-formed config with NO tna wiring produces zero findings
+  // D5: a well-formed config with NO trust-layer wiring produces zero findings
   const fx = devinConfig({ PreToolUse: [group(['node "/x/other.mjs" thing'])] });
   const findings = scan ? scan.scanHookComposition({ configPath: fx.file }) : [];
-  check('D5 non-tna wiring produces zero findings', scanError == null && findings.length === 0, scanError ? 'module absent — vacuous' : JSON.stringify(findings));
+  check('D5 non-trust-layer wiring produces zero findings', scanError == null && findings.length === 0, scanError ? 'module absent — vacuous' : JSON.stringify(findings));
   fx.cleanup();
 }
 
 // ---- P-series: pi/omp filesystem overlap ----
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-t05-pi-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-t05-pi-'));
   const home = join(dir, 'home');
   mkdirSync(join(home, '.pi', 'agent', 'extensions'), { recursive: true });
   mkdirSync(join(dir, 'proj', '.pi', 'extensions'), { recursive: true });
-  writeFileSync(join(home, '.pi', 'agent', 'extensions', 'tna-veto.ts'), '// user copy');
-  writeFileSync(join(dir, 'proj', '.pi', 'extensions', 'tna-veto.ts'), '// project copy');
+  writeFileSync(join(home, '.pi', 'agent', 'extensions', 'trust-layer-veto.ts'), '// user copy');
+  writeFileSync(join(dir, 'proj', '.pi', 'extensions', 'trust-layer-veto.ts'), '// project copy');
   const findings = scan ? scan.scanHookComposition({ cwd: join(dir, 'proj'), home }) : [];
   const pi = findings.filter((f) => f.harness === 'pi');
   check('P1a pi user+project copies are detected as an overlay composition', pi.length >= 1, JSON.stringify(findings));
   check('P1b the pi finding is on a gate-consuming surface', pi[0]?.consuming === true);
   check('P1c the pi finding names both copies', JSON.stringify(pi[0]?.consumers ?? []).includes('user') || pi[0]?.consumers?.length === 2, JSON.stringify(pi[0]));
   // control: project copy only
-  rmSync(join(home, '.pi', 'agent', 'extensions', 'tna-veto.ts'));
+  rmSync(join(home, '.pi', 'agent', 'extensions', 'trust-layer-veto.ts'));
   const solo = scan ? scan.scanHookComposition({ cwd: join(dir, 'proj'), home }) : [];
   check('P2 a project-only pi install produces no pi finding (control)', scanError == null && !solo.some((f) => f.harness === 'pi'), scanError ? 'module absent — vacuous' : JSON.stringify(solo));
   rmSync(dir, { recursive: true, force: true });
@@ -140,7 +140,7 @@ const gh = (path) => `node "${path}" gate-hook`;
 // — measured fixture: canonical in user config only, compatibility in project
 // hooks.v1.json only, zero findings anywhere while both hooks fire. ----
 function projectHooksFile(entries) {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-t03-proj-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-t03-proj-'));
   const file = join(dir, 'hooks.v1.json');
   writeFileSync(file, JSON.stringify(entries, null, 2));
   return { dir, file, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
@@ -155,7 +155,7 @@ function projectHooksFile(entries) {
   check('X1a cross-file canonical+overlay composition is detected as canonical-overlay', overlays.length === 1, JSON.stringify(findings));
   check('X1b the finding is consuming (both hooks fire on the same event)', overlays[0]?.consuming === true);
   check('X1c the repair names the exact file holding the overlay entry', Boolean(overlays[0]?.repair?.includes(proj.file)), overlays[0]?.repair);
-  check('X1d both competing commands are named', overlays[0]?.consumers?.some((c) => c.includes('.tna')) && overlays[0]?.consumers?.some((c) => c.includes('.config')), JSON.stringify(overlays[0]?.consumers));
+  check('X1d both competing commands are named', overlays[0]?.consumers?.some((c) => c.includes('.trust-layer')) && overlays[0]?.consumers?.some((c) => c.includes('.config')), JSON.stringify(overlays[0]?.consumers));
   user.cleanup(); proj.cleanup();
 }
 {
@@ -221,7 +221,7 @@ function projectHooksFile(entries) {
   // G2: end-to-end — doctor run in a fixture project with a composition-laden
   // user config reports the overlap and the repair, never silent.
   const { spawnSync } = await import('node:child_process');
-  const dir = mkdtempSync(join(tmpdir(), 'tna-t05-doc-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-t05-doc-'));
   const home = join(dir, 'home');
   mkdirSync(join(home, '.config', 'devin'), { recursive: true });
   mkdirSync(join(dir, 'proj', '.trust'), { recursive: true });
@@ -242,7 +242,7 @@ function projectHooksFile(entries) {
     /keep exactly one gate-hook owner/.test(out), compositionLines.join(' | ').slice(0, 400));
   check('G2c control: a clean home produces no overlap warning',
     (() => {
-      const clean = mkdtempSync(join(tmpdir(), 'tna-t05-docclean-'));
+      const clean = mkdtempSync(join(tmpdir(), 'trust-layer-t05-docclean-'));
       mkdirSync(join(clean, 'proj', '.trust'), { recursive: true });
       writeFileSync(join(clean, 'proj', 'AGENTS.md'), '# fixture\n');
       const r2 = spawnSync(process.execPath, [join(HERE, 'doctor.mjs')], {
@@ -262,7 +262,7 @@ function projectHooksFile(entries) {
   // must report the cross-file overlap; v1.1.2 was blind to it twice over
   // (independent scans + unparsable bare format).
   const { spawnSync } = await import('node:child_process');
-  const dir = mkdtempSync(join(tmpdir(), 'tna-t03-doc-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-t03-doc-'));
   const home = join(dir, 'home');
   mkdirSync(join(home, '.config', 'devin'), { recursive: true });
   mkdirSync(join(dir, 'proj', '.devin'), { recursive: true });
@@ -292,13 +292,13 @@ function projectHooksFile(entries) {
 // user wiring plus the plugin's own gate-hook registration; both consume the
 // same one-shot approval unless the scan composes both files.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-t01-pcache-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-t01-pcache-'));
   const home = join(dir, 'home');
   const cfgFile = join(home, '.config', 'devin', 'config.json');
-  const pluginFile = join(home, '.local', 'share', 'devin', 'cli', 'plugins_cache', 'cache', 'tna', 'abc', 'hooks', 'hooks.json');
+  const pluginFile = join(home, '.local', 'share', 'devin', 'cli', 'plugins_cache', 'cache', 'trust-layer', 'abc', 'hooks', 'hooks.json');
   mkdirSync(dirname(cfgFile), { recursive: true });
   mkdirSync(dirname(pluginFile), { recursive: true });
-  const canonical = `node "${join(home, '.tna', 'veto-hooks', 'devin', 'hook.mjs')}" gate-hook`;
+  const canonical = `node "${join(home, '.trust-layer', 'veto-hooks', 'devin', 'hook.mjs')}" gate-hook`;
   const pluginGate = 'node "${CLAUDE_PLUGIN_ROOT}/scripts/gate-hook.mjs"';
   writeFileSync(cfgFile, JSON.stringify({
     version: 1,
@@ -328,11 +328,11 @@ function projectHooksFile(entries) {
 {
   // Control: config-only wiring is one owner, even though the plugin cache
   // location is scanned when present.
-  const dir = mkdtempSync(join(tmpdir(), 'tna-t01-pclean-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-t01-pclean-'));
   const home = join(dir, 'home');
   const cfgFile = join(home, '.config', 'devin', 'config.json');
   mkdirSync(dirname(cfgFile), { recursive: true });
-  const canonical = `node "${join(home, '.tna', 'veto-hooks', 'devin', 'hook.mjs')}" gate-hook`;
+  const canonical = `node "${join(home, '.trust-layer', 'veto-hooks', 'devin', 'hook.mjs')}" gate-hook`;
   writeFileSync(cfgFile, JSON.stringify({
     version: 1,
     hooks: { PreToolUse: [group([canonical])], UserPromptSubmit: [group([canonical])] },
@@ -345,19 +345,19 @@ function projectHooksFile(entries) {
 
 
 // ---- SC-series: stale Devin plugin-cache versions (ticket 04) ----
-// Devin's plugins_cache is versioned. Upgrades can leave older trust-no-agent
+// Devin's plugins_cache is versioned. Upgrades can leave older trust-layer
 // trees beside the newest one; doctor must name the stale directories for the
 // operator, never auto-delete shared CLI state.
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-t04-stalecache-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-t04-stalecache-'));
   const home = join(dir, 'home');
-  const pluginDir = join(home, '.local', 'share', 'devin', 'cli', 'plugins_cache', 'cache', 'trust-no-agent');
+  const pluginDir = join(home, '.local', 'share', 'devin', 'cli', 'plugins_cache', 'cache', 'trust-layer');
   for (const version of ['1.1.1', '1.1.3', '1.1.4']) {
     mkdirSync(join(pluginDir, version), { recursive: true });
     writeFileSync(join(pluginDir, version, 'plugin.json'), JSON.stringify({ version }));
   }
   const findings = scan?.scanStaleDevinPluginCaches?.(home) ?? [];
-  check('SC1 three cached trust-no-agent versions produce one stale-cache finding',
+  check('SC1 three cached trust-layer versions produce one stale-cache finding',
     findings.length === 1, JSON.stringify(findings));
   const hit = findings[0];
   check('SC2 newest is the highest semver cached version',
@@ -372,13 +372,13 @@ function projectHooksFile(entries) {
   rmSync(dir, { recursive: true, force: true });
 }
 {
-  const dir = mkdtempSync(join(tmpdir(), 'tna-t04-onecache-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-t04-onecache-'));
   const home = join(dir, 'home');
-  const versionDir = join(home, '.local', 'share', 'devin', 'cli', 'plugins_cache', 'cache', 'trust-no-agent', '1.1.4');
+  const versionDir = join(home, '.local', 'share', 'devin', 'cli', 'plugins_cache', 'cache', 'trust-layer', '1.1.4');
   mkdirSync(versionDir, { recursive: true });
   writeFileSync(join(versionDir, 'plugin.json'), JSON.stringify({ version: '1.1.4' }));
   const findings = scan?.scanStaleDevinPluginCaches?.(home) ?? [];
-  check('SC5 one cached trust-no-agent version produces zero findings (control)',
+  check('SC5 one cached trust-layer version produces zero findings (control)',
     findings.length === 0, JSON.stringify(findings));
   rmSync(dir, { recursive: true, force: true });
 }
@@ -386,9 +386,9 @@ function projectHooksFile(entries) {
   // A republished tag can leave two caches reporting the same version. Semver
   // cannot order them, so the tie-break must follow install recency; readdir
   // order is filesystem-defined and can name the older cache "newest".
-  const dir = mkdtempSync(join(tmpdir(), 'tna-t04-sameversion-'));
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-t04-sameversion-'));
   const home = join(dir, 'home');
-  const pluginDir = join(home, '.local', 'share', 'devin', 'cli', 'plugins_cache', 'cache', 'trust-no-agent');
+  const pluginDir = join(home, '.local', 'share', 'devin', 'cli', 'plugins_cache', 'cache', 'trust-layer');
   const older = join(pluginDir, 'a-older');
   const newer = join(pluginDir, 'b-newer');
   const olderTime = new Date('2026-12-16T09:00:00Z');

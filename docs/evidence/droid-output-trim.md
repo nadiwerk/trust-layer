@@ -1,6 +1,6 @@
 # Droid — output-trim wrapper receipt (1.42.0)
 
-Fresh live probe on 2026-12-30 in a throwaway project directory using the user-scope trust-no-agent plugin (the manifest's `PreToolUse` `Execute` group invokes `scripts/output-trim.mjs`).
+Fresh live probe on 2026-12-30 in a throwaway project directory using the user-scope trust-layer plugin (the manifest's `PreToolUse` `Execute` group invokes `scripts/output-trim.mjs`).
 
 The single prompt asked Droid to run one command through `Execute`: print 200 distinct lines (`0000-` through `0199-`, ~66 bytes each).
 

@@ -1,0 +1,9 @@
+%% trust-layer verification loop — regenerate:
+%%   npx -y @mermaid-js/mermaid-cli -i trust-layer-loop.mmd -o trust-layer-loop.light.png -t default -b transparent -s 2 -p mmdc-puppeteer.json
+%%   npx -y @mermaid-js/mermaid-cli -i trust-layer-loop.mmd -o trust-layer-loop.dark.png  -t dark    -b transparent -s 2 -p mmdc-puppeteer.json
+flowchart TD
+    C["1. Claim<br/>name files, behavior, commands"] --> V["2. Verify<br/>run declared proof fresh"]
+    V --> R["3. Receipt<br/>Verdict / Evidence / Open / Next"]
+    R --> L["4. Ledger<br/>append the record"]
+    L --> E["5. Guardrail eval<br/>turn the failure into a check"]
+    E -.->|"next unit"| C

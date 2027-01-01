@@ -69,19 +69,10 @@ Every unit follows the same five stages, so a done claim always leaves
 evidence you can inspect. You get fewer silent failures, a record another
 session can pick up, and permanent guards against repeat bugs.
 
-```mermaid
-flowchart TD
-    C["1. Claim<br/>name files, behavior, commands"] --> V["2. Verify<br/>run declared proof fresh"]
-    V --> R["3. Receipt<br/>Verdict / Evidence / Open / Next"]
-    R --> L["4. Ledger<br/>append the record"]
-    L --> E["5. Guardrail eval<br/>turn the failure into a check"]
-    E -.->|"next unit"| C
-    V -->|"not verified"| X["Denied<br/>run the proof"]
-    X --> V
-    R --> G["Commit gate / action veto"]
-    G -->|"fresh"| OK["Landed"]
-    G -->|"missing or stale"| X
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/trust-layer-loop.dark.png">
+  <img src="assets/trust-layer-loop.light.png" alt="Trust Layer verification loop: Claim, Verify, Receipt, Ledger, Guardrail eval, then the next unit returns to Claim">
+</picture>
 
 | Stage | What you get |
 |---|---|
@@ -180,17 +171,6 @@ Know exactly what you are getting, with no false confidence:
 - **Proof commands are required.** An install without declared proof commands
   fails closed at commit and reports partial readiness; there is no hidden
   allowlist fallback.
-
-## Docs and project
-
-Go deeper when you need setup details, design rationale, harness support, or a
-security path:
-
-- [docs/trust-layer.md](docs/trust-layer.md) — trust-layer-only install and behavior
-- [docs/installation.md](docs/installation.md) — CLI, overlays, plugin, bridge runbook
-- [docs/design.md](docs/design.md) — positioning, Iron Laws, mechanical boundary
-- [docs/compatibility.md](docs/compatibility.md) — harness capability matrix
-- [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Contributing
 

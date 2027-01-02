@@ -17,6 +17,7 @@ baseline. Pre-fork upstream release history is preserved in
 - **Installed runtime CLI can initialize and re-initialize projects.** The installed runtime reads bundled router templates from its flattened runtime layout and preloads template/runtime sources before clearing the payload, so `init` works from the installed CLI and a self re-init no longer deletes the install before failing.
 - **Eval guides and evidence records restored.** Restored the upstream eval guides and evidence records (`evals/scenarios.md`, `evals/cross-workflow.md`, `evals/live-results.md`, `evals/self-trigger-battery.md`, `evals/self-trigger-log.md`, `docs/evals/agentic-v1.md`, `docs/evals/calibration.md`, `docs/evals/coverage.md`, `docs/evals/evidence-claims.md`, `docs/evals/human-panel.md`, `docs/evals/skill-arm.md`) to their active paths. Historical skill-era vocabulary stays confined to those retained eval records; active docs point at the restored paths.
 - **Gate-meter battery evidence path and row shape.** Doctor's gate meter now reads the inspected project's `evals/self-trigger-log.md` instead of the framework checkout root and ignores per-scenario table rows, so real battery TRIGGER rows surface while the verdict remains WARN-only.
+- **Active context baseline reflects the zero-skill fork.** `docs/evals/context-baseline.md` now records the current measured router, zero skill surface, floor, and total, and drops the pre-fork bundled-skill claims; `scripts/context-budget.test.mjs` guards both the measured table and stale wording.
 
 ## [0.1.3] - 2027-01-02
 

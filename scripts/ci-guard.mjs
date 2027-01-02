@@ -62,7 +62,6 @@ export function workflowTarget(filePath) {
   const name = basename(filePath);
   if (name === 'ci.yml' || name === 'ci.yaml') return 'ci';
   if (name === 'release.yml' || name === 'release.yaml') return 'release';
-  if (name === 'deploy-pages.yml' || name === 'deploy-pages.yaml') return 'pages';
   return 'other';
 }
 
@@ -215,7 +214,7 @@ function executedTestSuites(runBody) {
 /**
  * @param {string} text workflow file contents
  * @param {{resolveScript?: (p: string) => string | null, target?: string, root?: string}} [opts]
- *   resolver for M5, target ('ci' gets M7/M8; release/pages don't), root for M8 discovery
+ *   resolver for M5, target ('ci' gets M7/M8; non-CI workflows don't), root for M8 discovery
  * @returns {{valid: boolean|null, errors: string[], stats: {jobs: number, steps: {job: string, name: string}[], scriptRefs: string[], parser: string}}}
  */
 export async function checkWorkflow(text, opts = {}) {
@@ -427,7 +426,7 @@ export async function checkWorkflow(text, opts = {}) {
   // enforced goes unwatched — the v0.1.25/26 darkness in a new shape (there
   // the job never built; here the job builds but checks nothing). Each ref
   // below is a suite whose absence must fail the file, by name. CI-target only:
-  // release/deploy workflows are not responsible for the CI gate list.
+  // non-CI workflows are not responsible for the CI gate list.
   if (target === 'ci') {
     for (const ref of [
       'scripts/eval.mjs',

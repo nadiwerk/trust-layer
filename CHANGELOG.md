@@ -11,6 +11,10 @@ baseline. Pre-fork upstream release history is preserved in
 
 ## [Unreleased]
 
+## [0.1.4] - 2027-01-02
+
+Patch release bundling fixes and upgrades for the CLI, installed runtime, eval records, gate meter, and active context baseline.
+
 ### Fixed
 
 - **CLI help and health-check parity.** `trust-layer.mjs --help`/`-h` now works in first position, and `check` fails when `core.hooksPath` no longer targets the installed hooks or an installed hook is not executable, matching doctor's hook-wiring guard.
@@ -160,7 +164,8 @@ with zero bundled skills.
   removal. Adopters should use the trust-layer CLI or refreshed adapters.
 - Plugin payload guard and static overlay anchors work with zero skill files.
 
-[Unreleased]: https://github.com/nadiwerk/trust-layer/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/nadiwerk/trust-layer/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/nadiwerk/trust-layer/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/nadiwerk/trust-layer/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/nadiwerk/trust-layer/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/nadiwerk/trust-layer/compare/v0.1.0...v0.1.1

@@ -11,6 +11,19 @@ baseline. Pre-fork upstream release history is preserved in
 
 ## [Unreleased]
 
+## [0.1.3] - 2027-01-02
+
+Maintenance release removing false ledger-audit findings for retired site paths and generic recurrence vocabulary.
+
+### Changed
+
+- **Payload mirror and measured baselines.** `plugin/scripts/ledger-audit.mjs` stays byte-identical to the canonical module, and the file-budget and enforcement-surface baselines track the ledger-audit guard.
+
+### Fixed
+
+- **Retired site path visual-gate false positives.** `ledger-audit.mjs` applies the visual gate only when a supplied project root still has a `site/` tree, while embedders without a root keep the existing marker-only behavior; pinned by fail-first B3/B4 tests.
+- **Generic recurrence vocabulary noise.** The lesson recurrence stoplist excludes the measured generic migration and project terms (`drift`, `pages`, `private`, `purge`, `stale`, `still`, `trust`, `workflow`) while concrete failure classes remain visible; pinned by fail-first P7.
+
 ## [0.1.2] - 2027-01-02
 
 Maintenance release removing the upstream-derived site and modernizing GitHub Actions pins.
@@ -139,7 +152,8 @@ with zero bundled skills.
   removal. Adopters should use the trust-layer CLI or refreshed adapters.
 - Plugin payload guard and static overlay anchors work with zero skill files.
 
-[Unreleased]: https://github.com/nadiwerk/trust-layer/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/nadiwerk/trust-layer/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/nadiwerk/trust-layer/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/nadiwerk/trust-layer/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/nadiwerk/trust-layer/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/nadiwerk/trust-layer/releases/tag/v0.1.0

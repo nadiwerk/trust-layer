@@ -11,7 +11,7 @@
     {
       "name": "trust-layer",
       "description": "Trust layer for coding agents: verification gates, guardrail evals, receipts, and an append-only ledger, with mechanical hooks.",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "author": {
         "name": "nadiwerk"
       },

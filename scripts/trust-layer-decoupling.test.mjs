@@ -2,7 +2,7 @@
 /**
  * Decoupling contract for active product surfaces and private-work leakage.
  *
- * Active docs/site/manifests/evals may not claim a bundled skill catalog,
+ * Active docs/manifests/evals may not claim a bundled skill catalog,
  * stale skill counts, setup-tna onboarding, deleted skill-only tooling, or
  * private/local paths. Historical skill wording may stay under docs/archive
  * or docs/specs; private/local references are forbidden in every tracked file.
@@ -33,15 +33,22 @@ check('D4 opencode gate no longer carries a skill restore snapshot path',
 // Counter-direction + fail-first: the scanner must reject a stale claim and pass clean prose.
 {
   const dir = mkdtempSync(join(tmpdir(), 'trust-layer-decoupling-'));
-  mkdirSync(join(dir, 'site'), { recursive: true });
   writeFileSync(join(dir, 'README.md'), '# trust layer\nNo bundled skills.\nOverlay: .trust/skills-overlay/demo/SKILL.md\n');
-  writeFileSync(join(dir, 'site', 'index.html'), '<p>verification gates, receipts, ledger</p>\n');
   const clean = scanDecoupling(dir);
   check('D5 clean fixture passes with the overlay exception', clean.violations.length === 0, JSON.stringify(clean.violations));
   writeFileSync(join(dir, 'README.md'), '# old\nRun /setup-tna for the 10-skill bundle.\n');
   const stale = scanDecoupling(dir);
   check('D6 stale claim is rejected by label', stale.violations.some((v) => v.label === 'setup-tna onboarding')
     && stale.violations.some((v) => v.label === 'stale skill count'), JSON.stringify(stale.violations));
+  rmSync(dir, { recursive: true, force: true });
+}
+{
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-decoupling-site-'));
+  mkdirSync(join(dir, 'site'), { recursive: true });
+  writeFileSync(join(dir, 'site', 'index.html'), '<p>Run /setup-tna for the 10-skill bundle.</p>\n');
+  const ignored = scanDecoupling(dir);
+  check('D13 site/ is not an active product surface',
+    ignored.files.length === 0 && ignored.violations.length === 0, JSON.stringify(ignored));
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -83,6 +90,12 @@ check('D4 opencode gate no longer carries a skill restore snapshot path',
     legacyHits.length === 0,
     legacyHits.slice(0, 20).join(', '));
 }
+check('D14 removed site and Pages deployment artifacts are absent',
+  !existsSync(join(ROOT, 'site'))
+    && !existsSync(join(ROOT, '.github', 'workflows', 'deploy-pages.yml'))
+    && !existsSync(join(ROOT, 'scripts', 'site.test.mjs'))
+    && result.files.every((f) => !f.startsWith('site/') && f !== '.github/workflows/deploy-pages.yml'),
+  JSON.stringify(result.files.filter((f) => f.startsWith('site/') || f === '.github/workflows/deploy-pages.yml')));
 {
   const dir = mkdtempSync(join(tmpdir(), 'trust-layer-private-'));
   mkdirSync(join(dir, 'docs', 'archive'), { recursive: true });

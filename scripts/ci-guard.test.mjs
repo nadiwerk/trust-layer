@@ -335,15 +335,14 @@ const SOUND_WITH_GATES = SOUND;
 }
 
 // H4: Every committed workflow file is validated, with target inferred from its
-// name: ci.yml gets M7, release.yml and deploy-pages.yml pass structurally and
-// syntactically without inheriting CI-only gate requirements.
+// name: ci.yml gets M7, release.yml passes structurally and syntactically
+// without inheriting CI-only gate requirements.
 {
   const { readFileSync } = await import('node:fs');
   const { resolve } = await import('node:path');
   const workflows = [
     ['ci.yml', 'ci'],
     ['release.yml', 'release'],
-    ['deploy-pages.yml', 'pages'],
   ];
   for (const [file, target] of workflows) {
     const full = resolve(import.meta.dirname, '..', '.github', 'workflows', file);

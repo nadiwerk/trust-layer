@@ -266,9 +266,6 @@ jobs:
         with:
           node-version: 24
 
-      - name: Site acceptance contract
-        run: node scripts/site.test.mjs
-
       - name: Hook entry-point contract (fail-open)
         run: node scripts/gate-hook.test.mjs
 

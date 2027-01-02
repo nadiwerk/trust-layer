@@ -1,9 +1,10 @@
 {
   "scripts": 129,
-  "lines": 27523,
+  "lines": 27530,
   "updated": "2027-01-02",
-  "reason": "remove the dead Pages workflow target from ci-guard after the Pages workflow deletion",
-  "signoff": "nadiwerk (owner requested all fix/upgrade work pushed)",
+  "reason": "fix ledger-audit false positives: gate visual findings on the active site/ tree and stoplist measured migration/generic vocabulary",
+  "offset": "no new gate scripts; growth is limited to the existing ledger-audit module and does not add a new mechanism, module, or gate",
+  "signoff": "nadiwerk (session directive: Oke lakukan semuanya)",
   "history": [
     {
       "date": "2026-12-27",
@@ -404,6 +405,20 @@
       },
       "reason": "remove the dead Pages workflow target from ci-guard after the Pages workflow deletion",
       "signoff": "nadiwerk (owner requested all fix/upgrade work pushed)"
+    },
+    {
+      "date": "2027-01-02",
+      "from": {
+        "scripts": 129,
+        "lines": 27523
+      },
+      "to": {
+        "scripts": 129,
+        "lines": 27530
+      },
+      "reason": "fix ledger-audit false positives: gate visual findings on the active site/ tree and stoplist measured migration/generic vocabulary",
+      "offset": "no new gate scripts; growth is limited to the existing ledger-audit module and does not add a new mechanism, module, or gate",
+      "signoff": "nadiwerk (session directive: Oke lakukan semuanya)"
     }
   ]
 }

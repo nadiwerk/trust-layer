@@ -34,7 +34,7 @@
  * degrades to coverage gaps — never hard-fail on unprovable data.
  */
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { classifyTask, MANDATORY_DOMAINS, RECOMMENDED_DOMAINS } from './mandatory-gate.mjs';
 import { auditLedgerReceipts } from './receipt-enforcement.mjs';
@@ -191,6 +191,8 @@ const LESSON_STOPWORDS = new Set([
   'then', 'than', 'have', 'does', 'done', 'make', 'made', 'more', 'most',
   'some', 'such', 'very', 'into', 'over', 'error', 'fail', 'fails', 'failed',
   'active', 'paths', 'payload', 'plugin', 'tests', 'budget', 'coupled', 'deleted', 'legacy', 'local', 'skill',
+  // migration-arc descriptors and project/grammar nouns measured on the 2027-01-02 ledger cleanup
+  'drift', 'pages', 'private', 'purge', 'stale', 'still', 'trust', 'workflow',
   // ID function words + generic lesson grammar — a real 60-lesson adopter
   // file (sample-app, 2026-11-23) put "sehingga" in 36 root_causes, "tanpa" in 27.
   'adalah', 'agar', 'akan', 'antara', 'atau', 'belum', 'bisa', 'dalam',
@@ -516,6 +518,11 @@ export function auditLedger({ ledgerText, today, recencyDays = RECENCY_DAYS, les
   }
 
   const entries = splitEntries(ledgerText, today);
+  // Historical entries can mention a site/ path after that site was removed
+  // from the repo. When the caller supplies the project root, the visual gate
+  // only applies while the site/ tree actually exists; embedders without a
+  // root keep the original marker-only behavior.
+  const activeVisualPath = !root || existsSync(join(root, 'site'));
 
   // M8's tier text, read ONCE and used by both the tier-level L11 check below
   // and the per-entry M8 comparison: the reader needs the same text for both,
@@ -677,8 +684,8 @@ export function auditLedger({ ledgerText, today, recencyDays = RECENCY_DAYS, les
         message: `entry ${date} claims an all-yes verdict (Loaded: receipts + verdict claim) with no evidence token (test output, exit code, diff ref) — a claimed receipt without evidence is indistinguishable from compliance; attach the run (command + output + exit) or drop the claim (docs/specs/hardening-general.md AC6)`,
       });
 
-    // M2 — site/ visual change without rendered-output evidence
-    const siteFix = body.includes(VISUAL_FIX_MARKER);
+    // M2 — active site/ visual change without rendered-output evidence
+    const siteFix = activeVisualPath && body.includes(VISUAL_FIX_MARKER);
     const hasRendered = RENDERED_EVIDENCE.some((m) => body.toLowerCase().includes(m.toLowerCase()));
     if (siteFix && !hasRendered)
       findings.push({

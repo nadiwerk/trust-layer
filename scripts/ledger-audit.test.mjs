@@ -147,6 +147,47 @@ const undatedEntry = (lines) => `### Session Summary - unit\n${lines}\n`;
     JSON.stringify(res.findings));
 }
 
+// B3. Root without an active site/ tree → historical site/ mentions are not a visual fix
+{
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const root = mkdtempSync(join(tmpdir(), 'ledger-no-site-'));
+  try {
+    const res = auditLedger({
+      ledgerText: entry('- Removed old site/Pages workflow; Open: site/ is unchanged'),
+      today: TODAY,
+      root,
+    });
+    check('B3 historical site/ mention is clean when site/ is absent from root',
+      !res.findings.some((f) => f.kind === 'visual-gate'),
+      JSON.stringify(res.findings));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+// B4. Root WITH an active site/ tree → the visual gate still fires
+{
+  const { mkdirSync, mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const root = mkdtempSync(join(tmpdir(), 'ledger-with-site-'));
+  try {
+    mkdirSync(join(root, 'site'));
+    const res = auditLedger({
+      ledgerText: entry('- Modified site/index.html: fixed gap in .laws block'),
+      today: TODAY,
+      root,
+    });
+    check('B4 site fix without rendered evidence is flagged when site/ exists',
+      res.findings.some((f) => f.kind === 'visual-gate'),
+      JSON.stringify(res.findings));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
 // ---- C. Context confirmation (M3) — visual feedback fix without restatement ----
 
 // C1. Visual-feedback entry (screenshot/diagram/source imagery) without a
@@ -1318,6 +1359,25 @@ const lesson = (rc, date = '2026-09-08') =>
   check('P6 generic engineering vocabulary is stoplisted while a real class still fires',
     recurring.some((f) => f.message.includes('"drizzle"')) &&
     !recurring.some((f) => /"(active|paths|payload|plugin|tests|budget|coupled|deleted|legacy|local|skill)"/.test(f.message)),
+    JSON.stringify(recurring));
+}
+
+// P7. Generic migration-arc vocabulary never clusters as a recurring failure class
+{
+  const genericMigration = 'drift pages private purge stale still trust workflow';
+  const res = auditLedger({
+    ledgerText: entry('- Loaded: receipts\n- Verification: `node x.test.mjs` 1/1, exit 0\n- Next: none'),
+    today: TODAY,
+    lessonsText: [
+      lesson(`${genericMigration} drizzle`),
+      lesson(`${genericMigration} drizzle`),
+      lesson(`${genericMigration} drizzle`),
+    ].join('\n'),
+  });
+  const recurring = res.findings.filter((f) => f.kind === 'recurring-pattern');
+  check('P7 generic migration vocabulary is stoplisted while a real class still fires',
+    recurring.some((f) => f.message.includes('"drizzle"')) &&
+    !recurring.some((f) => /"(drift|pages|private|purge|stale|still|trust|workflow)"/.test(f.message)),
     JSON.stringify(recurring));
 }
 

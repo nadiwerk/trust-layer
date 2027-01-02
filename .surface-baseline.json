@@ -1,10 +1,10 @@
 {
   "scripts": 129,
-  "lines": 27530,
+  "lines": 27544,
   "updated": "2027-01-02",
-  "reason": "fix ledger-audit false positives: gate visual findings on the active site/ tree and stoplist measured migration/generic vocabulary",
-  "offset": "no new gate scripts; growth is limited to the existing ledger-audit module and does not add a new mechanism, module, or gate",
-  "signoff": "nadiwerk (session directive: Oke lakukan semuanya)",
+  "reason": "make trust-layer check verify active core.hooksPath and executable hooks, and accept first-position --help/-h",
+  "offset": "no new gate scripts or mechanism; growth stays inside existing CLI parseArgs/check functions and syncs the plugin mirror",
+  "signoff": "nadiwerk (session directive: Perbaiki dua cacat CLI)",
   "history": [
     {
       "date": "2026-12-27",
@@ -419,6 +419,20 @@
       "reason": "fix ledger-audit false positives: gate visual findings on the active site/ tree and stoplist measured migration/generic vocabulary",
       "offset": "no new gate scripts; growth is limited to the existing ledger-audit module and does not add a new mechanism, module, or gate",
       "signoff": "nadiwerk (session directive: Oke lakukan semuanya)"
+    },
+    {
+      "date": "2027-01-02",
+      "from": {
+        "scripts": 129,
+        "lines": 27530
+      },
+      "to": {
+        "scripts": 129,
+        "lines": 27544
+      },
+      "reason": "make trust-layer check verify active core.hooksPath and executable hooks, and accept first-position --help/-h",
+      "offset": "no new gate scripts or mechanism; growth stays inside existing CLI parseArgs/check functions and syncs the plugin mirror",
+      "signoff": "nadiwerk (session directive: Perbaiki dua cacat CLI)"
     }
   ]
 }

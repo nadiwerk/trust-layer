@@ -10,8 +10,8 @@
  *   node scripts/trust-layer.mjs doctor [--project <dir>]
  */
 import {
-  chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync,
-  rmSync, statSync, writeFileSync,
+  accessSync, chmodSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync,
+  readFileSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -74,8 +74,8 @@ function safeHooksPath(project, value) {
 }
 
 function parseArgs(argv) {
-  const args = { command: argv[0] ?? '', project: process.cwd() };
-  for (let i = 1; i < argv.length; i++) {
+  const args = { command: '', project: process.cwd() };
+  for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--project') {
       if (!argv[i + 1]) throw new Error('--project requires a directory');
       args.project = resolve(argv[++i]);
@@ -83,6 +83,8 @@ function parseArgs(argv) {
       args.project = resolve(argv[i].slice('--project='.length));
     } else if (argv[i] === '--help' || argv[i] === '-h') {
       args.help = true;
+    } else if (!args.command) {
+      args.command = argv[i];
     } else {
       throw new Error(`unknown argument: ${argv[i]}`);
     }
@@ -339,6 +341,18 @@ function check(project) {
   const msgPath = join(paths.hooksDir, 'commit-msg');
   if (existsSync(prePath) && readFileSync(prePath, 'utf8') !== preCommitScript()) missing.push('pre-commit hook content');
   if (existsSync(msgPath) && readFileSync(msgPath, 'utf8') !== commitMsgScript()) missing.push('commit-msg hook content');
+  if (process.platform !== 'win32') {
+    for (const [label, file] of [['pre-commit', prePath], ['commit-msg', msgPath]]) {
+      if (!existsSync(file)) continue;
+      try { accessSync(file, constants.X_OK); }
+      catch { missing.push(`${label} hook is not executable`); }
+    }
+  }
+  const hooksPath = gitConfig(project, 'core.hooksPath');
+  const expectedHooksPath = manifest.hooksDir ?? HOOKS_REL;
+  if (!hooksPath || resolve(project, hooksPath) !== paths.hooksDir) {
+    missing.push(`core.hooksPath=${hooksPath || 'unset'} (expected ${expectedHooksPath})`);
+  }
   const agents = existsSync(paths.routerFile) ? readFileSync(paths.routerFile, 'utf8') : '';
   if (!agents.includes(ROUTER_START) || !agents.includes(ROUTER_END)) missing.push(`${manifest.routerFile ?? 'AGENTS.md'} managed block`);
   missing.push(...verifyPayloadIntegrity(payloadDir, manifest.integrity));

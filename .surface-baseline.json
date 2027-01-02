@@ -1,9 +1,9 @@
 {
   "scripts": 129,
-  "lines": 27524,
+  "lines": 27523,
   "updated": "2027-01-02",
-  "reason": "remove the upstream-derived site and Pages workflow surface; drop site and Pages paths from active-surface scanning",
-  "signoff": "nadiwerk (owner selected remove site and unpublish Pages)",
+  "reason": "remove the dead Pages workflow target from ci-guard after the Pages workflow deletion",
+  "signoff": "nadiwerk (owner requested all fix/upgrade work pushed)",
   "history": [
     {
       "date": "2026-12-27",
@@ -391,6 +391,19 @@
       },
       "reason": "remove the upstream-derived site and Pages workflow surface; drop site and Pages paths from active-surface scanning",
       "signoff": "nadiwerk (owner selected remove site and unpublish Pages)"
+    },
+    {
+      "date": "2027-01-02",
+      "from": {
+        "scripts": 129,
+        "lines": 27524
+      },
+      "to": {
+        "scripts": 129,
+        "lines": 27523
+      },
+      "reason": "remove the dead Pages workflow target from ci-guard after the Pages workflow deletion",
+      "signoff": "nadiwerk (owner requested all fix/upgrade work pushed)"
     }
   ]
 }

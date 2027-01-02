@@ -18,7 +18,7 @@
  *
  * Run: node scripts/ci-guard.test.mjs   (exit 0 = all expectations hold)
  */
-import { checkWorkflow } from './ci-guard.mjs';
+import { checkWorkflow, workflowTarget } from './ci-guard.mjs';
 
 let failures = 0;
 const check = (label, cond, detail = '') => {
@@ -353,6 +353,18 @@ const SOUND_WITH_GATES = SOUND;
       JSON.stringify({ valid, parser: stats.parser, errors }),
     );
   }
+}
+
+// H5: Only CI and release workflows get special target treatment. With the
+// bundled Pages workflow removed, deploy-pages names are generic other files.
+{
+  check(
+    'H5 workflow target inference has no Pages special case',
+    workflowTarget('.github/workflows/ci.yml') === 'ci'
+      && workflowTarget('.github/workflows/release.yml') === 'release'
+      && workflowTarget('.github/workflows/deploy-pages.yml') === 'other'
+      && workflowTarget('.github/workflows/custom.yml') === 'other',
+  );
 }
 
 // ---- W. Windows job scope is honest and explicit (CI4) ----

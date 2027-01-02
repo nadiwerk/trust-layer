@@ -1,6 +1,10 @@
 # Archived eval evidence artifacts (historical JSON logs, append-only by run).
 evals/agentic/arms/
 
+# Restored upstream eval evidence logs are historical and grow outside budget.
+evals/live-results.md
+evals/self-trigger-log.md
+
 # Archived history is preserved verbatim and grows outside the active budget.
 docs/archive/
 

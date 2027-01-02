@@ -157,5 +157,20 @@ for (const [label, opts, want] of [
   }
 }
 
+// ---- T. The active context baseline document matches the zero-skill surface ----
+{
+  const doc = readFileSync(join(repo, 'docs', 'evals', 'context-baseline.md'), 'utf8');
+  const expected = measureContextBudget(repo);
+  check('T1 context baseline doc records the current measured components',
+    new RegExp(`\\| Router \\| ${expected.routerChars} \\|`).test(doc) &&
+      new RegExp(`\\| Skills \\| 0 \\|`).test(doc) &&
+      new RegExp(`\\| Floor \\| ${expected.floorChars} \\|`).test(doc) &&
+      new RegExp(`\\| \\*\\*Total\\*\\* \\| \\*\\*${expected.totalChars}\\*\\* \\| ~${expected.estTokens} estimated tokens \\|`).test(doc),
+    `expected router=${expected.routerChars} floor=${expected.floorChars} total=${expected.totalChars} tokens=${expected.estTokens}`);
+  check('T2 context baseline doc carries no pre-fork bundled-skill claims',
+    !/10 top-level skills|three mandatory skill entry files|skill registry|14,400|16,000/i.test(doc),
+    'stale pre-fork skill wording remains');
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures ? 1 : 0);

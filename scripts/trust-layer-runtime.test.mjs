@@ -3,7 +3,7 @@
  * Zero-skill installed-runtime tests — doctor, tamper, security, and overlays.
  * Zero dependencies. Run: node scripts/trust-layer-runtime.test.mjs
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -121,6 +121,39 @@ const temps = [];
   check('DOC doctor rejects an inert pre-commit hook',
     inertDoctor.status !== 0 && !/installation readiness full/i.test(inertDoctor.stdout),
     `exit=${inertDoctor.status} out=${(inertDoctor.stdout + inertDoctor.stderr).slice(-600)}`);
+}
+
+// CLI contract: first-position help flags work, and check certifies hook wiring.
+{
+  const home = fresh('tl-home-cli-');
+  const { dir } = initProject('tl-proj-cli-', home);
+  temps.push(home, dir);
+  const init = cli(['init', '--project', dir], ROOT, home);
+  check('CLI init fixture exits 0', init.status === 0, `exit=${init.status}`);
+
+  const helpLong = cli(['--help'], ROOT, home);
+  check('CLI first-position --help exits 0 and prints usage',
+    helpLong.status === 0 && /usage:/i.test(helpLong.stdout),
+    `exit=${helpLong.status} out=${(helpLong.stdout + helpLong.stderr).slice(-400)}`);
+  const helpShort = cli(['-h'], ROOT, home);
+  check('CLI first-position -h exits 0 and prints usage',
+    helpShort.status === 0 && /usage:/i.test(helpShort.stdout),
+    `exit=${helpShort.status} out=${(helpShort.stdout + helpShort.stderr).slice(-400)}`);
+
+  const unset = git(dir, ['config', '--unset', 'core.hooksPath']);
+  const checkUnset = cli(['check', '--project', dir], ROOT, home);
+  check('CLI check rejects an install whose core.hooksPath is inactive',
+    unset.status === 0 && checkUnset.status !== 0 && /hooksPath/i.test(`${checkUnset.stdout}${checkUnset.stderr}`),
+    `exit=${checkUnset.status} out=${(checkUnset.stdout + checkUnset.stderr).slice(-400)}`);
+
+  if (process.platform !== 'win32') {
+    const reinit = cli(['init', '--project', dir], ROOT, home);
+    chmodSync(join(dir, '.trust', 'trust-layer', 'hooks', 'pre-commit'), 0o644);
+    const checkMode = cli(['check', '--project', dir], ROOT, home);
+    check('CLI check rejects a non-executable installed hook',
+      reinit.status === 0 && checkMode.status !== 0 && /executable|permission/i.test(`${checkMode.stdout}${checkMode.stderr}`),
+      `exit=${checkMode.status} out=${(checkMode.stdout + checkMode.stderr).slice(-400)}`);
+  }
 }
 
 // Security: untrusted manifests and symlinked router files cannot escape.

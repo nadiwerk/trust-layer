@@ -11,6 +11,10 @@ baseline. Pre-fork upstream release history is preserved in
 
 ## [Unreleased]
 
+### Fixed
+
+- **CLI help and health-check parity.** `trust-layer.mjs --help`/`-h` now works in first position, and `check` fails when `core.hooksPath` no longer targets the installed hooks or an installed hook is not executable, matching doctor's hook-wiring guard.
+
 ## [0.1.3] - 2027-01-02
 
 Maintenance release removing false ledger-audit findings for retired site paths and generic recurrence vocabulary.

@@ -11,11 +11,33 @@ baseline. Pre-fork upstream release history is preserved in
 
 ## [Unreleased]
 
+## [0.1.2] - 2027-01-02
+
+Maintenance release removing the upstream-derived site and modernizing GitHub Actions pins.
+
+### Added
+
+- **Weekly GitHub Actions Dependabot updates.** `.github/dependabot.yml` tracks
+  GitHub Actions on a weekly schedule with `ci` commit prefixes.
+
+### Changed
+
+- **Pinned GitHub Actions upgrades.** CI and release workflows pin
+  `actions/checkout` v7.0.1 and `actions/setup-node` v7.2.0 to full commit SHAs.
+- **Measured baseline re-pins.** File-budget and enforcement-surface baselines
+  track the removed site/Pages surface and the ci-guard cleanup.
+
 ### Removed
 
 - **Bundled site and GitHub Pages deployment.** Removed the upstream-derived
   `site/`, `deploy-pages.yml`, and `site.test.mjs`; CI and decoupling guards no
-  longer carry site or Pages paths.
+  longer carry site or Pages paths. GitHub Pages was disabled and the
+  deployment workflow was deleted.
+
+### Fixed
+
+- **Dead Pages workflow target.** `ci-guard` treats `deploy-pages` names as
+  generic non-CI workflows, pinned by H5.
 
 ## [0.1.1] - 2027-01-02
 
@@ -117,6 +139,7 @@ with zero bundled skills.
   removal. Adopters should use the trust-layer CLI or refreshed adapters.
 - Plugin payload guard and static overlay anchors work with zero skill files.
 
-[Unreleased]: https://github.com/nadiwerk/trust-layer/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/nadiwerk/trust-layer/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/nadiwerk/trust-layer/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/nadiwerk/trust-layer/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/nadiwerk/trust-layer/releases/tag/v0.1.0

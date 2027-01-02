@@ -1,5 +1,5 @@
 {
-  ".github/workflows/ci.yml": 5431,
+  ".github/workflows/ci.yml": 5411,
   "docs/compatibility.md": 12915,
   "docs/installation.md": 5023,
   "docs/specs/decision-composition.md": 5034,
@@ -7,7 +7,7 @@
   "scripts/adopter-position-verification.test.mjs": 7188,
   "scripts/agentic-eval.test.mjs": 5009,
   "scripts/ci-guard.mjs": 5911,
-  "scripts/ci-guard.test.mjs": 5473,
+  "scripts/ci-guard.test.mjs": 5460,
   "scripts/devin-hook.test.mjs": 5879,
   "scripts/doctor-checks.mjs": 7816,
   "scripts/doctor.test.mjs": 16407,

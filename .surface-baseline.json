@@ -1,10 +1,9 @@
 {
   "scripts": 129,
-  "lines": 27525,
+  "lines": 27524,
   "updated": "2027-01-02",
-  "reason": "filter generic engineering vocabulary from recurring-pattern fingerprints",
-  "offset": "expanded the existing stopword block in place and compacted its comments; net enforcement surface shrank by 1 line",
-  "signoff": "nadiwerk (owner selected structural stopword fix)",
+  "reason": "remove the upstream-derived site and Pages workflow surface; drop site and Pages paths from active-surface scanning",
+  "signoff": "nadiwerk (owner selected remove site and unpublish Pages)",
   "history": [
     {
       "date": "2026-12-27",
@@ -379,6 +378,19 @@
       "reason": "filter generic engineering vocabulary from recurring-pattern fingerprints",
       "offset": "expanded the existing stopword block in place and compacted its comments; net enforcement surface shrank by 1 line",
       "signoff": "nadiwerk (owner selected structural stopword fix)"
+    },
+    {
+      "date": "2027-01-02",
+      "from": {
+        "scripts": 129,
+        "lines": 27525
+      },
+      "to": {
+        "scripts": 129,
+        "lines": 27524
+      },
+      "reason": "remove the upstream-derived site and Pages workflow surface; drop site and Pages paths from active-surface scanning",
+      "signoff": "nadiwerk (owner selected remove site and unpublish Pages)"
     }
   ]
 }

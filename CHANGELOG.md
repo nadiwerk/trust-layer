@@ -11,6 +11,12 @@ baseline. Pre-fork upstream release history is preserved in
 
 ## [Unreleased]
 
+### Removed
+
+- **Bundled site and GitHub Pages deployment.** Removed the upstream-derived
+  `site/`, `deploy-pages.yml`, and `site.test.mjs`; CI and decoupling guards no
+  longer carry site or Pages paths.
+
 ## [0.1.1] - 2027-01-02
 
 Follow-up release for project-scoped installs and ledger-audit signal quality.

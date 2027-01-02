@@ -87,7 +87,7 @@ const lockFilesFor = (home) => {
   const shard1 = parseSteps(realText, 'validate');
   const shard2 = parseSteps(realText, 'validate-shard-2');
   check('B1 real ci.yml yields run steps', real.length > 50, `found ${real.length}`);
-  check('B3 validate shards partition the local mirror', shard1.length > 0 && shard2.length > 0 && shard1.length + shard2.length === real.length && shard2[0].name === 'Site acceptance contract', `shard1=${shard1.length} shard2=${shard2.length} all=${real.length}`);
+  check('B3 validate shards partition the local mirror', shard1.length > 0 && shard2.length > 0 && shard1.length + shard2.length === real.length && shard2[0].name === 'Hook entry-point contract (fail-open)', `shard1=${shard1.length} shard2=${shard2.length} all=${real.length}`);
   check('B2 coverage + secrets steps present',
     real.some((s) => s.run === 'node scripts/coverage.mjs')
     && real.some((s) => s.run === 'node scripts/secrets-scan.mjs --tree'));

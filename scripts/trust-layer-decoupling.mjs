@@ -4,7 +4,7 @@
  *
  * The fork ships a trust layer with zero bundled skills. Historical specs and
  * archived upstream documents may retain old skill wording; live README, docs,
- * site, workflow templates, manifests, and eval guides must not claim a skill
+ * workflow templates, manifests, and eval guides must not claim a skill
  * bundle, stale skill counts, setup-tna onboarding, or deleted skill-only
  * tooling. Private/local paths and private adopter or hook identifiers are
  * rejected in every tracked file.
@@ -69,7 +69,7 @@ const walk = (dir, out = [], skip = SKIP) => {
 /** Active product documentation surfaces (history is only in docs/archive + docs/specs). */
 export function activeSurfaceFiles(root = ROOT) {
   const out = new Set();
-  for (const rel of ['README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'CHANGELOG.md', 'NOTICE.md', 'CODE_OF_CONDUCT.md', 'site/index.html', 'site/DESIGN.md']) {
+  for (const rel of ['README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'CHANGELOG.md', 'NOTICE.md', 'CODE_OF_CONDUCT.md']) {
     const p = join(root, rel);
     if (existsSync(p)) out.add(p);
   }
@@ -81,7 +81,6 @@ export function activeSurfaceFiles(root = ROOT) {
     '.github/PULL_REQUEST_TEMPLATE.md',
     '.github/workflows/ci.yml',
     '.github/workflows/release.yml',
-    '.github/workflows/deploy-pages.yml',
     '.claude-plugin/marketplace.json',
     '.github/plugin/marketplace.json',
     'plugin/plugin.json',

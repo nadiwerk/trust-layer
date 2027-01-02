@@ -10,7 +10,7 @@
  *   node scripts/trust-layer.mjs doctor [--project <dir>]
  */
 import {
-  accessSync, chmodSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync,
+  accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync,
   readFileSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -92,9 +92,22 @@ function parseArgs(argv) {
   return args;
 }
 
-function routerBlock() {
-  const workflow = readFileSync(join(REPO_ROOT, 'trust-layer', 'WORKFLOW.md'), 'utf8').trim();
-  const agents = readFileSync(join(REPO_ROOT, 'trust-layer', 'AGENTS.md'), 'utf8').trim();
+function trustLayerTemplates() {
+  // Source checkout and plugin keep templates under trust-layer/; installed
+  // runtime flattens AGENTS.md and WORKFLOW.md into the runtime root.
+  const dir = existsSync(join(REPO_ROOT, 'trust-layer')) ? join(REPO_ROOT, 'trust-layer') : REPO_ROOT;
+  const templates = {};
+  for (const name of ['AGENTS.md', 'WORKFLOW.md']) {
+    const src = join(dir, name);
+    if (!existsSync(src)) throw new Error(`missing trust-layer template: ${src}`);
+    templates[name] = readFileSync(src, 'utf8');
+  }
+  return templates;
+}
+
+function routerBlock(templates) {
+  const workflow = templates['WORKFLOW.md'].trim();
+  const agents = templates['AGENTS.md'].trim();
   return [
     ROUTER_START,
     '<!-- Managed by trust-layer CLI. Remove with: node scripts/trust-layer.mjs uninstall -->',
@@ -103,6 +116,14 @@ function routerBlock() {
     agents,
     ROUTER_END,
   ].join('\n');
+}
+
+function runtimeSources() {
+  const sourceScripts = join(REPO_ROOT, 'scripts');
+  return runtimeScriptNames(sourceScripts).map((name) => ({
+    name,
+    bytes: readFileSync(join(sourceScripts, name)),
+  }));
 }
 
 function upsertRouterBlock(text, block) {
@@ -159,19 +180,12 @@ function removeExclude(project) {
   writeFileSync(p, next);
 }
 
-function copyRuntime(project) {
+function copyRuntime(project, { templates, scripts }) {
   const runtimeDir = resolveInside(project, RUNTIME_REL, 'runtime directory');
   const scriptsDir = resolveInside(project, `${RUNTIME_REL}/scripts`, 'runtime scripts');
   mkdirSync(scriptsDir, { recursive: true });
-  const sourceScripts = join(REPO_ROOT, 'scripts');
-  for (const name of runtimeScriptNames(sourceScripts)) {
-    copyFileSync(join(sourceScripts, name), join(scriptsDir, name));
-  }
-  for (const name of ['AGENTS.md', 'WORKFLOW.md']) {
-    const src = join(REPO_ROOT, 'trust-layer', name);
-    if (!existsSync(src)) throw new Error(`missing trust-layer template: ${src}`);
-    copyFileSync(src, join(runtimeDir, name));
-  }
+  for (const { name, bytes } of scripts) writeFileSync(join(scriptsDir, name), bytes);
+  for (const name of ['AGENTS.md', 'WORKFLOW.md']) writeFileSync(join(runtimeDir, name), templates[name]);
   const anchors = [...deriveCanonicalAnchorCatalog()].sort();
   writeFileSync(join(runtimeDir, 'overlay-anchors.json'), JSON.stringify({ schema: 1, anchors }, null, 2) + '\n');
   writeFileSync(join(runtimeDir, 'trust-layer-runtime.json'), JSON.stringify({
@@ -243,13 +257,16 @@ function init(project) {
   const agentsExisted = existsSync(agentsPath);
   const existingAgents = agentsExisted ? readFileSync(agentsPath, 'utf8') : '';
   const routerCreated = previousManifest ? Boolean(previousManifest.routerCreated) : !agentsExisted;
+  const templates = trustLayerTemplates();
+  const router = routerBlock(templates);
+  const sources = runtimeSources();
 
   rmSync(payloadDir, { recursive: true, force: true });
   mkdirSync(payloadDir, { recursive: true });
-  const runtimeDir = copyRuntime(project);
+  const runtimeDir = copyRuntime(project, { templates, scripts: sources });
   const hooksDir = writeHooks(project);
 
-  const nextAgents = upsertRouterBlock(existingAgents, routerBlock());
+  const nextAgents = upsertRouterBlock(existingAgents, router);
   writeFileSync(agentsPath, nextAgents);
 
   const hooksRel = toPosix(relative(project, hooksDir));

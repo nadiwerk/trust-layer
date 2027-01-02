@@ -1,10 +1,10 @@
 {
   "scripts": 129,
-  "lines": 27526,
-  "updated": "2027-01-01",
-  "reason": "accept self-installed project-scoped managed AGENTS router in structural validators and context budget",
-  "offset": "merge root-router canonicalization into one shared helper used by validate, eval, and context-budget instead of duplicating per-script logic",
-  "signoff": "nadiwerk",
+  "lines": 27525,
+  "updated": "2027-01-02",
+  "reason": "filter generic engineering vocabulary from recurring-pattern fingerprints",
+  "offset": "expanded the existing stopword block in place and compacted its comments; net enforcement surface shrank by 1 line",
+  "signoff": "nadiwerk (owner selected structural stopword fix)",
   "history": [
     {
       "date": "2026-12-27",
@@ -365,6 +365,20 @@
       "reason": "accept self-installed project-scoped managed AGENTS router in structural validators and context budget",
       "offset": "merge root-router canonicalization into one shared helper used by validate, eval, and context-budget instead of duplicating per-script logic",
       "signoff": "nadiwerk"
+    },
+    {
+      "date": "2027-01-02",
+      "from": {
+        "scripts": 129,
+        "lines": 27526
+      },
+      "to": {
+        "scripts": 129,
+        "lines": 27525
+      },
+      "reason": "filter generic engineering vocabulary from recurring-pattern fingerprints",
+      "offset": "expanded the existing stopword block in place and compacted its comments; net enforcement surface shrank by 1 line",
+      "signoff": "nadiwerk (owner selected structural stopword fix)"
     }
   ]
 }

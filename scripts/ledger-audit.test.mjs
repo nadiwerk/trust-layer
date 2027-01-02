@@ -1302,6 +1302,25 @@ const lesson = (rc, date = '2026-09-08') =>
     JSON.stringify(res.findings));
 }
 
+// P6. Generic engineering vocabulary never clusters as a recurring failure class
+{
+  const generic = 'active paths payload plugin tests budget coupled deleted legacy local skill';
+  const res = auditLedger({
+    ledgerText: entry('- Loaded: receipts\n- Verification: `node x.test.mjs` 1/1, exit 0\n- Next: none'),
+    today: TODAY,
+    lessonsText: [
+      lesson(`${generic} drizzle`),
+      lesson(`${generic} drizzle`),
+      lesson(`${generic} drizzle`),
+    ].join('\n'),
+  });
+  const recurring = res.findings.filter((f) => f.kind === 'recurring-pattern');
+  check('P6 generic engineering vocabulary is stoplisted while a real class still fires',
+    recurring.some((f) => f.message.includes('"drizzle"')) &&
+    !recurring.some((f) => /"(active|paths|payload|plugin|tests|budget|coupled|deleted|legacy|local|skill)"/.test(f.message)),
+    JSON.stringify(recurring));
+}
+
 // ---- T. Doctor/ledger triage (item 18) ----
 // The doctor used to print 70 findings and 11 stale claims as one undifferentiated
 // wall — historical data from before the consolidated plan indistinguishable

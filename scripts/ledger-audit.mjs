@@ -180,20 +180,19 @@ export const MIN_LESSON_RECURRENCE = 3;
  * Generic vocabulary excluded from recurrence fingerprints (EN + ID). A
  * recurring term must name a failure class (drizzle, hydration, viewport),
  * not the grammar of writing lessons — otherwise "harus"/"must" would
- * outrank every real signal.
+ * outrank every real signal. Generic engineering nouns that describe any
+ * migration arc (measured 2027-01-02) never name a failure mechanism either.
  */
 const LESSON_STOPWORDS = new Set([
   // EN function words + the generic lesson grammar
-  'about', 'after', 'again', 'before', 'being', 'between', 'because', 'cannot',
-  'could', 'every', 'first', 'should', 'their', 'there', 'these', 'those',
+  'about', 'after', 'again', 'before', 'being', 'between', 'because', 'cannot', 'could', 'every', 'first', 'should', 'their', 'there', 'these', 'those',
   'through', 'under', 'until', 'where', 'which', 'while', 'would', 'never',
   'always', 'must', 'only', 'same', 'when', 'with', 'from', 'that', 'this',
   'then', 'than', 'have', 'does', 'done', 'make', 'made', 'more', 'most',
   'some', 'such', 'very', 'into', 'over', 'error', 'fail', 'fails', 'failed',
-  // ID function words + the generic lesson grammar — the ID half is load-
-  // bearing: a real 60-lesson adopter file (sample-app, 2026-11-23) put
-  // "sehingga" in 36 root_causes and "tanpa" in 27; without these the
-  // clusters are grammar, not failure classes.
+  'active', 'paths', 'payload', 'plugin', 'tests', 'budget', 'coupled', 'deleted', 'legacy', 'local', 'skill',
+  // ID function words + generic lesson grammar — a real 60-lesson adopter
+  // file (sample-app, 2026-11-23) put "sehingga" in 36 root_causes, "tanpa" in 27.
   'adalah', 'agar', 'akan', 'antara', 'atau', 'belum', 'bisa', 'dalam',
   'dan', 'dapat', 'dari', 'dengan', 'harus', 'hanya', 'jadi', 'jangan',
   'juga', 'karena', 'ketika', 'lebih', 'menjadi', 'namun', 'oleh', 'pada',

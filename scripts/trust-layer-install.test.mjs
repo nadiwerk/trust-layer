@@ -9,6 +9,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { TRUST_LAYER_VERSION } from './trust-layer-meta.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
@@ -100,8 +101,8 @@ const temps = [];
   let manifest = null;
   try { manifest = JSON.parse(readFileSync(manifestPath, 'utf8')); } catch { /* checked below */ }
   check('AC1 manifest names the fork-owned payload', manifest?.schema === 1 && manifest?.kind === 'trust-layer');
-  check('AC1 manifest records fork version 0.1.0 and upstreamBase v1.2.4',
-    manifest?.version === '0.1.0' && manifest?.upstreamBase === 'v1.2.4');
+  check(`AC1 manifest records fork version ${TRUST_LAYER_VERSION} and upstreamBase v1.2.4`,
+    manifest?.version === TRUST_LAYER_VERSION && manifest?.upstreamBase === 'v1.2.4');
 
   const agents = existsSync(join(dir, 'AGENTS.md')) ? readFileSync(join(dir, 'AGENTS.md'), 'utf8') : '';
   check('AC1 router carries Iron Laws inline', /Iron Laws/i.test(agents) && /No production code without a failing test first/i.test(agents));

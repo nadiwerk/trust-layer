@@ -217,9 +217,9 @@ stand when no overlay applies.
 
 ## Self-trigger is unreliable — enforcement must be mechanical
 
-Earlier live-harness evals (fresh agents, no pre-load, recorded under
-`docs/archive/evals/`) tested whether a model correctly loads discipline
-instructions when a task demands them. With instructions discoverable only as
+Earlier live-harness evals (fresh agents, no pre-load, recorded in
+`evals/live-results.md` and `evals/self-trigger-log.md`) tested whether a model
+correctly loads discipline instructions when a task demands them. With instructions discoverable only as
 separate files, load rates were 0/3 even with trigger words added to their
 descriptions; when the MANDATORY rule lived in the always-loaded router, the
 rule was followed 3/3 (an upper bound, since the eval prompt named the

@@ -1,13 +1,11 @@
 #!/usr/bin/env node
 /**
  * Decoupling scan for active product surfaces and private-work leakage.
- *
- * The fork ships a trust layer with zero bundled skills. Historical specs and
- * archived upstream documents may retain old skill wording; live README, docs,
- * workflow templates, manifests, and eval guides must not claim a skill
- * bundle, stale skill counts, setup-tna onboarding, or deleted skill-only
- * tooling. Private/local paths and private adopter or hook identifiers are
- * rejected in every tracked file.
+ * The fork ships zero bundled skills. Historical archive/spec docs and restored
+ * upstream eval records may retain old skill wording; other active README,
+ * docs, templates, manifests, and eval surfaces must not claim skill bundles,
+ * stale counts, setup-tna onboarding, or deleted skill-only tooling.
+ * Private/local paths and private adopter or hook identifiers are rejected in every tracked file.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -41,6 +39,7 @@ const ACTIVE_LOCAL_RE = new RegExp([
   'semut' + 'code',
 ].join('|'), 'i');
 
+export const RETAINED_EVAL_DOCS = new Set('evals/cross-workflow.md evals/live-results.md evals/scenarios.md evals/self-trigger-battery.md evals/self-trigger-log.md docs/evals/agentic-v1.md docs/evals/calibration.md docs/evals/coverage.md docs/evals/evidence-claims.md docs/evals/human-panel.md docs/evals/skill-arm.md'.split(' '));
 const FORBIDDEN = [
   ['setup-tna onboarding', /\bsetup-tna\b/i],
   ['skill lockfile', /skills-lock\.json/i],
@@ -104,9 +103,9 @@ export function scanDecoupling(root = ROOT) {
       // The overlay path is the one sanctioned SKILL.md reference in active docs.
       const line = raw.replace(/\.trust\/skills-overlay\/[^`\s)]*SKILL\.md/g, '');
       for (const [label, re] of FORBIDDEN) {
-        if (re.test(line)) violations.push({ file: rel, line: index + 1, label, text: raw.trim().slice(0, 180) });
+        if (!(RETAINED_EVAL_DOCS.has(rel) && label !== 'local or private path') && re.test(line)) violations.push({ file: rel, line: index + 1, label, text: raw.trim().slice(0, 180) });
       }
-      if (/\bSKILL\.md\b/.test(line)) {
+      if (!RETAINED_EVAL_DOCS.has(rel) && /\bSKILL\.md\b/.test(line)) {
         violations.push({ file: rel, line: index + 1, label: 'SKILL.md outside overlay contract', text: raw.trim().slice(0, 180) });
       }
     });

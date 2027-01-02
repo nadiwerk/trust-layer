@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scanDecoupling, scanPrivateWork } from './trust-layer-decoupling.mjs';
+import { scanDecoupling, scanPrivateWork, RETAINED_EVAL_DOCS } from './trust-layer-decoupling.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 let failures = 0;
@@ -25,6 +25,25 @@ check('D1 the active surface discovery is not vacuous', result.files.length >= 2
 check('D2 active product surfaces carry zero stale skill-bundle decoupling hits',
   result.violations.length === 0,
   result.violations.slice(0, 12).map((v) => `${v.file}:${v.line} [${v.label}]`).join(' | '));
+const restoredEvalDocs = [
+  'evals/cross-workflow.md',
+  'evals/live-results.md',
+  'evals/scenarios.md',
+  'evals/self-trigger-battery.md',
+  'evals/self-trigger-log.md',
+  'docs/evals/agentic-v1.md',
+  'docs/evals/calibration.md',
+  'docs/evals/coverage.md',
+  'docs/evals/evidence-claims.md',
+  'docs/evals/human-panel.md',
+  'docs/evals/skill-arm.md',
+];
+const missingEvalDocs = restoredEvalDocs.filter((rel) => !existsSync(join(ROOT, rel)));
+check('D15 upstream eval guides and evidence records are restored at their active paths',
+  missingEvalDocs.length === 0, missingEvalDocs.join(', '));
+check('D16 restored eval docs are no longer stranded under the archive',
+  !existsSync(join(ROOT, 'docs', 'archive', 'evals')),
+  'docs/archive/evals still exists');
 check('D3 setup-tna slash command payload is removed', !existsSync(join(ROOT, '.opencode', 'command', 'setup-tna.md')));
 const opencodePlugin = join(ROOT, '.opencode', 'plugins', 'trust-layer-gate', 'index.js');
 check('D4 opencode gate no longer carries a skill restore snapshot path',
@@ -40,6 +59,21 @@ check('D4 opencode gate no longer carries a skill restore snapshot path',
   const stale = scanDecoupling(dir);
   check('D6 stale claim is rejected by label', stale.violations.some((v) => v.label === 'setup-tna onboarding')
     && stale.violations.some((v) => v.label === 'stale skill count'), JSON.stringify(stale.violations));
+  rmSync(dir, { recursive: true, force: true });
+}
+{
+  const dir = mkdtempSync(join(tmpdir(), 'trust-layer-decoupling-eval-'));
+  mkdirSync(join(dir, 'evals', 'agentic'), { recursive: true });
+  writeFileSync(join(dir, 'evals', 'agentic', 'README.md'), '# old\nRun /setup-tna for the 10-skill bundle.\n');
+  const staleReadme = scanDecoupling(dir);
+  check('D17 active eval README still rejects stale skill-bundle claims',
+    staleReadme.violations.some((v) => v.label === 'setup-tna onboarding'),
+    JSON.stringify(staleReadme.violations));
+  writeFileSync(join(dir, 'evals', 'scenarios.md'), 'Local path ' + ['/home/', 'ubuntu', '/private'].join('') + '\n');
+  const privateEval = scanDecoupling(dir);
+  check('D18 retained eval records still reject private paths',
+    privateEval.violations.some((v) => v.file === 'evals/scenarios.md' && v.label === 'local or private path'),
+    JSON.stringify(privateEval.violations));
   rmSync(dir, { recursive: true, force: true });
 }
 {
@@ -68,7 +102,11 @@ check('D4 opencode gate no longer carries a skill restore snapshot path',
 }
 {
   const tracked = scanPrivateWork(ROOT).files;
-  const active = tracked.filter((f) => !f.startsWith('docs/archive/') && !f.startsWith('docs/specs/'));
+  // Restored upstream eval records intentionally retain pre-fork TNA tokens;
+  // private/local paths are still rejected on them by D8.
+  const active = tracked.filter((f) => !f.startsWith('docs/archive/')
+    && !f.startsWith('docs/specs/')
+    && !RETAINED_EVAL_DOCS.has(f));
   const legacyPaths = active.filter((f) => /(?:^|\/)tna[-._]|\.tna(?:\/|$)/i.test(f));
   check('D11 active tracked paths carry no legacy tna file or directory names',
     legacyPaths.length === 0,

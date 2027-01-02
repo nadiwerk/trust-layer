@@ -7,13 +7,15 @@
  * Exit 0 = all expectations hold. Exit 1 = meter drift.
  *
  * Seam: three pure functions — parseVetoLog (JSONL veto-fire log),
- * parseTriggerTable (the evals/scenarios.md self-trigger evidence log), and
- * meterVerdict (the always-warn summary doctor prints). Fixtures are
- * hand-written literals from the spec's intent (AC8: the meter names TRIGGER
- * scores, veto-fire count, fake-detect count; absent sources read as "no
- * data yet", never as zero-proof and never as failure), never from running
- * the code.
+ * parseTriggerTable (the evals/self-trigger-log.md self-trigger evidence
+ * log), and meterVerdict (the always-warn summary doctor prints). Fixtures
+ * are hand-written literals from the spec's intent (AC8: the meter names
+ * TRIGGER scores, veto-fire count, fake-detect count; absent sources read as
+ * "no data yet", never as zero-proof and never as failure), never from
+ * running the code.
  */
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { categorizeVeto, parseVetoLog, parseTriggerTable, meterVerdict } from './gate-meter.mjs';
 
 let failures = 0;
@@ -48,6 +50,7 @@ const check = (label, cond, detail = '') => {
     '| OMO (opencode) | 2026-09-02 | no | TRIGGER 0/9 (0/3 per task) |',
     '| DSH | 2026-09-05 | n/a | INCOMPLETE (prior 0/9 claim stands, unscored) |',
     '| ZCode | 2026-09-06 | no | TRIGGER 8/9 (receipts 3/3, root-cause 2/3) |',
+    '| S13 | **TRIGGER 8/9** — scenario row, not a battery row | verdict |',
   ].join('\n');
   const rows = parseTriggerTable(md);
   check('B1 two TRIGGER rows parsed', rows.length === 2, JSON.stringify(rows));
@@ -57,6 +60,21 @@ const check = (label, cond, detail = '') => {
     JSON.stringify(rows));
   check('B3 INCOMPLETE rows are unmeasured, not zero-scored',
     !rows.some((r) => /DSH/.test(r.harness)), JSON.stringify(rows));
+  check('B4 per-scenario rows are not battery rows',
+    !rows.some((r) => r.harness === 'S13'), JSON.stringify(rows));
+}
+
+// ---- E. Restored evidence log: real TRIGGER rows survive, S13 row excluded ----
+{
+  const logPath = fileURLToPath(new URL('../evals/self-trigger-log.md', import.meta.url));
+  const md = existsSync(logPath) ? readFileSync(logPath, 'utf8') : '';
+  const rows = parseTriggerTable(md);
+  check('E0 restored evals/self-trigger-log.md carries battery TRIGGER rows without scenario-table noise',
+    rows.length >= 5
+      && rows.some((r) => /OMO/.test(r.harness) && r.score === '0/9')
+      && rows.some((r) => /ZCode/.test(r.harness) && r.score === '8/9')
+      && !rows.some((r) => r.harness === 'S13'),
+    JSON.stringify(rows));
 }
 
 // ---- C. Verdict: always warn, names all three numbers, honest absences ----

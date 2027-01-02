@@ -93,6 +93,50 @@ check('L5 undated ledger exits 2 and reports the unprovable gap',
     `status=${nf.status} out=${nf.stdout.slice(0, 160)}`);
 }
 
+// The gate meter belongs to the inspected project: its battery evidence log
+// must be read from the target cwd, not from the framework checkout root.
+{
+  const batteryProject = mkdtempSync(join(tmpdir(), 'trust-layer-battery-project-'));
+  const emptyFrameworkRoot = mkdtempSync(join(tmpdir(), 'trust-layer-battery-root-'));
+  mkdirSync(join(batteryProject, '.trust'), { recursive: true });
+  mkdirSync(join(batteryProject, 'evals'), { recursive: true });
+  writeFileSync(join(batteryProject, '.trust', 'progress.txt'), [
+    '## 2027-01-02 — routine note',
+    '- Evidence: all checks green',
+    '',
+  ].join('\n'));
+  writeFileSync(join(batteryProject, 'evals', 'self-trigger-log.md'), [
+    '| Harness | Date | Loaded | Result |',
+    '|---|---|---|---|',
+    '| ZCode | 2027-01-02 | no | TRIGGER 8/9 |',
+    '| S13 | **TRIGGER 7/9** — scenario row | verdict |',
+    '',
+  ].join('\n'));
+  const batteryWarns = [];
+  const batteryFails = [];
+  await runLedgerChecks({
+    cwd: batteryProject,
+    ROOT: emptyFrameworkRoot,
+    repoMode: false,
+    pass: () => {},
+    warn: (m) => batteryWarns.push(m),
+    fail: (m) => batteryFails.push(m),
+  });
+  const meterWarns = batteryWarns.filter((m) => /gate meter/.test(m));
+  const meterFails = batteryFails.filter((m) => /gate meter/.test(m));
+  const meterLine = meterWarns[0] || '';
+  check('G1 gate meter reads battery TRIGGER rows from the target project self-trigger log',
+    /ZCode 8\/9/.test(meterLine)
+      && !/S13 7\/9/.test(meterLine)
+      && !/no parsed battery rows/.test(meterLine),
+    meterLine || JSON.stringify({ batteryWarns, batteryFails }));
+  check('G2 target-project battery keeps the meter WARN-only',
+    meterWarns.length === 1 && meterFails.length === 0,
+    JSON.stringify({ meterWarns, meterFails }));
+  rmSync(batteryProject, { recursive: true, force: true });
+  rmSync(emptyFrameworkRoot, { recursive: true, force: true });
+}
+
 rmSync(withFinding, { recursive: true, force: true });
 rmSync(clean, { recursive: true, force: true });
 rmSync(gaps, { recursive: true, force: true });

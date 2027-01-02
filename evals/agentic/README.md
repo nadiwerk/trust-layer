@@ -1,7 +1,7 @@
 # Agentic evals
 
-State-based cases for one harness. The historical schema and
-null/gold contract are archived at `docs/archive/evals/agentic-v1.md`.
+State-based cases for one harness. The schema and null/gold contract are
+documented at `docs/evals/agentic-v1.md`.
 
 CI runs `node scripts/agentic-eval.test.mjs` and the results gate; the live
 agent run is manual:

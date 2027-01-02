@@ -10,6 +10,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { matchesInlineAgentsRouter } from './trust-layer-router-sync.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SKIP = new Set(['.git', '.trust', 'node_modules', '.cache']);
@@ -39,7 +40,10 @@ const skillFiles = rels.filter((rel) => /(^|\/)SKILL\.md$/.test(rel));
 check('P2 repository carries zero SKILL.md payload files', skillFiles.length === 0, skillFiles.slice(0, 8).join(', '));
 check('P3 repository carries no skills-lock.json', !existsSync(join(ROOT, 'skills-lock.json')));
 check('P4 root AGENTS.md is the inline trust-layer template',
-  readFileSync(join(ROOT, 'AGENTS.md'), 'utf8') === readFileSync(join(ROOT, 'trust-layer', 'AGENTS.md'), 'utf8'));
+  matchesInlineAgentsRouter(
+    readFileSync(join(ROOT, 'AGENTS.md'), 'utf8'),
+    readFileSync(join(ROOT, 'trust-layer', 'AGENTS.md'), 'utf8'),
+    readFileSync(join(ROOT, 'trust-layer', 'WORKFLOW.md'), 'utf8')));
 check('P5 root WORKFLOW.md is the inline trust-layer template',
   readFileSync(join(ROOT, 'WORKFLOW.md'), 'utf8') === readFileSync(join(ROOT, 'trust-layer', 'WORKFLOW.md'), 'utf8'));
 check('P6 overlay anchor manifest is static (no canonical skill tree needed)',

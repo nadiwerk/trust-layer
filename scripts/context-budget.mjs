@@ -20,6 +20,7 @@ import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildReinject } from './reinject.mjs';
+import { canonicalAgentsRouterText } from './trust-layer-router-sync.mjs';
 
 export const BASELINE_FILE = '.context-baseline.json';
 const COMPONENTS = ['routerChars', 'skillChars', 'floorChars', 'totalChars'];
@@ -47,8 +48,8 @@ export function measureContextBudget(root) {
     }
     return text;
   };
-  const agents = readRouter('AGENTS.md');
   const workflow = readRouter('WORKFLOW.md');
+  const agents = canonicalAgentsRouterText(readRouter('AGENTS.md'), workflow);
   const routerChars = agents.length + workflow.length;
   const floorChars = buildReinject(`${agents}\n\n${workflow}`).length;
 

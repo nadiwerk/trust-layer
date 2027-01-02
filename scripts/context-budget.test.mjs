@@ -97,6 +97,35 @@ try {
   rmSync(dir, { recursive: true, force: true });
 }
 
+// ---- S. A canonical self-install does not double-count the router surface ----
+const selfDir = mkdtempSync(join(tmpdir(), 'trust-layer-context-self-'));
+try {
+  const baseAgents = '# Router\n\nrouter text here\n';
+  const workflow = '# Workflow\n\nworkflow text here\n';
+  writeFileSync(join(selfDir, 'AGENTS.md'), baseAgents);
+  writeFileSync(join(selfDir, 'WORKFLOW.md'), workflow);
+  const before = measureContextBudget(selfDir);
+  const block = [
+    '<!-- trust-layer:start -->',
+    '<!-- Managed by trust-layer CLI. Remove with: node scripts/trust-layer.mjs uninstall -->',
+    workflow.trim(),
+    '',
+    baseAgents.trim(),
+    '<!-- trust-layer:end -->',
+  ].join('\n');
+  writeFileSync(join(selfDir, 'AGENTS.md'), `${baseAgents}\n${block}\n`);
+  const after = measureContextBudget(selfDir);
+  check('S1 canonical installed managed block does not double-count the router',
+    after.routerChars === before.routerChars && after.totalChars === before.totalChars,
+    JSON.stringify({ before, after }));
+  writeFileSync(join(selfDir, 'AGENTS.md'), `${baseAgents}\n${block}\ntrailing drift\n`);
+  const drift = measureContextBudget(selfDir);
+  check('S2 non-canonical trailing drift is still measured',
+    drift.routerChars > after.routerChars, JSON.stringify({ after, drift }));
+} finally {
+  rmSync(selfDir, { recursive: true, force: true });
+}
+
 // ---- R. Missing or blank router files are errors, never a vacuous small budget ----
 const cliPath = fileURLToPath(new URL('./context-budget.mjs', import.meta.url));
 const routerFixture = ({ agents, workflow, writeAgents = true, writeWorkflow = true }) => {

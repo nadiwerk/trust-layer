@@ -14,6 +14,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { zeroCheckError } from './vacuous-success-guard.mjs';
 import { runCompatChecks } from './eval-compat-checks.mjs';
+import { matchesInlineAgentsRouter } from './trust-layer-router-sync.mjs';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.trust', '.omo', '.omx', '.codegraph']);
@@ -53,8 +54,13 @@ for (const name of ['AGENTS.md', 'WORKFLOW.md']) {
   const template = join(ROOT, 'trust-layer', name);
   if (!existsSync(template)) { err(`missing inline template: trust-layer/${name}`); continue; }
   if (!existsSync(rootFile)) { err(`missing root router: ${name}`); continue; }
-  if (readFileSync(rootFile, 'utf8') !== readFileSync(template, 'utf8'))
-    err(`${name} differs from trust-layer/${name} inline template`);
+  const rootText = readFileSync(rootFile, 'utf8');
+  const templateText = readFileSync(template, 'utf8');
+  const workflowPath = join(ROOT, 'trust-layer', 'WORKFLOW.md');
+  const matches = name === 'AGENTS.md' && existsSync(workflowPath)
+    ? matchesInlineAgentsRouter(rootText, templateText, readFileSync(workflowPath, 'utf8'))
+    : rootText === templateText;
+  if (!matches) err(`${name} differs from trust-layer/${name} inline template`);
   else checks++;
 }
 

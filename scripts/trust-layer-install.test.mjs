@@ -224,6 +224,7 @@ const temps = [];
   mkdirSync(join(rootNoSkills, 'trust-layer'), { recursive: true });
   copyFileSync(join(ROOT, 'scripts', 'validate.mjs'), join(rootNoSkills, 'scripts', 'validate.mjs'));
   copyFileSync(join(ROOT, 'scripts', 'vacuous-success-guard.mjs'), join(rootNoSkills, 'scripts', 'vacuous-success-guard.mjs'));
+  copyFileSync(join(ROOT, 'scripts', 'trust-layer-router-sync.mjs'), join(rootNoSkills, 'scripts', 'trust-layer-router-sync.mjs'));
   for (const f of [
     'trust-layer.mjs', 'doctor-trust-layer.mjs', 'trust-layer-commit-gate.mjs',
     'trust-layer-hooks.mjs', 'trust-layer-meta.mjs', 'trust-layer-integrity.mjs', 'runtime-doors.mjs',
@@ -232,20 +233,72 @@ const temps = [];
     copyFileSync(join(ROOT, 'scripts', f), join(rootNoSkills, 'scripts', f));
   }
   for (const f of ['AGENTS.md', 'WORKFLOW.md']) {
-    copyFileSync(join(ROOT, f), join(rootNoSkills, f));
     copyFileSync(join(ROOT, 'trust-layer', f), join(rootNoSkills, 'trust-layer', f));
+    copyFileSync(join(ROOT, 'trust-layer', f), join(rootNoSkills, f));
   }
   copyFileSync(join(ROOT, 'trust-layer', 'overlay-anchors.json'), join(rootNoSkills, 'trust-layer', 'overlay-anchors.json'));
   const v = run([join(rootNoSkills, 'scripts', 'validate.mjs')], { cwd: rootNoSkills, home: fresh('tl-validate-home-') });
   check('AC1 validate exits 0 with no skills/ directory present',
     v.status === 0 && /trust-layer core validated.*0 skills/i.test(v.stdout),
     `exit=${v.status} out=${(v.stdout + v.stderr).slice(-500)}`);
+  const agentsTemplate = readFileSync(join(rootNoSkills, 'trust-layer', 'AGENTS.md'), 'utf8');
+  const workflowTemplate = readFileSync(join(rootNoSkills, 'trust-layer', 'WORKFLOW.md'), 'utf8');
+  const managedBlock = [
+    '<!-- trust-layer:start -->',
+    '<!-- Managed by trust-layer CLI. Remove with: node scripts/trust-layer.mjs uninstall -->',
+    workflowTemplate.trim(),
+    '',
+    agentsTemplate.trim(),
+    '<!-- trust-layer:end -->',
+  ].join('\n');
+  writeFileSync(join(rootNoSkills, 'AGENTS.md'), `${agentsTemplate}\n${managedBlock}\n`);
+  const vSelf = run([join(rootNoSkills, 'scripts', 'validate.mjs')], { cwd: rootNoSkills, home: fresh('tl-validate-home-self-') });
+  check('AC1 validate accepts a self-installed managed router block',
+    vSelf.status === 0 && /trust-layer core validated.*0 skills/i.test(vSelf.stdout),
+    `exit=${vSelf.status} out=${(vSelf.stdout + vSelf.stderr).slice(-500)}`);
+  writeFileSync(join(rootNoSkills, 'AGENTS.md'), `${agentsTemplate}\n${managedBlock}\ntrailing drift\n`);
+  const vDrift = run([join(rootNoSkills, 'scripts', 'validate.mjs')], { cwd: rootNoSkills, home: fresh('tl-validate-home-drift-') });
+  check('AC1 validate rejects drift after the managed router block',
+    vDrift.status !== 0 && /AGENTS\.md must equal trust-layer\/AGENTS\.md/.test(`${vDrift.stdout}${vDrift.stderr}`),
+    `exit=${vDrift.status} out=${(vDrift.stdout + vDrift.stderr).slice(-500)}`);
+  writeFileSync(join(rootNoSkills, 'AGENTS.md'), agentsTemplate);
   writeFileSync(join(rootNoSkills, 'trust-layer', 'AGENTS.md'),
     readFileSync(join(rootNoSkills, 'trust-layer', 'AGENTS.md'), 'utf8') + '\n`ghost-skill`\n');
   const vUnknown = run([join(rootNoSkills, 'scripts', 'validate.mjs')], { cwd: rootNoSkills, home: fresh('tl-validate-home2-') });
   check('AC1 validate rejects unknown skill refs in trust-layer templates without skills/',
     vUnknown.status !== 0 && /unknown skill: `ghost-skill`/.test(`${vUnknown.stdout}${vUnknown.stderr}`),
     `exit=${vUnknown.status} out=${(vUnknown.stdout + vUnknown.stderr).slice(-500)}`);
+}
+
+// A repo that runs its own CLI (project-scoped init) must still pass eval.
+{
+  const rootSelf = fresh('tl-self-install-eval-');
+  temps.push(rootSelf);
+  mkdirSync(join(rootSelf, 'scripts'), { recursive: true });
+  mkdirSync(join(rootSelf, 'trust-layer'), { recursive: true });
+  for (const f of ['eval.mjs', 'eval-compat-checks.mjs', 'vacuous-success-guard.mjs', 'trust-layer-router-sync.mjs']) {
+    copyFileSync(join(ROOT, 'scripts', f), join(rootSelf, 'scripts', f));
+  }
+  for (const f of ['AGENTS.md', 'WORKFLOW.md']) {
+    copyFileSync(join(ROOT, 'trust-layer', f), join(rootSelf, 'trust-layer', f));
+    copyFileSync(join(ROOT, 'trust-layer', f), join(rootSelf, f));
+  }
+  copyFileSync(join(ROOT, 'trust-layer', 'overlay-anchors.json'), join(rootSelf, 'trust-layer', 'overlay-anchors.json'));
+  const agentsTemplate = readFileSync(join(rootSelf, 'trust-layer', 'AGENTS.md'), 'utf8');
+  const workflowTemplate = readFileSync(join(rootSelf, 'trust-layer', 'WORKFLOW.md'), 'utf8');
+  const managedBlock = [
+    '<!-- trust-layer:start -->',
+    '<!-- Managed by trust-layer CLI. Remove with: node scripts/trust-layer.mjs uninstall -->',
+    workflowTemplate.trim(),
+    '',
+    agentsTemplate.trim(),
+    '<!-- trust-layer:end -->',
+  ].join('\n');
+  writeFileSync(join(rootSelf, 'AGENTS.md'), `${agentsTemplate}\n${managedBlock}\n`);
+  const eSelf = run([join(rootSelf, 'scripts', 'eval.mjs')], { cwd: rootSelf, home: fresh('tl-eval-home-self-') });
+  check('AC1 eval accepts a self-installed managed router block',
+    eSelf.status === 0 && /guardrail eval holds/i.test(eSelf.stdout),
+    `exit=${eSelf.status} out=${(eSelf.stdout + eSelf.stderr).slice(-500)}`);
 }
 
 for (const t of temps) rmSync(t, { recursive: true, force: true });

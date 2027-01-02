@@ -13,6 +13,7 @@ import { existsSync, readdirSync, readFileSync, lstatSync, statSync } from 'node
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { zeroCheckError } from './vacuous-success-guard.mjs';
+import { matchesInlineAgentsRouter } from './trust-layer-router-sync.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.trust', '.omo', '.omx', '.codegraph']);
@@ -78,7 +79,12 @@ for (const [name, template] of Object.entries(templatePath)) {
   if (!existsSync(rootFile)) { err(`missing root router: ${name}`); continue; }
   if (!existsSync(template)) continue;
   const rootText = readFileSync(rootFile, 'utf8');
-  if (rootText !== readFileSync(template, 'utf8')) err(`${name} must equal trust-layer/${name} (inline template)`);
+  const templateText = readFileSync(template, 'utf8');
+  const workflowPath = templatePath['WORKFLOW.md'];
+  const matches = name === 'AGENTS.md' && existsSync(workflowPath)
+    ? matchesInlineAgentsRouter(rootText, templateText, readFileSync(workflowPath, 'utf8'))
+    : rootText === templateText;
+  if (!matches) err(`${name} must equal trust-layer/${name} (inline template)`);
   else checked++;
 }
 

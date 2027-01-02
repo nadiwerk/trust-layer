@@ -14,6 +14,7 @@
  */
 import { firstRunVerdict, runGate } from './first-run.mjs';
 import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -92,8 +93,14 @@ const check = (label, cond, detail = '') => {
       return { code: e?.status ?? 1, out: String(e?.stdout ?? e?.message ?? e) };
     }
   };
-  // Enforcement wired — the state an installed machine has: PASS.
-  const wired = live('scripts/hooks');
+  // Enforcement wired — the state an installed machine has: PASS. A
+  // project-scoped install records its active hooksDir in the manifest; a
+  // fresh checkout uses the repo's checked-in hook path.
+  const manifestPath = join(HERE, '..', '.trust', 'trust-layer', 'manifest.json');
+  const installedHooksPath = existsSync(manifestPath)
+    ? JSON.parse(readFileSync(manifestPath, 'utf8')).hooksDir
+    : null;
+  const wired = live(installedHooksPath || 'scripts/hooks');
   check('W6 live CLI exits 0 with PASS when enforcement is wired (env-derived, machine-independent)',
     wired.code === 0 && /PASS/.test(wired.out), `exit=${wired.code} out=${wired.out.slice(0, 160)}`);
   // Enforcement inactive — the fresh-checkout condition that broke CI: the

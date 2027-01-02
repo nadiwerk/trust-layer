@@ -1,8 +1,10 @@
 {
-  "scripts": 128,
-  "lines": 27475,
+  "scripts": 129,
+  "lines": 27526,
   "updated": "2027-01-01",
-  "reason": "consolidated readiness verdict helpers into known-failures and compacted receipt-enforcement fresh-install check (-16 lines, no new scripts)",
+  "reason": "accept self-installed project-scoped managed AGENTS router in structural validators and context budget",
+  "offset": "merge root-router canonicalization into one shared helper used by validate, eval, and context-budget instead of duplicating per-script logic",
+  "signoff": "nadiwerk",
   "history": [
     {
       "date": "2026-12-27",
@@ -349,6 +351,20 @@
         "lines": 27475
       },
       "reason": "consolidated readiness verdict helpers into known-failures and compacted receipt-enforcement fresh-install check (-16 lines, no new scripts)"
+    },
+    {
+      "date": "2027-01-01",
+      "from": {
+        "scripts": 128,
+        "lines": 27475
+      },
+      "to": {
+        "scripts": 129,
+        "lines": 27526
+      },
+      "reason": "accept self-installed project-scoped managed AGENTS router in structural validators and context budget",
+      "offset": "merge root-router canonicalization into one shared helper used by validate, eval, and context-budget instead of duplicating per-script logic",
+      "signoff": "nadiwerk"
     }
   ]
 }

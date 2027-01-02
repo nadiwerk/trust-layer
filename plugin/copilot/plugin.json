@@ -1,6 +1,6 @@
 {
   "name": "trust-layer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Trust layer for GitHub Copilot coding agent: the AGENTS.md router plus verification gates, guardrail evals, receipts, and an append-only ledger.",
   "author": {
     "name": "nadiwerk"

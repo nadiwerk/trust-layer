@@ -11,6 +11,30 @@ baseline. Pre-fork upstream release history is preserved in
 
 ## [Unreleased]
 
+## [0.1.1] - 2027-01-02
+
+Follow-up release for project-scoped installs and ledger-audit signal quality.
+
+### Changed
+
+- **Recurring-pattern vocabulary filter.** `ledger-audit.mjs` excludes generic
+  engineering nouns from recurrence fingerprints while keeping concrete failure
+  classes visible, pinned by a fail-first ledger-audit regression.
+- **Plugin mirror and runtime sync.** `plugin/scripts/ledger-audit.mjs` stays
+  byte-identical to the canonical script, and the enforcement surface plus file
+  budget baselines are re-pinned after the filter.
+- **Manifest version guard uses the release identity.** The install acceptance
+  test now compares the generated manifest against `TRUST_LAYER_VERSION` instead
+  of a hardcoded version string.
+
+### Fixed
+
+- **Project-scoped self-install compatibility.** `validate`, `eval`, and
+  `context-budget` accept only the exact canonical managed router block in
+  `AGENTS.md` through the shared router-sync helper; noncanonical additions
+  still fail. `first-run` derives wired hook paths from the installed manifest,
+  and the installed runtime is accepted by the repository self-checks.
+
 ## [0.1.0] - 2027-01-01
 
 First Trust Layer release line. It ships the trust layer only: verification
@@ -87,5 +111,6 @@ with zero bundled skills.
   removal. Adopters should use the trust-layer CLI or refreshed adapters.
 - Plugin payload guard and static overlay anchors work with zero skill files.
 
-[Unreleased]: https://github.com/nadiwerk/trust-layer/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/nadiwerk/trust-layer/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/nadiwerk/trust-layer/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/nadiwerk/trust-layer/releases/tag/v0.1.0

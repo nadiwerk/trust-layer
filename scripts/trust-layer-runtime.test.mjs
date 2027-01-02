@@ -89,6 +89,32 @@ const temps = [];
     installedCliDoctor.status === 0 && /installation readiness full/i.test(installedCliDoctor.stdout),
     `exit=${installedCliDoctor.status} out=${(installedCliDoctor.stdout + installedCliDoctor.stderr).slice(-800)}`);
 
+  const initTarget = initProject('tl-proj-installed-init-', home);
+  temps.push(initTarget.dir);
+  const initManifest = join(initTarget.dir, '.trust', 'trust-layer', 'manifest.json');
+  const installedInit = run([installedCli, 'init', '--project', initTarget.dir], { cwd: deep, home });
+  check('DOC installed runtime CLI initializes a fresh project',
+    installedInit.status === 0 && /trust-layer installed/i.test(installedInit.stdout) && existsSync(initManifest),
+    `exit=${installedInit.status} out=${(installedInit.stdout + installedInit.stderr).slice(-800)}`);
+
+  const targetCli = join(initTarget.dir, '.trust', 'trust-layer', 'runtime', 'scripts', 'trust-layer.mjs');
+  const installedReinit = existsSync(targetCli)
+    ? run([targetCli, 'init', '--project', initTarget.dir], { cwd: initTarget.dir, home })
+    : { status: -1, stdout: '', stderr: 'missing target installed CLI' };
+  let reinitManifest = null;
+  try { reinitManifest = JSON.parse(readFileSync(initManifest, 'utf8')); } catch { /* missing or invalid */ }
+  const reinitScriptsDir = join(initTarget.dir, '.trust', 'trust-layer', 'runtime', 'scripts');
+  const reinitScriptCount = existsSync(reinitScriptsDir)
+    ? readdirSync(reinitScriptsDir).filter((name) => name.endsWith('.mjs')).length
+    : 0;
+  const reinitCheck = existsSync(targetCli)
+    ? run([targetCli, 'check', '--project', initTarget.dir], { cwd: initTarget.dir, home })
+    : { status: -1 };
+  check('DOC installed runtime CLI re-init preserves a valid install',
+    installedReinit.status === 0 && reinitManifest?.kind === 'trust-layer'
+      && reinitScriptCount > 0 && reinitCheck.status === 0,
+    `exit=${installedReinit.status} manifest=${Boolean(reinitManifest)} scripts=${reinitScriptCount} check=${reinitCheck.status} out=${(installedReinit.stdout + installedReinit.stderr).slice(-800)}`);
+
   const home2 = fresh('tl-home-tamper-');
   const { dir: dir2 } = initProject('tl-proj-tamper-', home2);
   temps.push(home2, dir2);

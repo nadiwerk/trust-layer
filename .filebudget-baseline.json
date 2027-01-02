@@ -29,7 +29,7 @@
   "scripts/sync-payloads.mjs": 9096,
   "scripts/trust-layer-gate-v2.test.mjs": 5022,
   "scripts/trust-layer-gate.mjs": 5555,
-  "scripts/trust-layer-runtime.test.mjs": 5477,
+  "scripts/trust-layer-runtime.test.mjs": 5937,
   "scripts/veto-adapter.test.mjs": 8531,
   "veto-hooks/dsh/trust-layer-discipline.mjs": 11813,
   "veto-hooks/dsh/trust-layer-veto.mjs": 56231,
